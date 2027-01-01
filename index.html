@@ -21,8 +21,8 @@ try {
 }
 :root[data-theme="light"]{
   color-scheme:light;
-  --scene:url("blossoms.jpg");--wash:rgba(255,250,247,.925);
-  --bg:#faf9f5;--text:#171f26;--muted:#38434b;--line:#212e3b33;--surface:rgba(255,255,253,.9);--hover:#e3f1ff;
+  --scene:url("blossoms.jpg");--wash:rgba(255,250,247,.72);
+  --bg:#faf9f5;--text:#171f26;--muted:#38434b;--line:#212e3b33;--surface:rgba(255,255,253,.48);--hover:rgba(227,241,255,.72);
   --focus:#17634e;--brand:var(--green);--link:#a33050
 }
 body{margin:0;caret-color:transparent;background:var(--bg);color:var(--text);font:16px/1.5 Arial,"Microsoft YaHei","PingFang SC",sans-serif}
@@ -34,13 +34,13 @@ body:before{
   --margin:max(5%,50% - 540px);
   background:linear-gradient(90deg,#fff8f562 0%,var(--wash) var(--margin),var(--wash) calc(100% - var(--margin)),#fff8f562 100%),var(--scene) center/cover no-repeat;
 }
-#bloom{display:none;position:fixed;z-index:10;pointer-events:none;width:36px;height:47px;fill:none;stroke:none}
-@media (any-hover:hover) and (prefers-reduced-motion:no-preference){
+#bloom{display:none;position:fixed;z-index:10;pointer-events:none;width:36px;height:36px;fill:none;stroke:none}
+@media (any-hover:hover){
   [data-theme=light] #bloom.show{display:block}
-  .stem{transform-origin:12px 75px;animation:grow .27s ease-out both}
-  .flower{transform-origin:30px 29px;animation:openFlower .4s .12s both}
 }
-@keyframes grow{from{transform:scale(.05)}}
+@media (prefers-reduced-motion:no-preference){
+  #bloom .flower{transform-origin:30px 29px;animation:openFlower .38s ease-out both}
+}
 @keyframes openFlower{
   0%{transform:scale(0) rotate(-35deg)}
   70%{transform:scale(1.12) rotate(5deg)}
@@ -116,7 +116,7 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
 .courses a[aria-current],.courses a:hover{color:var(--on-accent,var(--ink));background:var(--accent)}
 .courses svg{width:24px;height:24px}
 .courses a[aria-current]:after{content:"▾";font-size:16px}
-.subjects a:hover,.courses a:hover,.social:hover,.video:hover{text-decoration:underline;text-underline-offset:3px}
+html:not([data-theme=light]) :is(.subjects a,.courses a,.social,.video):hover{text-decoration:underline;text-underline-offset:3px}
 .algorithms,.vocabulary{--accent:var(--green);--on-accent:#fff;--number:var(--blue)}
 .assembly,.writing{--accent:var(--lilac)}
 .windows{--accent:var(--pink)}
@@ -155,7 +155,7 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
 }
 @media(max-width:600px){
   body:before{background:linear-gradient(#04081780,#04081747 54%,#04081710),var(--scene) 27% center/cover no-repeat}
-  [data-theme=light] body:before{background:linear-gradient(#fff8f5bd 0%,#fffaf7ed 30%,#fffaf7e8 75%,#fff8f5b8),var(--scene) center bottom/cover no-repeat}
+  [data-theme=light] body:before{background:linear-gradient(#fff8f5c2 0%,var(--wash) 30%,var(--wash) 100%),var(--scene) center bottom/cover no-repeat}
   .stage small,.stage+.stage:before{color:var(--text);font-weight:700}
   .stage small{text-shadow:0 0 5px var(--bg),0 0 2px var(--bg)}
   main{width:92%}header{height:60px}h1{font-size:17px;gap:7px}h1 svg{width:25px}
@@ -190,32 +190,8 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
   .stage small{white-space:nowrap;font-size:10px}
   .lessons a{gap:8px;font-size:13px}
 }
-/* 日间花瓣在正文下方飘动，不拦截点击。 */
-#petals{display:none}
-@media(prefers-reduced-motion:no-preference){
-  [data-theme=light] #petals{display:block;position:fixed;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
-  #petals i{position:absolute;top:-6%;left:var(--start);width:var(--size);height:calc(var(--size) * .64);animation:drift var(--time) linear var(--lag) infinite}
-  #petals i:before{
-    content:"";display:block;width:100%;height:100%;border-radius:85% 20% 75% 30%;
-    background:linear-gradient(155deg,#fff9 0%,var(--color) 48%,#fff3 54%,var(--color) 85%);
-    box-shadow:inset 0 -1px 2px #87225430;animation:turn var(--turn) ease-in-out var(--lag) infinite;
-  }
-}
-@keyframes drift{
-  0%{transform:translate(0,0)}
-  25%{transform:translate(calc(var(--wind) * .22),30vh)}
-  50%{transform:translate(calc(var(--wind) * .54),54vh)}
-  75%{transform:translate(calc(var(--wind) * .72),84vh)}
-  100%{transform:translate(var(--wind),114vh)}
-}
-@keyframes turn{
-  0%{transform:translate(0,0) rotate(-28deg) rotateX(10deg)}
-  32%{transform:translate(12px,8px) rotate(75deg) rotateX(76deg)}
-  68%{transform:translate(-6px,-9px) rotate(236deg) rotateX(145deg)}
-  100%{transform:translate(0,0) rotate(332deg) rotateX(370deg)}
-}
 .contact{display:flex;align-items:center;justify-content:center;gap:9px;margin-left:auto;padding:10px 17px;background:var(--pink);color:var(--ink);font-weight:700}
-.contact:hover,.copy:hover{text-decoration:underline;text-underline-offset:3px}
+html:not([data-theme=light]) :is(.contact,.copy):hover{text-decoration:underline;text-underline-offset:3px}
 .contact svg:last-child{width:15px;height:15px}
 #tutoring{width:min(364px,92vw);max-height:92dvh;overflow:auto;background:var(--bg);color:var(--text);text-align:center;padding:32px 18px 24px}
 #tutoring h2{font-size:24px;margin:0 0 10px}
@@ -229,12 +205,10 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
 @media(max-width:600px){
   .subjects{flex-wrap:wrap}
   .contact{width:100%;padding:9px;font-size:15px}
-  #petals i:nth-child(even){display:none}
 }
 </style>
 </head>
 <body>
-<div id="petals" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><symbol id="go" viewBox="0 0 18 18"><path d="M4 14 14 4M4 4h10v10"/></symbol></svg>
 <main>
 <header>
@@ -443,13 +417,7 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
 <li><a href="writing-12.pdf" target="_blank" rel="noopener"><span class="day">DAY 12</span>政府与社会<span class="kind">打开 PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
 </ol></section>
 </main>
-<svg id="bloom" viewBox="0 0 60 78" aria-hidden="true">
-  <g class="stem" stroke="#658653" stroke-width="1.5">
-    <path d="M12 75Q36 67 30 33" stroke="#608449" stroke-width="4"/>
-    <path d="M25 62Q6 62 5 43Q24 43 25 62Z" fill="#bddb92"/>
-    <path d="M29 55Q34 38 53 42Q49 58 29 55Z" fill="#a1c885"/>
-    <path d="M25 62 12 50M29 55l16-10"/>
-  </g>
+<svg id="bloom" viewBox="0 0 60 58" aria-hidden="true">
   <g class="flower">
     <g id="pair" fill="#ffe577" stroke="#d49229" stroke-width="1">
       <path id="petal" d="M30 29Q19 13 30 2Q41 12 30 29Z"/>
@@ -465,7 +433,6 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
     <use href="#pair" transform="rotate(160 30 29)"/>
     <circle cx="30" cy="29" r="14" fill="#8c5329" stroke="#fabc38" stroke-width="3"/>
     <circle cx="30" cy="29" r="11" stroke="#ac6520" stroke-width="2" stroke-dasharray="1 3"/>
-    <path d="M24 27v2m12-2v2m-9 4q3 3 6 0" stroke="#fff9db" stroke-width="2.4"/>
   </g>
 </svg>
 <script>
@@ -482,12 +449,14 @@ theme.onclick = () => {
 };
 const bloom = document.getElementById('bloom');
 function moveFlower(e){
-  bloom.style.left = Math.min(e.clientX + 3, innerWidth - 38) + 'px';
-  bloom.style.top = (e.clientY < 50 ? e.clientY + 12 : e.clientY - 48) + 'px';
+  bloom.style.left = (e.clientX > innerWidth - 46 ? e.clientX - 44 : e.clientX + 8) + 'px';
+  bloom.style.top = (e.clientY < 42 ? e.clientY + 12 : e.clientY - 39) + 'px';
 }
 document.addEventListener('pointerover', e => {
   const link = e.target.closest('a,button');
-  if (!link || e.pointerType !== 'mouse' || root.dataset.theme !== 'light' || link.contains(e.relatedTarget)) return;
+  if (!link || e.pointerType !== 'mouse' || link.contains(e.relatedTarget)) return;
+  const container = link.closest('dialog') || document.body;
+  if (bloom.parentElement !== container) container.append(bloom);
   moveFlower(e);
   bloom.classList.add('show');
   link.addEventListener('pointermove', moveFlower);
@@ -523,18 +492,6 @@ copy.onclick = async () => {
     copy.textContent = '请手动复制';
   }
 };
-
-const petals = document.getElementById('petals');
-const colors = ['#ef649c','#fc96ba','#ffac71','#ae82df','#ed5991','#ffcf68'];
-for (let i=0; i<42; i++) {
-  const petal = document.createElement('i');
-  const speed = 12 + Math.random()*12;
-  const wind = 54 + Math.random()*46;
-  petal.style.cssText = `--color:${colors[i%colors.length]};--size:${9+Math.random()*13}px;
-    --start:${Math.random()*(100+wind)}vw;--wind:-${wind}vw;
-    --time:${speed}s;--turn:${3+Math.random()*4}s;--lag:-${speed*i/42}s;opacity:${.5+Math.random()*.32}`;
-  petals.append(petal);
-}
 
 document.querySelector('.draw').onclick = () => {
   const lessons = document.querySelectorAll('section:not([hidden]) .lessons a');
