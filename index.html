@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preload" as="image" href="sunflower-1.png">
+<link rel="preload" as="image" href="sunflower-2.png">
+<link rel="preload" as="image" href="sunflower-3.png">
+<link rel="preload" as="image" href="sunflower-4.png">
+<link rel="preload" as="image" href="sunflower-5.png">
+<link rel="preload" as="image" href="sunflower-6.png">
 <title>哆啦A梦的口袋 · 筱可爱233</title>
 <meta name="description" content="筱可爱233 的计算机与英语学习课件，包含算法、汇编语言、Windows 核心编程、雅思词汇和雅思写作。">
 <script>
@@ -16,14 +22,14 @@ try {
   color-scheme:dark;
   --scene:url("milky-way.jpg");--wash:rgba(4,8,23,.47);
   --bg:#050a19;--text:#fffefa;--muted:#e2e4f1;--line:#ffffff36;--surface:rgba(13,19,40,.84);--hover:#25304b;
-  --ink:#0c0b10;--green:#3c5b47;--blue:#b4d6ff;--lilac:#e2cdff;--pink:#ffc3d3;
+  --ink:#0c0b10;--orange:#ffb174;--blue:#b4d6ff;--lilac:#e2cdff;--pink:#ffc3d3;
   --focus:var(--blue);--brand:var(--blue);--link:var(--pink);--mono:Consolas,"Cascadia Mono",monospace
 }
 :root[data-theme="light"]{
   color-scheme:light;
   --scene:url("blossoms.jpg");--wash:rgba(255,250,247,.72);
   --bg:#faf9f5;--text:#171f26;--muted:#38434b;--line:#212e3b33;--surface:rgba(255,255,253,.48);--hover:rgba(227,241,255,.72);
-  --focus:var(--green);--brand:var(--green);--link:#a33050
+  --focus:#a1420b;--brand:var(--focus);--link:#a33050
 }
 body{margin:0;caret-color:transparent;background:var(--bg);color:var(--text);font:16px/1.5 Arial,"Microsoft YaHei","PingFang SC",sans-serif}
 body:before{
@@ -34,19 +40,6 @@ body:before{
   --margin:max(5%,50% - 540px);
   background:linear-gradient(90deg,#fff8f562 0%,var(--wash) var(--margin),var(--wash) calc(100% - var(--margin)),#fff8f562 100%),var(--scene) center/cover no-repeat;
 }
-#bloom{display:none;position:fixed;z-index:10;pointer-events:none;width:36px;height:36px;transform:translate(-50%,-50%);fill:none;stroke:none}
-@media (any-hover:hover){
-  [data-theme=light] #bloom.show{display:block}
-  [data-theme=light]:has(#bloom.show) :is(a,button):hover{cursor:none}
-}
-@media (prefers-reduced-motion:no-preference){
-  #bloom .flower{transform-origin:30px 29px;animation:openFlower .38s ease-out both}
-}
-@keyframes openFlower{
-  0%{transform:scale(.38) rotate(-35deg)}
-  70%{transform:scale(1.12) rotate(5deg)}
-  100%{transform:scale(1) rotate(0)}
-}
 main{width:min(1080px,90%);margin:auto;padding-bottom:60px}
 a{color:inherit;text-decoration:none}
 button{color:inherit;font:inherit;background:none;border:0;padding:0}
@@ -54,6 +47,18 @@ nav,button,.social,.video,.lessons a,.avatar,.name{user-select:none;-webkit-user
 a,button{cursor:pointer}
 @media(any-pointer:fine){
   html:not([data-theme=light]) :is(a,button){cursor:url("hand.svg") 15 3,pointer}
+  [data-theme=light] :is(a,button){cursor:url("sunflower-6.png") 20 20,pointer}
+}
+@media(any-pointer:fine) and (prefers-reduced-motion:no-preference){
+  [data-theme=light] :is(a,button):hover{animation:openFlower .32s step-end}
+}
+@keyframes openFlower{
+  0%{cursor:url("sunflower-1.png") 20 20,pointer}
+  15%{cursor:url("sunflower-2.png") 20 20,pointer}
+  30%{cursor:url("sunflower-3.png") 20 20,pointer}
+  45%{cursor:url("sunflower-4.png") 20 20,pointer}
+  65%{cursor:url("sunflower-5.png") 20 20,pointer}
+  100%{cursor:url("sunflower-6.png") 20 20,pointer}
 }
 .subjects a:not([aria-current]):hover{background:var(--hover)}
 
@@ -114,24 +119,24 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
 .subjects a{font-size:18px;padding:8px 24px;background:var(--surface)}
 .subjects a[aria-current]{color:var(--ink);background:var(--blue)}
 .courses a{flex:1;min-height:56px;font-size:18px;background:var(--surface)}
-.courses a[aria-current],.courses a:hover{color:var(--on-accent,var(--ink));background:var(--accent)}
+.courses a[aria-current],.courses a:hover{color:var(--ink);background:var(--accent)}
 .courses svg{width:24px;height:24px}
 .courses a[aria-current]:after{content:"▾";font-size:16px}
 html:not([data-theme=light]) :is(.subjects a,.courses a,.social,.video):hover{text-decoration:underline;text-underline-offset:3px}
-.algorithms,.vocabulary{--accent:var(--green);--on-accent:#fff;--number:var(--blue)}
+.algorithms,.vocabulary{--accent:var(--orange);--number:var(--blue)}
 .assembly,.writing{--accent:var(--lilac)}
 .windows{--accent:var(--pink)}
 .heading{gap:24px;margin:26px 0 22px;min-height:46px}
 .route{gap:18px;padding:0;margin:0;list-style:none}
 .stage{gap:16px;text-align:center}
 .stage+.stage:before{content:'→';font-size:20px;color:var(--muted)}
-.stage:nth-child(1){--tag:var(--green);--on-tag:white}
+.stage:nth-child(1){--tag:var(--orange)}
 .stage:nth-child(2){--tag:var(--blue)}
 .stage:nth-child(3){--tag:var(--lilac)}
 .stage:nth-child(4){--tag:var(--pink)}
-.stage b{display:inline-block;font-size:17px;font-weight:700;background:var(--tag);color:var(--on-tag,var(--ink));padding:2px 7px}
+.stage b{display:inline-block;font-size:17px;font-weight:700;background:var(--tag);color:var(--ink);padding:2px 7px}
 .stage small{display:block;font:13px var(--mono);color:var(--muted);margin-top:4px}
-.video{color:var(--on-accent,var(--ink));background:var(--accent);font-weight:bold;padding:11px 19px}
+.video{color:var(--ink);background:var(--accent);font-weight:bold;padding:11px 19px}
 .video svg{width:17px;height:17px;fill:currentColor}
 .lessons{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
 .lessons a{padding:17px 19px;gap:14px;height:100%;background:var(--surface);font-weight:500}
@@ -418,24 +423,6 @@ html:not([data-theme=light]) :is(.contact,.copy):hover{text-decoration:underline
 <li><a href="writing-12.pdf" target="_blank" rel="noopener"><span class="day">DAY 12</span>政府与社会<span class="kind">打开 PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
 </ol></section>
 </main>
-<svg id="bloom" viewBox="0 0 60 58" aria-hidden="true">
-  <g class="flower">
-    <g id="pair" fill="#ffe577" stroke="#d49229" stroke-width="1">
-      <path id="petal" d="M30 29Q19 13 30 2Q41 12 30 29Z"/>
-      <use href="#petal" transform="rotate(180 30 29)"/>
-    </g>
-    <use href="#pair" transform="rotate(20 30 29)"/>
-    <use href="#pair" transform="rotate(40 30 29)"/>
-    <use href="#pair" transform="rotate(60 30 29)"/>
-    <use href="#pair" transform="rotate(80 30 29)"/>
-    <use href="#pair" transform="rotate(100 30 29)"/>
-    <use href="#pair" transform="rotate(120 30 29)"/>
-    <use href="#pair" transform="rotate(140 30 29)"/>
-    <use href="#pair" transform="rotate(160 30 29)"/>
-    <circle cx="30" cy="29" r="14" fill="#8c5329" stroke="#fabc38" stroke-width="3"/>
-    <circle cx="30" cy="29" r="11" stroke="#ac6520" stroke-width="2" stroke-dasharray="1 3"/>
-  </g>
-</svg>
 <script>
 const theme = document.querySelector('.theme');
 const root = document.documentElement;
@@ -448,24 +435,6 @@ theme.onclick = () => {
   showTheme();
   try { localStorage.setItem('courses.theme',root.dataset.theme); } catch {}
 };
-const bloom = document.getElementById('bloom');
-function moveFlower(e){
-  bloom.style.left = e.clientX + 'px';
-  bloom.style.top = e.clientY + 'px';
-}
-document.addEventListener('pointerover', e => {
-  const link = e.target.closest('a,button');
-  if (!link || e.pointerType !== 'mouse' || link.contains(e.relatedTarget)) return;
-  const container = link.closest('dialog') || document.body;
-  if (bloom.parentElement !== container) container.append(bloom);
-  moveFlower(e);
-  bloom.classList.add('show');
-  link.addEventListener('pointermove', moveFlower);
-  link.addEventListener('pointerleave', () => {
-    bloom.classList.remove('show');
-    link.removeEventListener('pointermove', moveFlower);
-  }, {once:true});
-});
 const card = document.querySelector('#profile-card');
 const tutoring = document.querySelector('#tutoring');
 const contact = document.querySelector('.contact');
