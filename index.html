@@ -16,14 +16,14 @@ try {
   color-scheme:dark;
   --scene:url("milky-way.jpg");--wash:rgba(4,8,23,.47);
   --bg:#050a19;--text:#fffefa;--muted:#e2e4f1;--line:#ffffff36;--surface:rgba(13,19,40,.84);--hover:#25304b;
-  --ink:#0c0b10;--green:#0c604a;--blue:#b4d6ff;--lilac:#e2cdff;--pink:#ffc3d3;
+  --ink:#0c0b10;--green:#3c5b47;--blue:#b4d6ff;--lilac:#e2cdff;--pink:#ffc3d3;
   --focus:var(--blue);--brand:var(--blue);--link:var(--pink);--mono:Consolas,"Cascadia Mono",monospace
 }
 :root[data-theme="light"]{
   color-scheme:light;
   --scene:url("blossoms.jpg");--wash:rgba(255,250,247,.72);
   --bg:#faf9f5;--text:#171f26;--muted:#38434b;--line:#212e3b33;--surface:rgba(255,255,253,.48);--hover:rgba(227,241,255,.72);
-  --focus:#17634e;--brand:var(--green);--link:#a33050
+  --focus:var(--green);--brand:var(--green);--link:#a33050
 }
 body{margin:0;caret-color:transparent;background:var(--bg);color:var(--text);font:16px/1.5 Arial,"Microsoft YaHei","PingFang SC",sans-serif}
 body:before{
@@ -34,15 +34,16 @@ body:before{
   --margin:max(5%,50% - 540px);
   background:linear-gradient(90deg,#fff8f562 0%,var(--wash) var(--margin),var(--wash) calc(100% - var(--margin)),#fff8f562 100%),var(--scene) center/cover no-repeat;
 }
-#bloom{display:none;position:fixed;z-index:10;pointer-events:none;width:36px;height:36px;fill:none;stroke:none}
+#bloom{display:none;position:fixed;z-index:10;pointer-events:none;width:36px;height:36px;transform:translate(-50%,-50%);fill:none;stroke:none}
 @media (any-hover:hover){
   [data-theme=light] #bloom.show{display:block}
+  [data-theme=light]:has(#bloom.show) :is(a,button):hover{cursor:none}
 }
 @media (prefers-reduced-motion:no-preference){
   #bloom .flower{transform-origin:30px 29px;animation:openFlower .38s ease-out both}
 }
 @keyframes openFlower{
-  0%{transform:scale(0) rotate(-35deg)}
+  0%{transform:scale(.38) rotate(-35deg)}
   70%{transform:scale(1.12) rotate(5deg)}
   100%{transform:scale(1) rotate(0)}
 }
@@ -449,8 +450,8 @@ theme.onclick = () => {
 };
 const bloom = document.getElementById('bloom');
 function moveFlower(e){
-  bloom.style.left = (e.clientX > innerWidth - 46 ? e.clientX - 44 : e.clientX + 8) + 'px';
-  bloom.style.top = (e.clientY < 42 ? e.clientY + 12 : e.clientY - 39) + 'px';
+  bloom.style.left = e.clientX + 'px';
+  bloom.style.top = e.clientY + 'px';
 }
 document.addEventListener('pointerover', e => {
   const link = e.target.closest('a,button');
