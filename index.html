@@ -15,27 +15,28 @@ try {
 :root{
   color-scheme:dark;
   --bg:#000;--text:#fffefa;--muted:#b4b2be;--line:#2b2b30;--surface:#101013;--hover:#1a1a20;
-  --mint:#8bf0c3;--pink:#ff96ac;--lilac:#dcc4ff;--mono:Consolas,"Cascadia Mono",monospace
+  --ink:#0c0b10;--mint:#b7f3d5;--yellow:#ffe4ac;--lilac:#e2cdff;--pink:#ffc3d3;
+  --focus:var(--mint);--brand:var(--mint);--link:var(--pink);--mono:Consolas,"Cascadia Mono",monospace
 }
 :root[data-theme="light"]{
   color-scheme:light;
-  --bg:#fff;--text:#17171a;--muted:#5f606b;--line:#dedee5;--surface:#f7f7f9;--hover:#eeeef4;
-  --mint:#067553;--pink:#b92a57;--lilac:#7041ad
+  --bg:#faf9f5;--text:#242729;--muted:#656663;--line:#deded7;--surface:#fff;--hover:#f3efdf;
+  --focus:#17634e;--brand:#242729;--link:#a33050
 }
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Arial,"Microsoft YaHei","PingFang SC",sans-serif}
 main{width:min(1080px,90%);margin:auto;padding-bottom:60px}
 a{color:inherit;text-decoration:none}
 button{color:inherit;cursor:pointer;font:inherit;background:none;border:0;padding:0}
 svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
-a:focus-visible,button:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
 header,h1,.profile,.stats,.social,.video,.heading,.theme,.lessons a,.route,.stage,.account{display:flex;align-items:center}
 header,.heading{justify-content:space-between}
 header{height:66px;border-bottom:1px solid var(--line)}
 h1{margin:0;gap:11px;font-size:20px;letter-spacing:1px}
-h1 svg{color:var(--mint);width:30px;height:30px;stroke-width:2.2}
-.theme,.social,.video{gap:8px;font-size:14px;border-radius:30px;padding:8px 16px;white-space:nowrap}
-.theme{border:1px solid var(--line);color:var(--muted)}
-.theme:hover{color:var(--text);background:var(--surface)}
+h1 svg{color:var(--brand);width:30px;height:30px;stroke-width:2.2}
+.theme,.social,.video{gap:8px;font-size:14px;padding:8px 16px;white-space:nowrap}
+.theme{color:var(--text);background:var(--surface)}
+.theme:hover{background:var(--hover)}
 .theme svg{width:18px;height:18px}
 [data-theme=light] .sun,html:not([data-theme=light]) .moon{display:none}
 .profile{gap:25px;padding:26px 0 28px}
@@ -43,51 +44,54 @@ h1 svg{color:var(--mint);width:30px;height:30px;stroke-width:2.2}
 .avatar{width:92px;aspect-ratio:1;border-radius:50%;background-size:470.59%;background-position:50% 11.9%}
 .account{gap:18px}
 .name{font-size:32px;font-weight:700;line-height:1.24}
-.social{font-weight:600;padding:5px 12px;color:var(--pink);background:color-mix(in srgb,var(--pink) 11%,transparent)}
+.social{font-weight:700;padding:5px 12px;color:var(--ink);background:var(--pink)}
 .social svg:last-child{width:14px;height:14px}
-.name:hover{color:var(--pink)}
-.social:hover{background:color-mix(in srgb,var(--pink) 20%,transparent)}
-.bio{margin:10px 0 12px;color:var(--muted);font-size:15px}
+.name:hover{color:var(--link)}
+.bio{text-wrap:balance;margin:10px 0 12px;color:var(--muted);font-size:15px}
 .stats{gap:20px;color:var(--muted);font-size:14px}
 .stats span+span{border-left:1px solid var(--line);padding-left:20px}
 .stats b{font-size:16px;color:var(--text);margin-right:6px}
 .card{margin-left:auto;color:var(--muted);font-size:12px;text-align:center;white-space:nowrap}
-.qr{display:block;margin:0 auto 6px;width:94px;aspect-ratio:1;border:6px solid white;border-radius:8px;background-size:675%;background-position:91.2% 92.77%}
-.card:hover{color:var(--pink)}
-dialog{width:min(440px,90vw);border:0;padding:0;border-radius:16px;overflow:hidden}
+.qr{display:block;margin:0 auto 6px;width:94px;aspect-ratio:1;border:6px solid white;background-size:675%;background-position:91.2% 92.77%}
+.card:hover{color:var(--link)}
+dialog{width:min(440px,90vw);border:0;padding:0;overflow:hidden}
 dialog::backdrop{background:#000b}
 dialog img{display:block;width:100%}
-dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#151515;border-radius:50%;width:34px;height:34px;font-size:23px}
+dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#151515;width:34px;height:34px;font-size:23px}
 [hidden]{display:none!important}
 .subjects,.courses{display:flex;gap:12px}
-.subjects{align-items:center;margin-bottom:18px;gap:6px}
+.subjects{align-items:center;margin-bottom:16px;gap:12px}
 .subjects a,.courses a{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600}
-.subjects a{font-size:18px;border-radius:30px;padding:10px 26px;color:var(--muted);background:var(--surface);border:1px solid var(--line)}
-.subjects a:hover,.courses a:hover{background:var(--hover);color:var(--text);border-color:currentColor}
-.subjects a[aria-current]{color:var(--bg);background:var(--text);border-color:var(--text)}
-.courses a{flex:1;background:var(--surface);border:1px solid var(--line);min-height:66px;border-radius:12px;font-size:18px}
-.courses a[aria-current]{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
-.courses svg{color:var(--accent);width:24px;height:24px}
-.courses a[aria-current]:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-left:4px}
+.subjects a{font-size:18px;padding:8px 24px;background:var(--surface)}
+.subjects a[aria-current]{color:var(--ink);background:var(--yellow)}
+.courses a{flex:1;min-height:56px;font-size:18px;background:var(--surface)}
+.courses a[aria-current],.courses a:hover{color:var(--ink);background:var(--accent)}
+.courses svg{width:24px;height:24px}
+.courses a[aria-current]:after{content:"▾";font-size:16px}
+.subjects a:hover,.courses a:hover,.social:hover,.video:hover{text-decoration:underline;text-underline-offset:3px}
 .algorithms,.vocabulary{--accent:var(--mint)}
 .assembly,.writing{--accent:var(--lilac)}
 .windows{--accent:var(--pink)}
 .heading{gap:24px;margin:26px 0 22px;min-height:46px}
 .route{gap:18px;padding:0;margin:0;list-style:none}
-.stage{gap:16px}
+.stage{gap:16px;text-align:center}
 .stage+.stage:before{content:'→';font-size:20px;color:var(--muted)}
-.stage b{display:block;font-weight:600}
+.stage:nth-child(1){--tag:var(--mint)}
+.stage:nth-child(2){--tag:var(--yellow)}
+.stage:nth-child(3){--tag:var(--lilac)}
+.stage:nth-child(4){--tag:var(--pink)}
+.stage b{display:inline-block;font-size:17px;font-weight:700;background:var(--tag);color:var(--ink);padding:2px 7px}
 .stage small{display:block;font:13px var(--mono);color:var(--muted);margin-top:4px}
-.video{color:var(--bg);background:var(--accent);font-weight:bold;padding:11px 19px}
-.video:hover{filter:brightness(.88)}
+.video{color:var(--ink);background:var(--accent);font-weight:bold;padding:11px 19px}
 .video svg{width:17px;height:17px;fill:currentColor}
 .lessons{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}
-.lessons a{padding:17px 19px;gap:14px;height:100%;background:var(--surface);border-radius:9px;font-weight:500}
-.lessons a:hover{background:var(--hover);color:var(--accent)}
+.lessons a{padding:17px 19px;gap:14px;height:100%;background:var(--surface);font-weight:500}
+.lessons a:hover{background:var(--hover)}
 .day{font:600 14px var(--mono);white-space:nowrap;color:var(--accent)}
+[data-theme=light] .day{color:var(--text)}
 .kind{margin-left:auto;color:var(--muted);font-size:13px;white-space:nowrap}
 .lessons svg{width:15px;height:15px;margin-left:-6px;color:var(--muted)}
-.lessons a:hover svg{color:var(--accent)}
+.lessons a:hover svg,.lessons a:hover .kind{color:var(--text)}
 @media(max-width:950px){
   .courses a{font-size:16px;gap:8px}
   .lessons a{gap:12px;padding:15px 14px;font-size:15px}
@@ -112,13 +116,13 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
   .stats{grid-row:2;grid-column:2;gap:10px;font-size:12px}
   .stats b{font-size:13px;margin-right:3px}.stats span+span{padding-left:10px}
   .subjects{margin-bottom:12px;gap:8px}.subjects a{flex:1;font-size:15px;padding:9px 0;gap:7px}
-  .courses a{flex-direction:column;font-size:clamp(11px,3.2vw,15px);text-align:center;min-height:72px;border-radius:10px}
+  .courses a{flex-direction:column;font-size:clamp(11px,3.2vw,15px);text-align:center;min-height:66px}
   .computer a:last-child{flex:1.22}.computer a:nth-child(2){flex:.78}
   .english a{font-size:14px}
   .kind{font-size:11px}
   .route{width:100%;justify-content:space-between;gap:0}
   .stage{gap:clamp(3px,1.8vw,11px);text-align:center}
-  .stage b{font-size:clamp(11px,3.2vw,14px)}
+  .stage b{font-size:clamp(11px,3.2vw,14px);padding:2px 3px}
   .stage small{font-size:11px}.stage+.stage:before{font-size:14px}
   .video{width:100%;justify-content:center;padding:10px}
   .lessons a{gap:10px;padding:14px 12px;font-size:14px}.day{font-size:12px}
@@ -129,7 +133,8 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
   .social{padding:4px 6px}.social svg:last-child{display:none}
   .route{display:grid;grid-template-columns:repeat(4,1fr);align-items:start}
   .stage{justify-content:center;position:relative}
-  .stage+.stage:before{content:'›';position:absolute;left:-2px}
+  .stage+.stage:before{content:'›';position:absolute;left:-3px;top:1px}
+  .stage b{font-size:10.5px;padding:2px}
   .stage small{white-space:nowrap;font-size:10px}
   .lessons a{gap:8px;font-size:13px}
 }
@@ -153,7 +158,7 @@ dialog button{position:absolute;top:10px;right:10px;background:#eee;color:#15151
 <a class="name" href="https://space.bilibili.com/9603918" target="_blank" rel="noopener noreferrer">筱可爱233</a>
 <a class="social" href="https://space.bilibili.com/9603918" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" class="" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="15" rx="4"/><path d="m7 2 4 4m6-4-4 4M8 12v3m8-3v3"/></svg>B 站主页<svg aria-hidden="true"><use href="#go"/></svg></a>
 </div>
-<p class="bio">一起学编程，背雅思词汇，练英语写作。</p>
+<p class="bio">在逃小说女主正在边逃跑边成为集万千技能于一身的up主！</p>
 <div class="stats" title="数据来自 2027 年 1 月 1 日的 B 站名片"><span><b>8.2万</b>粉丝</span><span><b>38</b>投稿</span><span><b>12.7万</b>获赞</span></div>
 </div>
 <button class="card" type="button" aria-label="放大 B 站名片二维码" aria-haspopup="dialog"><span class="qr"></span>扫码访问 B 站</button>
