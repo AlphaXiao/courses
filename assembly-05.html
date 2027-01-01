@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天汇编必修课 · Day 05 · 标志位与判断</title>
+<style>
+:root{--ink:#fffefa;--muted:#d3d0d9;--red:#ff96a6;--green:#8bf0c3;--blue:#dcc4ff;--sans:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Cascadia Mono","Liberation Mono",monospace}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+body{margin:0;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans)}
+#viewport{display:flex;position:fixed;inset:0;align-items:center;justify-content:center}
+#deck{position:relative;width:1600px;height:900px;flex:none;background:#000;overflow:hidden;transform-origin:center}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.idle,.idle *{cursor:none!important}
+#top{position:absolute;left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:flex;align-items:flex-end;gap:9px;border-bottom:0}
+.sec{display:flex;flex-direction:column;gap:9px;min-width:0}
+.label{font-size:22px;line-height:28px;height:28px;text-align:center;color:#c4c1cb;font-weight:500}
+.label:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mid);margin:0 8px 2px 0}
+.sec.active .label,.label:hover{color:var(--ink);font-weight:700}
+.track{display:flex;gap:1px;overflow:hidden;border-radius:2px}
+.track button{height:12px;background:var(--light);flex:1;transition:background .3s}
+.track .done{background:var(--mid)}.track button:hover{background:var(--deep)}.track button.here{background:#fff}
+#mark{position:absolute;left:30px;top:84px;color:#ff4b51;font-weight:700;font-size:24px;line-height:30px;z-index:10;pointer-events:none}
+#foot{position:absolute;bottom:0;left:30px;right:30px;border-top:0;height:46px;display:flex;align-items:center;justify-content:space-between;font-size:23px;color:#bfbbc5}
+#foot div{display:flex;align-items:center;gap:17px}#foot button:hover{color:var(--red)}
+#dots{display:flex;gap:6px}#dots i{height:10px;width:10px;background:#47454b;border-radius:50%}#dots .yes{background:#f9d88b}
+#pageNo{font-variant-numeric:tabular-nums}
+#cover{display:none;position:absolute;inset:40px 60px;text-align:center;flex-direction:column;align-items:center;justify-content:center}
+.cover #cover{display:flex}.cover #mark{top:26px}.cover #top,.cover #foot,.cover #slide{display:none}
+.kicker{font-size:27px;letter-spacing:9px;color:#bdb8c4}
+.big{font-size:110px;line-height:1.18;font-weight:700;letter-spacing:5px;margin:22px 0 6px}
+.english{font-size:38px;color:#bdb8c4}
+#art{width:1240px;height:340px}
+.slogan{font-size:32px;color:#bfbbc5;margin-top:12px}
+.base{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#bdb8c4}
+#slide{position:absolute;top:101px;left:30px;right:30px;height:745px;text-align:center}
+h1{font-size:53px;line-height:69px;margin:0 auto;font-weight:700;white-space:nowrap;max-width:1100px}
+#sub{font-size:32px;color:#bfbbc5;line-height:49px;height:49px;margin:0}
+svg text{dominant-baseline:central;text-anchor:middle;font-variant-numeric:tabular-nums}
+svg text.m{font-family:var(--mono)}
+#stage{width:1500px;height:536px;display:block;margin:6px auto 0}
+#caption{display:flex;justify-content:center;align-items:center;height:76px;font-size:34px;line-height:1.42;font-weight:500;white-space:nowrap}
+#caption b{color:var(--red)}#caption em{color:var(--green);font-style:normal;font-weight:700}
+#caption code{font-family:var(--mono);font-weight:bold}
+#modal{position:absolute;inset:0;z-index:9;background:#050506;padding:62px 65px 24px;display:none}
+#modal.open{display:block}#modal.open~#mark{top:20px}
+#modal h2{font-size:43px;text-align:center;margin:0 0 25px}
+#close{position:absolute;right:48px;top:31px;font-size:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px;grid-auto-flow:column}
+.grid button,.shortcut{font-size:25px;line-height:1.22;display:flex;gap:19px;align-items:center;padding:8px 15px;border-radius:2px;text-align:left;background:#101012}
+.grid b{color:var(--blue);font-size:22px}
+.grid button.sel{background:#181322}.grid button:hover{background:#241c0c}
+.shortcut{font-size:30px;padding:16px 30px;margin:12px auto;width:1060px}.shortcut b{width:440px;color:var(--blue);font-family:var(--mono)}
+#black{position:absolute;inset:0;display:none;background:black;z-index:20}
+#black.on{display:block}
+[data-act]{cursor:pointer}[data-act]:hover rect{filter:brightness(1.35)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#scores{margin:95px auto;width:1030px;text-align:center;background:#101012;border-radius:2px;padding:36px 20px;font-size:31px}
+#scores input{user-select:text;caret-color:auto;font:700 40px var(--mono);color:#dcc4ff;background:#000;border:none;border-radius:2px;width:144px;padding:13px 15px;margin:45px 50px 45px 15px}
+#scores button{display:block;margin:8px auto 30px;background:#0b2018;color:#8bf0c3;border-radius:2px;padding:18px 60px;font-weight:700}
+#modal.open #inside .grid button{padding:3px 13px;font-size:24px}
+#work{width:1390px;margin:0 auto}
+#taskdesc{text-align:center;color:#e4e0da;font-size:30px;line-height:1.5}
+#workgrid{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin:42px auto 30px}
+.wlabel{font-size:29px;font-weight:bold;color:var(--blue);margin:0 0 18px}
+#srcinput{width:100%;height:255px;resize:none;background:#101012;font:600 37px/1.6 var(--mono);border:0;outline:none;caret-color:var(--blue);user-select:text;-webkit-user-select:text;padding:20px 32px;border-radius:2px}
+#srcinput:focus{box-shadow:inset 0 -4px #dcc4ff}
+#srcinput::placeholder{font:26px var(--sans);color:#aca8b0}
+.actions{display:flex;gap:12px;margin-top:17px}
+.actions button{border-radius:2px;background:#252328;font-size:26px;padding:13px 22px;flex:1 0 auto}
+#one{background:#181322;color:#dcc4ff;font-weight:bold}
+#judge,.good,.wrow strong.hit{background:#0b2018;color:#8bf0c3;font-weight:bold}
+.wrow{display:flex;align-items:center;margin-bottom:7px;background:#111113;border-radius:2px;height:63px;font-size:27px}
+.wrow>*{flex:1;text-align:center}
+.wrow>*:first-child{flex:1.3}
+.wrow:first-child{background:#26180f;color:#ffc196}
+.wrow strong{font:700 33px/63px var(--mono);border-radius:2px}
+#verdict{padding:19px 24px;text-align:center;border-radius:2px;font-size:28px;min-height:84px;line-height:1.45}
+#verdict.bad{background:#251114;color:#ff96a6}
+#verdict.blue{background:#181322;color:#dcc4ff}
+.whelp{text-align:center;margin:24px auto;font-size:24px;color:#bfbbc5}
+
+:root{color-scheme:dark}
+#modal{background:#000}
+.label:before{display:none}
+.sec.active .label,.label:hover{color:var(--deep)}
+.track{gap:3px;border-radius:0}
+.track button{height:10px}
+#dots i{height:9px;width:9px;border-radius:50%}
+#pageNo{color:#efede9;font:600 23px var(--mono)}
+#foot{color:#bdbbc5}
+.kicker{font:600 26px var(--mono);letter-spacing:8px;color:var(--green)}
+.big{letter-spacing:4px;margin:19px 0 11px}
+.english{color:#fbdc96;font-size:37px}
+
+.base{color:#c9c6d0}
+#art{margin:18px auto 4px}
+.slogan{display:flex;gap:24px;align-items:center;justify-content:center;margin-top:1px;color:#0c0b10;line-height:1.42;font-size:30px}
+.slogan span{background:#b7f3d5;padding:1px 10px 2px;font-weight:600}
+.slogan span:nth-child(2){background:#ffe4ac}
+.slogan span:nth-child(3){background:#e2cdff}
+.slogan span:nth-child(4){background:#ffc3d3}
+h1{color:#fffefa;letter-spacing:.3px}
+#sub{color:#f3dca4}
+#caption{color:#faf9f7}
+#caption b{color:#ff9ead}
+#stage [data-act] rect{stroke-width:2}
+#srcinput,#scores input{color:var(--ink);outline:1px solid #544f62}
+.grid button.sel,#one{background:#302541}
+.grid button:hover{color:#ffdc94;background:#31260e}
+#judge,#scores button,.good,.wrow strong.hit{background:#123927}
+#verdict.bad{background:#41191f}
+.wrow>*+*{border-left:1px solid #36333a}
+.actions button:hover,#scores button:hover{filter:brightness(1.4)}
+#srcinput::selection,#copyfield::selection{color:#000;background:#ffdc99}
+
+/* 文字和图形直接呈现在黑色画布上 */
+.link text,.actions button,#scores button{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:7px}
+[data-act]:hover text{fill:#fff0bb}
+.grid button,.shortcut,.grid button.sel,.grid button:hover,#scores,.actions button,#one,#judge,#scores button,.wrow,.wrow:first-child,.wrow strong.hit,#verdict.good,#verdict.bad,#verdict.blue{background:transparent}
+.grid button.sel,.grid button.sel b{color:#8bf0c3;font-weight:700}
+.grid button:hover,.grid button:hover b,.actions button:hover,#one:hover,#judge:hover{color:#ffdb94}
+.wrow>*+*{border:0}
+.wrow:first-child{border-bottom:1px solid #82756e}
+#srcinput,#scores input{outline:0;border-radius:0;border-bottom:1px solid #9d90b7}
+#srcinput{background:#0d0d0e}
+#srcinput:focus{box-shadow:none;border-color:#dcc4ff}
+#stage [data-act^="bit"]:hover text[fill="#0c0b10"]{fill:#0c0b10}
+#stage [data-act^="bit"]:hover rect{filter:brightness(1.07)}
+#stage .cmd text{text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:1.3px}
+#stage .cmd:hover text{fill:#ffda88}
+#modal.open #inside .grid button{font-size:23px;padding:2px 10px}
+#taskdesc{font-size:28px}
+#srcinput{height:230px;padding:14px 20px;font:600 32px/1.55 var(--mono);white-space:pre}
+#workgrid{grid-template-columns:630px 1fr;gap:46px;margin:28px auto 20px}
+#history{font:600 26px/1.6 var(--mono)}
+#history .snap{display:flex;justify-content:space-between;align-items:center;line-height:58px}
+#history small{font:25px var(--sans);color:var(--muted)}
+#history .last{color:var(--green)}
+#history .target{color:#ffda88}
+#verdict{line-height:1.45;padding:12px;font-size:27px}
+#work .whelp{margin-top:15px}
+#inside .actions button{font-size:25px;padding:10px 14px}
+#modal{padding-top:68px}
+#copyfield{background:#0c0c0d;font:600 29px/1.5 var(--mono);color:var(--ink);width:950px;height:590px;padding:25px;display:block;margin:auto;user-select:text;-webkit-user-select:text}
+#art{margin-top:14px}
+#caption{font-size:33px}
+#modal.open #inside .grid{gap:4px 22px}#modal.open #inside .grid button{font-size:22px}
+#modal{padding-top:50px}#modal h2{margin-bottom:16px}
+#stage [data-act]:hover text[fill="#0c0b10"]{fill:#0c0b10}
+#copyfield{width:1230px;height:646px;font-size:26px;line-height:1.31}
+#history .snap{line-height:55px}
+#inside .instructions{font-size:25px;line-height:1.6;color:#d3d0d9;text-align:center;margin:17px}
+#inside .instructions a{color:#b7f3d5}
+#inside .actions button{padding:8px}
+#verdict{white-space:pre-wrap}
+#stage g[role="button"]:focus-visible{outline:2px solid #e2cdff}
+#mark{z-index:10}
+#caption{font-size:32px}
+#modal.open #inside .grid{gap:3px 25px}
+#modal.open #inside .grid button{font-size:22px;padding:0 8px}
+#modal h2{margin-bottom:12px}
+#stage .cmd text{text-decoration-thickness:1.6px}
+#workgrid{grid-template-columns:595px 1fr;gap:36px;margin:25px auto 20px}
+#history .snap{line-height:54px;font-size:25px}
+#verdict{padding:7px 16px;line-height:1.45;min-height:72px;font-size:26px}
+#srcinput{font-size:30px;height:212px}
+#copyfield{height:563px;font-size:27px;width:1210px;line-height:1.34}
+#inside .instructions a{padding:5px}
+#inside .instructions{line-height:1.45;font-size:25px}
+#inside .guide4{font-size:28px;line-height:1.52;margin:28px auto;width:1300px}
+#inside .guide4 b{color:#ffe4ac}
+#stage [data-act^="flip"]:hover rect{filter:brightness(1.06)}
+#inside .grid button{white-space:nowrap}
+#inside .help5{margin:15px auto 12px;line-height:1.64;width:1330px;font-size:27px}
+.help5 b{color:#ffe4ac}.help5 code{color:#b7f3d5;font-family:var(--mono)}
+#inside #copyfield{line-height:1.3;height:582px;font-size:25px}
+#inside .help5 a,#inside .help5 button{color:#e2cdff;margin-right:34px;text-decoration:underline}
+#inside #workgrid{grid-template-columns:575px 1fr}
+#inside #srcinput{height:160px}
+#inside #work{margin-top:27px}
+#inside #history .snap{font-size:24px;line-height:49px}
+#inside #verdict{font-size:26px}
+#stage .cmd:hover text{fill:#fff}
+#stage [data-act]:focus-visible{outline:2px solid #dcc4ff}
+#inside .help5 p{margin:16px 0}
+#inside .quick{display:grid;grid-template-columns:350px 1fr;gap:16px 26px;margin:36px 50px;line-height:1.48;font-size:27px}
+.quick b{color:#ffe4ac}.quick code{color:#b7f3d5}
+#inside .help5 button{font-weight:bold}
+#inside .help5 code{user-select:text;-webkit-user-select:text}
+#inside .clicks{display:flex;gap:45px;justify-content:center;margin:21px 0;color:#e2cdff;font-size:27px}
+.clicks button{text-decoration:underline}
+#inside .help5 pre{font-size:26px;line-height:1.52;white-space:pre-wrap}
+</style></head>
+<body><div id="viewport"><main id="deck" class="cover">
+<nav id="top" aria-label="章节及页码"></nav>
+<section id="cover">
+<div class="kicker">ASSEMBLY LANGUAGE</div><div class="big">标志位与判断</div><div class="english">Day 05　·　同一次比较，为什么既能判大又能判小？</div>
+<svg viewBox="0 0 1240 340" id="art"></svg>
+<div class="slogan"><span>标志位</span><span>比较与测试</span><span>条件跳转</span><span>反汇编</span></div><div class="base">12天汇编必修课　·　Lesson 05　·　Intel 语法</div>
+</section>
+<section id="slide"><h1 id="title"></h1><p id="sub"></p><svg id="stage" viewBox="0 0 1500 536" role="img"></svg><div id="caption" aria-live="polite"></div></section>
+<footer id="foot"><button data-key="o" title="O　页面总览">12天汇编必修课 · Lesson 05 · 标志位与判断</button><div><span id="dots"></span><button id="pageNo" data-key="h" title="H　快捷键"></button></div></footer>
+<div id="modal" role="dialog"><button id="close" data-key="escape">关闭　×</button><div id="inside"></div></div>
+<div id="mark">B站up主筱可爱233制作</div><div id="black"></div>
+<noscript>请用 Chrome 或 Edge 打开本地 HTML 文件并启用 JavaScript。</noscript>
+</main></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), deck=$('deck'),stage=$('stage');
+const I='#fffefa',R='#ff96a6',G='#8bf0c3',B='#dcc4ff',M='#d3d0d9',V='#ffc196',O='#ffda88',gray='#101013',ice='#181322',pink='#251114',mint='#0b2018',yl='#241c0c',lav='#26180f',peach='#24121c',W='#050506',line='#adabb8';
+const sections=['读懂标志位','比较与测试','条件跳转','条件写入','读写与实战'];
+const colors=[['#7854b6','#bf94ff','#e3ccff'],['#ab7797','#ffc7df','#ffd3e6'],['#679e8c','#b2f2d9','#c1f6e2'],['#ac9766','#fff0b3','#fff0bd'],['#bd886e','#ffd0b3','#ffdbc6']];
+const paper=['#b7f3d5','#ffe4ac','#e2cdff','#ffc3d3','#ffd1ac'];
+function highlight(x,y,value,size,bg,weight=700,mono=false,pad=12){
+ const chars=Array.from(value).reduce((n,ch)=>n+(ch.charCodeAt(0)>255?1:mono ? .60 : ch===' ' ? .30 : .58),0);
+ const w=Math.ceil(chars*size+pad*2),h=Math.round(size*1.48);
+ put('<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" fill="'+bg+'"/>');
+ tx(x,y,value,size,'#0c0b10',weight,mono)
+}
+function leftText(x,y,t,f,c,w=500,m=false){
+ put('<text x="'+x+'" y="'+y+'" style="text-anchor:start" class="'+(m?'m':'')+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'">'+esc(t)+'</text>')
+}
+const pages=[{sec:0,t:'封面',caps:['']}],pad=i=>('0'+i).slice(-2);
+function page(sec,t,sub,caps,draw){pages.push({sec,t,sub,caps,draw})}
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let out='',p=0,s=0,anim=false,modal='',idle;
+const put=z=>{out+=z};
+function tx(x,y,t,f=32,c=I,w=550,m=false){put('<text x="'+x+'" y="'+y+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'" class="'+(m?'m':'')+'">'+esc(t)+'</text>')}
+function eq(x,y,c=M){tx(x,y,'=',33,c,500,true)}
+function dot(x,y,r,c){put('<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>')}
+
+function path(d,c=line,w=4){put('<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>')}
+function arrow(x,y,X,Y,c=R,w=5){let a=Math.atan2(Y-y,X-x),k=15;path('M'+x+' '+y+'L'+X+' '+Y,c,w);path('M'+(X-k*Math.cos(a-.57))+' '+(Y-k*Math.sin(a-.57))+'L'+X+' '+Y+'L'+(X-k*Math.cos(a+.57))+' '+(Y-k*Math.sin(a+.57)),c,w)}
+function key(name,x,y,fn){put('<g data-k="'+name+'" data-x="'+x+'" data-y="'+y+'" transform="translate('+x+' '+y+')">');fn();put('</g>')}
+function pointer(x,y,label='当前',c=R,name='point'){key(name,x,y,()=>{tx(0,-58,label,26,c,700);arrow(0,-35,0,-3,c,4)})}
+// Keep values fixed. A small tracer follows each transfer without covering its endpoints.
+const pace={reading:500,fill:740,pointer:1100,travel:len=>Math.min(1500,1050+len*.5)};
+let transfers=[];
+function transfer(x,y,X,Y,color=G,route=''){
+ if(anim)transfers.push({x,y,X,Y,color,route});
+}
+function traceTransfers(){
+ const ns='http://www.w3.org/2000/svg';
+ for(const {x,y,X,Y,color,route} of transfers){
+   const curve=document.createElementNS(ns,'path');
+   curve.setAttribute('d',route||('M'+x+' '+y+'L'+X+' '+Y));
+   const len=curve.getTotalLength(),inset=Math.min(48,len*.28);
+   if(len<68)continue;
+   const point=document.createElementNS(ns,'circle');
+   point.setAttribute('r','7');point.setAttribute('fill',color);
+   point.setAttribute('aria-hidden','true');point.setAttribute('pointer-events','none');
+   point.setAttribute('class','tracer');
+   const frames=Array.from({length:61},(_,i)=>{
+     const t=i/60;
+     // Let the eye locate each endpoint before and after the move.
+     const u=Math.max(0,Math.min(1,(t-.1)/.8));
+     const distance=u*u*(3-2*u)*.35+u*.65;
+     const pt=curve.getPointAtLength(inset+(len-inset*2)*distance);
+     const f=Math.min(1,14*t,14*(1-t)),scale=f*f*(3-2*f);
+     return {transform:'translate('+pt.x+'px,'+pt.y+'px) scale('+scale+')',offset:t};
+   });
+   stage.prepend(point);
+   const motion=point.animate(frames,{duration:pace.travel(len),easing:'linear',fill:'both'});
+   motion.onfinish=()=>point.remove();
+ }
+}
+function codeList(x,y,w,lines,idx,gap=84,f=36,skipped=[]){
+ const size=Math.min(f,(w-94)/Math.max(...lines.map(t=>t.length))/.61);
+ lines.forEach((str,j)=>{
+   let yy=y+gap*j,now=j===idx,past=j<idx;
+   tx(x-w/2+36,yy,pad(j+1),23,now?R:skipped.includes(j)?'#77737d':past?G:M,600,true);
+   put('<text x="'+(x-w/2+89)+'" y="'+yy+'" text-anchor="start" style="text-anchor:start" class="m" font-size="'+size+'" fill="'+(now?R:skipped.includes(j)?'#77737d':past?G:I)+'" font-weight="650">'+esc(str)+'</text>')
+ });
+ if(idx>=0&&idx<lines.length)key('ip',x-w/2-10,y+idx*gap,()=>arrow(-53,0,0,0,R))
+}
+function tag(x,y,str,c=M){tx(x,y,str,28,c,600)}
+function action(act,fn){put('<g data-act="'+act+'">');fn();put('</g>')}
+const ink='#111015',dim='#a29da9',initial=0x1122334455667788n;
+const hex=(v,n=2)=>BigInt.asUintN(n*4,BigInt(v)).toString(16).toUpperCase().padStart(n,'0');
+const bytes=(v,n=8)=>hex(v,n*2).match(/../g);
+const bin=(v,n=8)=>BigInt.asUintN(n,BigInt(v)).toString(2).padStart(n,'0');
+const startBytes=bytes(initial);
+const signed=v=>Number(BigInt.asIntN(8,BigInt(v)));
+const mono=(x,y,t,f=38,c=I)=>tx(x,y,t,f,c,700,true);
+const mark=(x,y,t,c=0,f=37)=>highlight(x,y,t,f,paper[c],700,true,11);
+function button(a,x,y,label,w,c=B,f=28){
+ action(a,()=>{put('<g class="cmd"><rect x="'+(x-w/2)+'" y="'+(y-31)+'" width="'+w+'" height="62" fill="transparent"/>');tx(x,y,label,f,c,700);put('</g>')})
+}
+function brace(l,r,y,text,c=G,fs=27){
+ path('M'+l+' '+y+'v14H'+r+'v-14',c,3);
+ if(text)tx((l+r)/2,y+50,text,fs,c,650)
+}
+const X=(v,n=4)=>'0x'+hex(v,n),E=(x,y,t,c=I,f=36)=>mono(x,y,t,f,c);
+const msg=(y,t,c=I,f=33)=>tx(750,y,t,f,c,650),formula=(y,t,c=O,f=39)=>E(750,y,t,c,f);
+const active=(i,k)=>i===k?G:i<k?I:dim;
+const bx=i=>355+i*137;
+function mem(y,lo,buf,from=0,len=0,color=0,fmt=v=>v,x=bx){
+ tx(147,y,'地址',27,M);tx(147,y+82,'字节',27,I);
+ buf.forEach((v,i)=>{let a=i>=from&&i<from+len;E(x(i),y,fmt(lo+i),a?paper[color]:M,28);if(v==='')return;
+ if(a)mark(x(i),y+82,v,color,40);else E(x(i),y+82,v,I,37)})
+}
+function row(y,n,c,t,r,k,clr=G){
+ let on=n===k,q=n<=k;
+ if(on)key('row',74,y,()=>arrow(-45,0,-6,0,R,4));
+ E(240,y,c,on?clr:q?I:dim,31);tx(763,y,q?t:'？',30,on?O:I,600);if(q)tx(1240,y,r,29,on?clr:M,600)
+}
+function down(x,y,end,c=G){arrow(x,y,x,end,c,3.5);transfer(x,y-15,x,end+15,c)}
+function horiz(x,y,x2,c=G){arrow(x,y,x2,y,c,3.5);transfer(x-10,y,x2+10,y,c)}
+let flights=[];
+function land(x,y,u,v,value,tone=0,size=36,delay=0){
+ const id='flight'+flights.length;
+ put('<g id="'+id+'">');mark(u,v,value,tone,size);put('</g>');
+ if(anim)flights.push({id,x,y,u,v,delay})
+}
+function runFlights(){
+ stage.querySelectorAll('.oldbyte').forEach(g=>g.animate([{opacity:1},{opacity:0}],{delay:1050,duration:255,fill:'forwards'}));
+ for(const {id,x,y,u,v,delay} of flights){
+  const el=$(id);stage.append(el);
+  const frames=Array.from({length:61},(_,i)=>{
+   let t=i/60,q=t*t*(3-2*t),px=(1-q)*(x-u),py=(1-t)*(y-v);
+   return {transform:'translate('+px+'px,'+py+'px)'};
+  });
+  el.animate(frames,{duration:1380,delay,easing:'ease-in-out',fill:'backwards'})
+ }
+}
+function guide(x,y,xx,yy,c=G){
+ const d='M'+x+' '+y+' C '+x+' '+((y+yy)/2)+' '+xx+' '+((y+yy)/2)+' '+xx+' '+(yy-10);
+ path(d,c,3);arrow(xx,yy-11,xx,yy,c,3);transfer(x,y,xx,yy,c,d)
+}
+const first=['78','56','34','12','AA','BB','CC','DD'];
+const vals=[10,20,30,40],array=vals.flatMap(v=>bytes(v,4).reverse());
+function strip(y,from=-1,len=0,buf=array){
+ for(let j=0;j<16;j++){
+  let x=135+82*j+Math.floor(j/4)*24,on=j>=from&&j<from+len;
+  if(j%4===0)E(x+123,y,hex(4096+j,4),on?O:M,27);
+  if(on)mark(x,y+72,buf[j],0,35);else E(x,y+72,buf[j],I,33)
+ }
+}
+const centers=[258,610,962,1314];
+function groups(y,focus=-1,scores=vals){
+ scores.forEach((v,i)=>{const x=centers[i];E(x,y,'score['+i+']',i===focus?G:M,29);
+  if(i===focus)mark(x,y+76,String(v),0,42);else E(x,y+76,v,I,41);
+  E(x,y+146,X(4096+i*4),i===focus?O:M,29)})
+}
+function tipAt(x,y,dir=-1){key('seek',x,y,()=>arrow(0,-dir*54,0,0,R,4))}
+const H=v=>'0x'+hex(v), Fnames=['CF','OF','ZF','SF','PF','AF'];
+function compute(a,b,op='cmp'){
+ let sub=op==='cmp'||op==='sub', logic=op==='test'||op==='and',r=(logic?a&b:sub?a-b:a+b)&255;
+ let v=signed(a)+(sub?-1:1)*signed(b);
+ return {r,CF:logic?0:+(sub?a<b:a+b>255),OF:logic?0:+(v>127||v< -128),ZF:+(r===0),SF:r>>7,PF:+(bin(r).split('1').length%2===1),AF:logic?null:((a^b^r)>>4)&1}
+}
+function ok(c,f){
+ const {CF:C,OF:O,SF:S,ZF:Z,PF:P}=f;
+ return ({e:Z,z:Z,ne:!Z,nz:!Z,a:!C&&!Z,ae:!C,b:C,be:C||Z,g:!Z&&S===O,ge:S===O,l:S!==O,le:Z||S!==O,c:C,nc:!C,o:O,no:!O,s:S,ns:!S,p:P,np:!P,na:C||Z,nb:!C,nae:C,nbe:!C&&!Z,ng:Z||S!==O,nge:S!==O,nl:S===O,nle:!Z&&S===O})[c]?1:0
+}
+function flagrow(f,y,sel='',names=Fnames.slice(0,4),x=750,gap=274,fs=36){
+ names.forEach((n,i)=>{let q=x+(i-(names.length-1)/2)*gap,on=sel.includes(n);
+ let v=f?f[n]===null?'?':f[n]:'·';if(on)mark(q,y,n+'='+v,2,fs);else E(q,y,n+'='+v,f&&v===1?O:M,fs)})
+}
+function binary(v,y,label='',cb=()=>-1,start=420,dx=113){
+ if(label)tx(191,y,label,31,M,650);
+ [...bin(v)].forEach((b,i)=>{let j=cb(i,+b),x=start+dx*i;if(j>=0)mark(x,y,b,j,38);else E(x,y,b,I,37)})
+}
+const btn=(a,x,y,t,c=B,w=240,f=28)=>button(a,x,y,t,w,c,f);
+function table(rows,k,xs,dy=88,y=46,fs=31,first=0){
+ rows.forEach((a,i)=>{let yy=y+i*dy;
+ if(i&&k===i-1)key('pick',65,yy,()=>arrow(-40,0,0,0,R,3));
+ a.forEach((v,j)=>{let on=i===k+1,seen=!i||i<=k+1||j<first;
+ tx(xs[j],yy,seen?v:'·',!i?26:fs,!i?M:on?paper[j%5]:seen?I:dim,on?700:550)})})
+}
+function fork(x,y,a,b,k,color=G,spread=337,ht=128,fs=32){
+ for(let j=0;j<2;j++){let u=x+(j?1:-1)*spread,c=k===j?color:k<0?M:'#888590';
+ const d='M'+x+' '+y+' C'+x+' '+(y+ht*.4)+' '+u+' '+(y+ht*.43)+' '+u+' '+(y+ht-8);
+ path(d,c,k===j?5:2);arrow(u,y+ht-9,u,y+ht+1,c,3);
+ if(k===j)transfer(x,y,u,y+ht,c,d);
+ tx(u,y+ht+51,j?b:a,fs,c,k===j?750:550)
+ }}
+function titleArt(){
+ out='';E(620,42,'cmp al, 1',O,39);mark(620,133,'1111 1111',2,41);
+ fork(620,175,'JA    255 > 1','JL    −1 < 1',-1,G,319,74,38);
+ $('art').innerHTML=out
+}
+titleArt();
+const state0={a:255,b:1,x:253,m:4,byte:49};let lab={...state0};
+function restore(v){for(let n in state0)if(Number.isInteger(v?.[n])&&v[n]>=0&&v[n]<256)lab[n]=v[n]}
+let custom=new Map();
+function cap5(o,k){return custom.has(p)?custom.get(p)(k):o.caps[k]}
+function resetLab(n){if(n===compareLab){lab.a=255;lab.b=1}if(n===testLab){lab.byte=49;lab.m=4}if(n===guardPage)lab.x=253}
+page(0,'253 加 5，为什么只剩 2 分？','沿用上节的记录。位 8 是复核标记，位 7～0 才是分数。加分前已清掉标记。',[
+ '253 是 1111 1101。算出的 258 能放进 EAX，能放进低八位吗？',
+ '0x102 的低八位是 2。多出的一位跑进了复核标记。',
+ '同一笔加法，AL 会产生进位，EAX 不会。CF 看指令宽度，不认识分数字段。',
+ '用 MOVZX 零扩展后再加，保留 258。等会儿用 CMP 和条件跳转决定是否写回。'
+],k=>{
+ tx(326,58,'位 8 · 复核',28,B);tx(937,58,'低 8 位 · 分数',28,G);
+ mark(326,144,k?'1':'0',k?3:2,39);binary(k?2:253,144,'',i=>k&&i===6?0:-1,510,114);
+ if(!k){formula(312,'253 + 5 = ?',O,45);return}
+ if(k===1)transfer(492,146,352,146,R,'M492 146 Q422 79 352 146');
+ formula(244,'0xFD + 5 = 0x102 = 258',I,36);
+ if(k>=2){[380,1120].forEach((x,i)=>{E(x,341,i?'add eax, 5':'add al, 5',B,33);E(x,422,i?'EAX = 258    CF = 0':'AL = 2    CF = 1',i?G:O,32)})}
+ if(k===3)formula(501,'movzx eax, al    →    add eax, 5    →    cmp eax, 255',G,27)
+});
+page(0,'从 FLAGS 到 RFLAGS，标志藏在哪里？','8086 用 FLAGS，IA-32 扩展为 EFLAGS，x86-64 使用 RFLAGS。今天读其中六位。',[
+ '每个标志只占一位。编号从最右边的 0 起，空点代表本图暂时省略的位。',
+ 'CF 看无符号进位或借位，OF 看有符号结果是否越界。',
+ 'ZF 看结果是否全零，SF 复制结果的最高位。',
+ '0x0F 加 1 得 0x10，AF = 1。结果虽是偶数，却只有一个 1，所以 PF = 0。'
+],k=>{
+ formula(46,'FLAGS   →   EFLAGS   →   RFLAGS',I,36);
+ let names={0:'CF',2:'PF',4:'AF',6:'ZF',7:'SF',8:'TF',9:'IF',10:'DF',11:'OF'};
+ for(let i=0;i<12;i++){let x=1362-i*111,n=names[i],on=[[],['CF','OF'],['ZF','SF'],['PF','AF']][k].includes(n);
+ E(x,150,i,M,26);if(on)mark(x,226,n,k===1?1:k===2?0:2,34);else E(x,226,n||'·',Fnames.includes(n)?I:dim,32)}
+ if(k){let pairs=[[],['CF　进位 / 借位','OF　有符号溢出'],['ZF　零标志','SF　符号标志'],['PF　偶校验','AF　辅助进位']][k];pairs.forEach((t,i)=>tx(408+i*684,374,t,36,paper[k-1],700))}
+ if(k===0)msg(373,'TF 用于单步调试，IF 控制可屏蔽中断，DF 决定串指令的前进方向。',M,28);
+ if(k===3)msg(304,'0x0103 只看低字节 03，里面有两个 1，所以 PF = 1。',G,26);
+ msg(484,k===3?'PF = 1 表示低字节有偶数个 1。AF 看位 3 与位 4 之间的进位或借位。':'算术指令写入标志　　→　　条件指令读取标志',M,28)
+});
+page(0,'同样加一，越过了哪条边界？','八位 ADD 的 CF 看第九位进位。两个同号数相加，结果符号变了就置 OF。',[
+ '左边 127 加 1，右边 255 加 1。先预测哪边会产生第九位。',
+ '左边 7F 变成 80。无符号读作 128，按补码读作 −128。正数相加却变负，OF = 1。',
+ '右边 FF 变成 00，CF 记录移出的 1。按补码读，−1 加 1 刚好是 0。',
+ 'ZF 看留下的八位是否全零，SF 取最高位。两个标志都只看实际留下的结果。',
+ '两个 80 相加，无符号算出 256，有符号算出 −256。都超出八位范围，CF 和 OF 同时为 1。'
+],k=>{
+ if(k===4){
+ table([['八位相加','无符号真值','有符号真值','留下八位','CF','OF'],['01 + 01','2','2','02','0','0'],['7F + 01','128','128','80','0','1'],['FF + 01','256','0','00','1','0'],['80 + 80','256','−256','00','1','1']],3,[222,489,783,1048,1251,1401],94,48,33);
+ msg(503,'CF 和 OF 分别回答两种越界问题，四种组合都可能出现。',G,28);return
+ }
+ [378,1122].forEach((x,i)=>{
+ const v=i?255:127,f=compute(v,1,'add');
+ E(x,52,H(v)+' + 1',O,37);
+ [...bin(v)].forEach((b,j)=>E(x-214+61*j,138,b,j?I:B,36));
+ if(k<=i)return;
+ down(x,183,228,B);
+ [...bin(f.r)].forEach((b,j)=>{let u=x-214+61*j;if(!j)mark(u,282,b,2,35);else E(u,282,b,I,36)});
+ if(i){if(k===2)land(x-214,137,x-304,282,'1',3,33);else mark(x-304,282,'1',3,33)}
+ flagrow(f,387,i?'CF':'OF',['CF','OF'],x,228,32);
+ if(k===3)flagrow(f,479,'ZF SF',['ZF','SF'],x,228,32)
+ });
+});
+
+function twin(test=false){
+ const a=test?53:30,b=test?4:35,f=compute(a,b,test?'test':'cmp');
+ page(1,test?'TEST 做了 AND，为什么原状态还在？':'CMP 做了减法，差值放在哪儿？',test?'AL = 0x35。位 2 表示已复核，掩码 0x04 只选这一位。':'两边都从 AL = 30 开始，右边都是十进制 35。对照 SUB 与 CMP。',test?[
+ 'AND 和 TEST 都逐位与。只关心有没有选中的位为 1。',
+ '临时结果 04 非零，所以 ZF = 0。两条指令的 CF 和 OF 都清零，AF 未定义。',
+ 'AND 把 04 写回 AL，TEST 只改标志。TEST AL, AL 可检查整个字节是否为零。'
+ ]:[
+ 'Intel 写法把左边减去右边。CMP 和 SUB 都按这个顺序算标志。',
+ '30 − 35 = −5，截成八位是 FB。无符号需要借位，CF = 1。',
+ 'SUB 写回 FB。CMP 保留 AL 中的 30。差为零时 ZF = 1，表示两数相等。',
+ '交换操作数，借位方向会变。CMP 至多用一个内存操作数，比较两个内存值时先读一个到寄存器。'
+ ],k=>{
+ if(!test&&k===3){
+ $('sub').textContent='每行从十进制 AL = 30、BL = 35 开始。观察交换左右操作数后，借位怎样变化。';
+ table([['AL = 30，BL = 35','临时运算','低八位','CF','ZF'],['cmp al, bl','30 − 35','FB','1','0'],['cmp bl, al','35 − 30','05','0','0'],['cmp al, al','30 − 30','00','0','1']],2,[271,602,888,1135,1342],87,48,32);
+ formula(405,'cmp byte ptr [rbx], 35',G,33);
+ msg(490,'内存和立即数比较时，用 BYTE PTR 明确这里读取一个字节。',O,28);return
+ }
+ [380,1120].forEach((x,i)=>{let cmd=test?(i?'test':'and'):(i?'cmp':'sub');E(x,58,cmd+' al, '+(test?'0x04':'35'),i?G:O,38);
+ E(x,148,'AL = '+H(a),I,32);
+ if(k){down(x,182,215,i?G:O);E(x,261,(test?'35 AND 04':'30 − 35')+'  →  '+hex(f.r),B,31)}
+ if(k>=2){mark(x,384,'AL = '+H(i?a:f.r),i?0:1,35);if(!i)transfer(x,289,x,350,O)}
+ });
+ if(test&&k===2)msg(327,'ZF = 0，JNZ 会跳转。',G,25);
+ if(k>=1)flagrow(f,486,'ZF',['CF','OF','ZF','SF'],750,250,30)
+ })
+}
+twin();
+
+page(1,'差的最高位是 0，左边就更大吗？','八位比较 0x80 与 0x01。先把它们当成有符号的 −128 和 1。',[
+ '数学差是 −129，超出八位补码能表示的下限。先预测会留下什么。',
+ '只留下 7F。最高位是 0，单看 SF 会误以为左边更大。',
+ '异号相减，结果的符号与左操作数不同，OF = 1。溢出时要反过来解释 SF。',
+ '有符号小于看 SF ≠ OF。这里 0 ≠ 1，正确还原出 −128 < 1。',
+ '反过来，127 减 −1 得 128，留下 80。SF 和 OF 都是 1，所以 127 并不小于 −1。'
+],k=>{
+ if(k===4){
+ $('sub').textContent='把四个八位减法放在一起看。左边是否更小，要同时看 SF 和 OF。';
+ table([['有符号相减','数学差','留下八位','SF','OF','SF ≠ OF'],['−1 − 1','−2','FE','1','0','小于'],['5 − 2','3','03','0','0','不小于'],['−128 − 1','−129','7F','0','1','小于'],['127 − (−1)','128','80','1','1','不小于']],3,[227,505,748,946,1110,1330],93,48,32);
+ msg(496,'OF = 0 时直接看 SF，OF = 1 时把 SF 反过来读。',G,30);return
+ }
+ formula(44,'cmp al, 1      AL = 0x80',O,34);
+ const xpos=n=>341+(n+128)*3.23;
+ path('M169 203H1317',M,3);arrow(1295,203,1344,203,M,3);
+ [-128,0,127].forEach(v=>{let x=xpos(v);path('M'+x+' 192v22',I,3);E(x,249,v,M,28)});
+ E(200,140,'−129',R,32);dot(200,203,8,R);
+ if(k){let route='M210 195 C380 30 923 30 1156 189';path(route,B,3);arrow(1154,188,1164,198,B,4);transfer(208,193,1164,193,B,route);E(1207,143,'7F',B,33);formula(330,'0111 1111       SF = 0',I,36)}
+ if(k>=2){mark(291,449,'OF = 1',3,32);tx(910,449,k===2?'实际的负差，留下了正的位模式':'SF ≠ OF　　　−128 < 1',37,G,700)}
+});
+
+twin(true);
+const testLab=pages.length;
+page(1,'选中两位，检查任意一位还是全部？','上排是状态 AL，下排是掩码。示例依次选位 2、再加位 0、最后切换状态位 2。点数字可改位。',[
+ '先判断选中的位里有没有 1。','换成两位掩码，同时选位 0 和位 2。','要求全部为 1 时，要把筛出的值与掩码比较。','两个标记都打开。'
+],k=>{
+ const [v,m]=maskAt(k),z=v&m;
+ for(let r=0;r<2;r++){
+ let y=r?144:52;tx(137,y,r?'掩码':'AL',32,M);
+ [...bin(r?m:v)].forEach((b,i)=>{let x=332+118*i;
+ action('bit'+(r*8+i),()=>{put('<rect x="'+(x-45)+'" y="'+(y-41)+'" width="90" height="82" fill="transparent"/>');if(+b)mark(x,y,b,r?1:2,34);else E(x,y,b,I,35)})});
+ E(1340,y,H(r?m:v),I,31)}
+ E(139,241,'AND',G,32);[...bin(z)].forEach((b,i)=>E(332+i*118,241,b,+b?G:M,35));E(1340,241,H(z),G,31);
+ E(378,346,'test al, '+H(m),B,32);tx(383,419,'任意一位亮　'+(z?'是':'否'),33,z?G:R,700);
+ if(k>=2){E(1105,346,'(AL & '+H(m)+') == '+H(m),O,30);tx(1100,419,'全部选中位亮　'+(z===m?'是':'否'),33,z===m?G:R,700)}
+ btn('presetMask',755,504,'恢复本步示例',M,295,23)
+});
+function maskAt(k){return [lab.byte^(k===3?4:0),lab.m^(k?1:0)]}
+custom.set(testLab,k=>{let [x,m]=maskAt(k),v=x&m;return (m===0?'掩码为零，结果也为零，二者相等。':k===0?'先只检查选中的位。':k===1?'看这一组有没有命中。':k===2?'把筛出的值和掩码比较。':'检查两种条件。')+'　'+H(x)+' & '+H(m)+' = '+H(v)+'，ZF = '+(+!v)+'。'});
+
+page(1,'输入宽度变了，比较也会变','初始 AL 都是 FF。先扩展到 EAX，再执行 cmp eax, 1，按有符号条件判断。',[
+ '只给出低字节 FF，先预测零扩展和符号扩展分别会补什么。',
+ 'MOVZX 在左边补零，得到正 255。MOVSX 补一，得到 −1。',
+ '两边都做 32 位有符号比较。只有右边 −1 < 1 成立，差异来自先前的扩展。'
+],k=>{
+ [381,1119].forEach((x,i)=>{mark(x,51,'AL = FF',2,32);E(x,147,i?'movsx eax, al':'movzx eax, al',I,34);
+ if(k){if(k===1)land(x,186,x,250,i?'FF FF FF FF':'00 00 00 FF',i?3:0,36);else mark(x,250,i?'FF FF FF FF':'00 00 00 FF',i?3:0,36)}
+ if(k>=2)E(x,354,i?'−1 − 1 = −2':'255 − 1 = 254',O,33);
+ if(k===2)tx(x,466,i?'小于　成立':'小于　不成立',34,i?G:M,700)})
+});
+
+page(2,'第一次跳转，下一条执行哪一行？','Jcc 里的 cc 代表条件。红箭头指向下一条，标签代表目标地址。JMP 无条件跳转，NOP 不改数据。',[
+ 'AL 是 30。先把 cmp al, 30 读成一次不写回的减法。',
+ '差为零，ZF = 1。JE 就是 JZ。预测红箭头会去哪里。',
+ 'JE 成立，跳到 same，跳过中间两条指令。DL 还没有写入。',
+ '最后 DL = 1。若 AL 是 29，JE 不跳，先写 0 再 JMP 到 done。JNE / JNZ 则相反。',
+ 'JZ 只检查 ZF。CMP 后看相等，TEST 后看选中的位是否全零。换成 JNZ，三行结论都反过来。'
+],k=>{
+ if(k===4){
+ $('sub').textContent='三次都用 JZ。改变前一条写入 ZF 的指令，跳转所表达的意思也会改变。';
+ table([['前一条指令','JZ 在问什么','AL = 04h','AL = 08h'],['cmp al, 4','AL 等于 4 吗？','跳','不跳'],['test al, 4','位 2 是 0 吗？','不跳','跳'],['test al, al','整个 AL 是 0 吗？','不跳','不跳']],2,[264,658,1042,1313],108,51,32);
+ msg(495,'每行独立执行。04h 与 08h 都非零，但只有 04h 的位 2 是 1。',G,29);return
+ }
+ let at=[0,1,4,5][k];
+ codeList(453,54,685,['cmp al, 30','je same','mov dl, 0','jmp done','same: mov dl, 1','done: nop'],at,83,31,k===2||k===3?[2,3]:[]);
+ E(1118,58,k===4?'AL = 29':'AL = 30',I,33);
+ if(k){mark(1118,162,k===4?'ZF = 0':'ZF = 1',2,32);fork(1118,215,'顺序 · 03','跳转 · 05',k===1?-1:k===4?0:1,G,182,93,30)}
+ if(k>=2)E(1118,461,k===3?'DL = 1':'DL = ?',O,35)
+});
+page(2,'同一个大小关系，该选哪组跳转？','先执行 cmp a, b。左列按无符号读，右列按有符号读。E 表示 Equal，包含相等。',[
+ '相等只看 ZF。JE 与 JZ 同义，JNE 与 JNZ 同义。两组判断共用它们。',
+ '无符号比较，借位就小于。严格大于需要没有借位且不相等。',
+ '有符号比较，SF 与 OF 不同就小于。严格大于还要排除相等。'
+],k=>{
+ tx(750,44,'相等　JE    ZF = 1　　　　　不等　JNE    ZF = 0',32,O,700);
+ tx(421,128,'无符号　Below / Above',29,B,650);tx(1110,128,'有符号　Less / Greater',29,G,650);
+ let a=[['<','JB','CF = 1','JL','SF ≠ OF'],['≤','JBE','CF = 1 或 ZF = 1','JLE','ZF = 1 或 SF ≠ OF'],['>','JA','CF = 0 且 ZF = 0','JG','ZF = 0 且 SF = OF'],['≥','JAE','CF = 0','JGE','SF = OF']];
+ a.forEach(([t,l,c,r,d],i)=>{let y=205+i*80;E(110,y,t,I,36);
+ if(k){E(253,y,l,B,32);tx(548,y,c,29,I,560)}
+ if(k===2){E(922,y,r,G,32);tx(1215,y,d,29,I,560)}});
+ btn('aliases',750,510,'常用别名与单标志跳转',M,380,23)
+});
+page(2,'同一个 FF，为什么既大又小？','两段程序互相独立，起点都是 AL = 0xFF。唯一变化是比较后选用的条件。',[
+ '两边都用 FF 减 01。先看同一组标志，再分别看 JA 和 JL。',
+ 'JA 读 CF 和 ZF。两位都是 0，无符号的 255 确实大于 1。',
+ 'JL 读 SF 和 OF。两位不同，有符号的 −1 确实小于 1。两条独立的判断都成立。'
+],k=>{
+ k+=1;formula(54,'cmp al, 1       FF − 01 = FE',O,36);
+ if(k)flagrow(compute(255,1),153,k===2?'CF ZF':k===3?'SF OF':'');
+ [379,1121].forEach((x,i)=>{const seen=k>=i+2;
+ E(x,260,i?'jl negative':'ja above',i?B:G,35);
+ fork(x,302,'顺序执行',i?'−1 < 1':'255 > 1',seen?1:-1,i?B:G,106+66,100,30)
+ })
+});
+const compareLab=pages.length;
+const pairs=[[255,1],[128,1],[127,255],[42,42],[0,255],[0,0]];
+page(2,'自己改两行输入，预测十种判断','点 0 或 1 改一位。三个步骤分别显示比较、标志和条件。最下方可换例子或交换两数。',[
+ '只看 A 与 B 的位模式，先预测有符号和无符号的关系。','CMP 计算 A − B，不改变两行输入。','绿色表示会跳。符号含义取决于选用的那一组条件。'
+],k=>{
+ let {a,b}=lab,f=compute(a,b);
+ [a,b].forEach((v,n)=>{let y=43+n*89;E(127,y,n?'B':'A',O,32);
+ [...bin(v)].forEach((t,i)=>{let x=259+94*i;action('cmpbit'+(i+n*8),()=>{put('<rect x="'+(x-40)+'" y="'+(y-38)+'" width="80" height="76" fill="transparent"/>');if(+t)mark(x,y,t,i===0?2:0,32);else E(x,y,t,M,35)})});
+ E(1062,y,H(v),O,32);tx(1307,y,v+' 或 '+signed(v),30,I,650)});
+ if(k){E(214,226,'差  '+H(f.r),B,31);flagrow(f,227,'',Fnames.slice(0,4),939,223,31)}
+ if(k===2){[['无符号','jb','jbe','ja','jae','je'],['有符号','jl','jle','jg','jge','jne']].forEach((r,i)=>r.forEach((t,j)=>{
+ let y=318+79*i;if(!j)tx(187,y,t,29,O,650);else if(ok(t,f))mark(180+j*236,y,t.toUpperCase(),0,31);else E(180+j*236,y,t.toUpperCase(),M,31)}))}
+ btn('swap',238,491,'交换 A 和 B',B,217,24);pairs.forEach(([u,v],i)=>btn('case'+i,487+i*171,491,hex(u)+' / '+hex(v),u===a&&v===b?O:M,156,23))
+});
+custom.set(compareLab,k=>{
+ let {a,b}=lab,t=(x,y)=>x+(x===y?' = ':x<y?' < ':' > ')+y;
+ return k<2?pages[compareLab].caps[k]:'<em>绿色为真</em>　　　无符号 '+t(a,b)+'　　　有符号 '+t(signed(a),signed(b))
+});
+
+const guardPage=pages.length;
+page(2,'把 253 分拦在写回之前','原分数在 AL，先扩展再加。点击不同原分数，观察恰好 255 和超一分时的分界。',[
+ '先保留原来的内存记录，算出完整的新分数。','比较完整结果与 255。','选择跳转还是顺序执行。','检查哪一条路径真正写入了内存。'
+],k=>{
+ let a=lab.x,r=a+5,t=r>255;
+ [249,250,251,253,255].forEach((v,i)=>btn('grade'+v,167+i*282,43,'原分 '+v,a===v?O:M,196,27));
+ codeList(420,137,613,['movzx eax, al','add eax, 5','cmp eax, 255','ja done','mov [rbx], al','done: nop'],[0,2,3,t?5:4][k],68,30,t&&k===3?[4]:[]);
+ tx(1113,141,'原分数　'+a,31,I,650);
+ if(k)E(1113,223,'EAX = '+r,O,34);
+ if(k>=2){mark(1113,307,'CF='+Number(r<255)+'   ZF='+Number(r===255),2,32);fork(1113,356,'写 '+(r&255),'保留 '+a,k===2?-1:+t,G,184,77,29)}
+});
+custom.set(guardPage,k=>{let a=lab.x,r=a+5;return ['红箭头指向下一条指令。RBX 指向一字节分数，本例不改其他字段。','完整结果是 '+r+'。现在用 32 位 CMP 跟 255 比。',r===255?'刚好等于上限，ZF = 1。用 JAE 会错拒 255。':'只在新分数严格大于 255 时跳过写入。',r>255?'JA 跳过写入，内存保留 '+a+'。灰色行被跳过，NOP 不改数据。':'JA 不跳，下一条 MOV 将写入 '+r+'。再顺序经过 NOP。'][k]});
+page(2,'标志会被谁覆盖？','AL 初始是 5。比较 5 和 9 后，下面都想用 JB 判断小于。只改中间那条指令。',[
+ '两边都需要借位，CMP 把 CF 置 1。先圈出接下来要读的 CF。','MOV 保留标志。XOR 得到同样的零，却顺手把 CF 和 OF 清零。',
+ '左边 JB 成立，右边 JB 不成立。条件跳转读取的是当前标志。','INC、DEC 保留 CF，ADD、SUB 重算。若 CF 原为 1，5 加 1 用 INC 保留 1，用 ADD 得 0。',
+ 'JBE 读到的 CF 来自 CMP，ZF 来自 INC。此时虽然 2 大于 1，JBE 仍会跳转。'
+],k=>{
+ if(k===4){
+ $('sub').textContent='换一组输入，观察 JBE。只要 CF = 1 或 ZF = 1，就会跳到 done。';
+ tx(750,42,'AL = 2，BL = FFh。每个标志都要分别找最后一次写入。',30,I,640);
+ E(286,150,'cmp al, 1',I,32);E(286,286,'inc bl',I,32);E(286,430,'jbe done',O,32);
+ mark(738,150,'CF = 0',0,31);mark(1178,150,'ZF = 0',2,31);
+ down(738,192,384,G);down(1178,192,243,B);down(1178,328,384,B);
+ tx(597,286,'保留',28,G);tx(980,286,'FF → 00',28,O);mark(1178,286,'ZF = 1',2,31);
+ E(738,430,'CF = 0',G,32);tx(957,430,'或',28,I);E(1178,430,'ZF = 1',B,32);
+ btn('flagHelp',750,505,'标志读写速查',B,290,25);return
+ }
+ [379,1121].forEach((x,i)=>{
+ ['cmp al, 9',i?'xor ecx, ecx':'mov ecx, 0','jb less'].forEach((t,j)=>{let y=76+j*124;E(x-80,y,t,j===k?O:I,32);
+ if(k>=j){let v=!(i&&j);if(j<2)mark(x+207,y,'CF='+Number(v),v?0:3,30);else tx(x+207,y,v?'跳':'不跳',32,v?G:R,700)}});
+ if(k>=2)down(x+207,239,277,i?R:G);
+ if(k===3)tx(x,416,i?'最后写 CF 的是 XOR':'最后写 CF 的是 CMP',27,i?R:G,650)})
+ btn('flagHelp',750,492,'标志读写速查',B,290,25)
+});
+
+page(3,'判断之后，有三种用法','假设 AL 表示无符号分数。同一组标志可供跳转、写入真假和选择数值使用。',[
+ 'AE 表示无符号大于等于。JAE 成立时跳转。CMOVAE 成立时复制 ECX，否则保留 EDX。'
+],k=>{
+ formula(55,'cmp al, 60',O);
+ [['jae pass','决定下一条执行哪里'],['setae dl','把真假写成 1 或 0'],['cmovae edx, ecx','决定是否换成另一个值']].forEach(([c,t],i)=>{
+ let y=189+i*133;E(383,y,c,paper[i],34);{horiz(608,y,798,paper[i]);tx(1120,y,t,33,paper[i],650)}})
+});
+page(3,'SETcc 只写一个字节','输入 AL = 72，旧 EDX = 0x12345678。目标是把“是否及格”作为完整的 32 位整数交回。',[
+ '72 ≥ 60，CF = 0，AE 成立。SETcc 的目标是八位寄存器或一字节内存。','SETAE 把 DL 写成 01。高三字节仍是 12 34 56，整个 EDX 并不等于 1。',
+ 'MOVZX 把 DL 零扩展到 EDX。若输入 59，SET 会写入 0，最后得到完整的 0。'
+],k=>{
+ k+=1;codeList(404,100,566,['cmp al, 60','setae dl','movzx edx, dl'],k,119,33);
+ E(1086,54,'EDX',M,33);
+ bytes(k===3?1:k===2?0x12345601:0x12345678,4).forEach((v,i)=>{let x=847+156*i;if(k>1&&(i===3||k===3))mark(x,168,v,i===3?0:2,39);else E(x,168,v,I,39)});
+ if(k)E(1082,284,'CF = 0      AE = 1',O,32);if(k>=2)E(1082,399,k===2?'EDX = 0x12345601':'EDX = 1',G,36);
+ if(k===3)msg(494,'另一种写法　先清 EDX，再 CMP，最后 SETAE DL',B,28)
+});
+page(3,'CMOVcc 让两个结果选一个','取两个有符号数里较大的一个。EAX 是暂定答案，EBX 是候选值。每列都独立执行。',[
+ '先把 EAX 当作答案。CMOVL 只在 SF ≠ OF 时把 EBX 复制给 EAX。',
+ '−3 比 7 小，左列换成 7。右列 9 不小于 7，保留 9。相等时也保留。',
+ 'CMOV 的目标是 16、32 或 64 位寄存器，没有 8 位形式。此指令不修改算术标志。'
+],k=>{
+ k+=1;formula(49,'cmp eax, ebx       →       cmovl eax, ebx',O,34);
+ [384,1116].forEach((x,i)=>{
+ E(x-161,160,'EAX = '+(i?'9':'−3'),B,32);E(x+151,160,'EBX = 7',I,32);
+ if(k)tx(x,258,i?'9 < 7　假':'−3 < 7　真',33,i?M:G,700);
+ if(k>=2){E(x-94,386,'EAX',M,34);if(k===2)land(x+(i?-130:170),160,x+70,386,i?'9':'7',0,40);else mark(x+70,386,i?'9':'7',0,40)}
+ });
+ if(k===3)msg(492,'8086 可用条件跳转配合 MOV 实现同样的选择',G,29)
+});
+page(3,'从反汇编还原一条判断','EAX 是有符号分差。两段代码都要写出 0 或 1，done 表示分支结束位置。',[
+ '先只看 TEST。它按位与自身，保留 EAX，把 OF 清零，并按结果设置 SF 和 ZF。',
+ 'JG 需要 ZF = 0 且 SF = OF。此时 OF 是 0，所以结果必须非零且最高位为 0。','SETG 写出同一个判断。先清零发生在 TEST 之前，避免破坏它的标志。',
+ '把判断读回高级语言。只有正分会得到 1，零分和负分都得到 0。'
+],k=>{
+ const a=['test eax, eax','jg positive','mov edx, 0','jmp done','positive: mov edx, 1'],b=['mov edx, 0','test eax, eax','setg dl'];
+ tx(379,38,'选择执行路径',28,B);tx(1120,38,'顺序写出真假',28,G);
+ a.forEach((t,i)=>leftText(151,111+i*71,t,31,i===k&&k<2?O:I,650,true));
+ if(k>=2)b.forEach((t,i)=>leftText(960,111+i*71,t,32,i===2?G:I,650,true));
+ if(k===3)formula(483,'int positive = (delta > 0);',G,35)
+});
+page(3,'看到跳转，先看它跳到哪一边','无符号及格线是 60。这里的跳转目标是“不及格”的处理位置。',[
+ '先找 CMP 的操作数顺序，再确认 JB 读的是无符号借位。',
+ '59 − 60 要借位，JB 成立，直接去 fail，写入 0。',
+ '换成 60，ZF = 1，CF = 0。JB 不跳，顺序执行写入 1。',
+ '跳向失败块用的是 <。写回源代码，成功条件要反过来读成 ≥。'
+],k=>{
+ codeList(405,59,603,['cmp al, 60','jb fail','mov dl, 1','jmp done','fail: mov dl, 0','done: nop'],[1,4,2,5][k],82,32,k===1?[2,3]:k===3?[4]:[]);
+ let val=k===0?'?':k===1?'59':'60';
+ E(1104,55,'AL = '+val,I,38);
+ if(k)E(1104,151,k===1?'CF = 1':'CF = 0',O,32);
+ fork(1109,215,'通过 · 1','失败 · 0',!k?-1:k===1?1:0,G,177,105,29);
+ if(k===3)E(1109,468,'pass = (score >= 60)',G,30)
+});
+const jobs=[
+ {title:'自己写　超过 255 才拒绝',sub:'EAX 已经保存完整的无符号新分数。写两行，只有超过 255 才跳到 reject。',pre:'EAX = 255',kind:'j',operand:'eax',rhs:'255',to:'reject',check:'cmp',cc:'a',cmds:['cmp eax, 255','ja reject'],hint:'相等时也应该允许写入。',note:'JA 检查 CF = 0 且 ZF = 0。输入 255 不跳，256 才跳。',cases:[0,249,254,255,256,258,0xffffffff]},
+ {title:'自己写　缺少复核标记就跳转',sub:'AL 为状态字节。保留 AL，位 2 是 0 时跳到 pending。只用 TEST 和一条条件跳转。',pre:'AL = 0x31',kind:'j',operand:'al',rhs:'4',to:'pending',check:'test',cc:'z',cmds:['test al, 0x04','jz pending'],hint:'TEST 结果为零，表示位 2 没有亮。',note:'JZ 也可写成 JE。TEST 不会覆盖 AL 中的其他状态。',cases:[49,53,0,4,1,251,255]},
+ {title:'自己写　把负分差记成 1',sub:'AL 是八位有符号分差。用 CMP 和 SETcc 写入 DL，负数记 1，其余记 0。',pre:'AL = 0xFF',kind:'set',operand:'al',rhs:'0',to:'dl',check:'cmp',cc:'l',cmds:['cmp al, 0','setl dl'],hint:'FF 按补码读是 −1。无符号数不会小于零。',note:'SETL 看 SF ≠ OF。这里只与零比，OF 为 0，SETS 也成立。',cases:[255,128,0,1,127,254,42]}
+];
+const practice=pages.length;
+page(4,'三道练习　每题写两行','点题名进入练习。每题写两行，第一行产生标志，第二行使用标志。',[
+ '先独立完成，再按空格对照参考写法。每道题都可以单独打开。',
+ '第 1 题允许刚好 255。第 2 题只测位 2。第 3 题把有符号的负数记成 1。'
+],k=>{
+ ['题目　↗','输入示例','预期','参考写法'].forEach((t,i)=>tx([311,697,956,1273][i],54,t,26,M));
+ jobs.forEach((j,i)=>{
+ const y=166+i*140;
+ btn('task'+i,303,y,j.title.split('　')[1],paper[i],528,31);E(695,y,j.pre,I,27);
+ tx(951,y,['允许写入','跳转','DL = 1'][i],27,O);
+ if(k)j.cmds.forEach((t,n)=>E(1263,y-23+n*47,t,G,26));else E(1263,y,'?',M,29)
+ })
+});
+const vsSource=[
+'#include <cstdio>',
+'int main() {',
+'    const unsigned char bytes[] = {0xFF, 0x01, 0x7F};',
+'    for (unsigned char raw : bytes) {',
+'        int u = raw;',
+'        int s = static_cast<signed char>(raw);',
+'        int above = (u > 1);',
+'        int less = (s < 1);',
+'        std::printf("%02X    %3d    %2d     %d     %d\\n",',
+'                    static_cast<unsigned>(raw), u, s, above, less);',
+'    }',
+'    return 0;',
+'}'].join('\n');
+
+const src5=['.code','PUBLIC start','start PROC','    mov al, 0FFh','    mov edx, 1','    cmp al, 1','    mov ecx, 0','    ja signedCheck','    mov edx, 0','signedCheck:','    setl cl','    movzx eax, cl','    ret','start ENDP','END'].join('\r\n');
+const build5='ml64 /nologo flags05.asm /link /entry:start /subsystem:console /nodefaultlib /out:flags05.exe';
+const link5=['https://x64dbg.com/','https://help.x64dbg.com/en/latest/gui/settings/Events.html','https://learn.microsoft.com/zh-cn/cpp/assembler/masm/masm-for-x64-ml64-exe?view=msvc-170','https://pwn.college/computing-101/control-flow/','https://pwn.college/computing-101/assembly-assortment/','https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html'];
+const labPage=pages.length;
+page(4,'课后实验　同一个字节，两种读法','Windows 版 Visual Studio　·　C++ 控制台应用　·　用三组输入比较无符号和有符号判断。',[
+ '记录每行的 u、s、above 和 less，想想哪一行的两个判断会同时成立。翻页核对。'
+],k=>{
+ btn('copycpp',320,50,'复制 C++ 源码',G,350,31);btn('cpp',745,50,'查看完整源码',B,316,29);
+ btn('extra',1186,50,'选做　x64dbg 单步',M,383,26);
+ const a=[
+ ['新建项目','打开 Visual Studio，创建 C++ 控制台应用，工具栏选 Debug 和 x64。'],
+ ['粘贴源码','点上方“复制 C++ 源码”，打开项目的 .cpp，按 Ctrl+A、Ctrl+V，再按 Ctrl+S。'],
+ ['运行','按 Ctrl+F5，观察控制台的三行输出，每一行对应一个原始字节。'],
+ ['读输出','五列依次是原字节、无符号值 u、有符号值 s、判断 u > 1、判断 s < 1。']];
+ a.forEach(([t,v],i)=>{let y=153+i*92;tx(152,y,t,29,paper[i],700);leftText(288,y,v,27,I,560)});
+ formula(498,'above = (u > 1)         less = (s < 1)',O,28)
+});
+page(4,'实验结果　第一行为什么有两个 1？','控制台的第一列用十六进制，后四列用十进制。1 表示条件成立，0 表示不成立。',[
+ 'FF 按无符号读是 255，按八位补码读是 −1。JA 和 JL 是两种不同的判断。'
+],k=>{
+ const head=['原字节','u','s','above  ·  u > 1','less  ·  s < 1'];
+ const columns=[167,409,648,949,1307];
+ head.forEach((t,i)=>tx(columns[i],53,t,29,M,650));
+ [255,1,127].forEach((v,i)=>{
+ let y=155+i*96;[hex(v),v,signed(v),+(v>1),+(signed(v)<1)].forEach((n,j)=>{
+ let x=columns[j];if(!i&&j>=3)mark(x,y,String(n),0,36);else E(x,y,n,!i?O:I,36)
+ })});
+ tx(443,464,'01 与 1 相等，两个严格不等式都不成立。',27,B,650);
+ btn('extraAnswer',1169,465,'选做　单步结果',M,377,27)
+});
+function vsWindow(){
+ panel('Visual Studio　·　完整 C++ 源码','<textarea id="copyfield" spellcheck="false" readonly aria-label="C++ 源码"></textarea><div class="instructions">Ctrl+C 复制　　Esc 返回</div>');
+ $('copyfield').value=vsSource;$('copyfield').select()
+}
+function optional5(answer){
+ if(answer){
+ panel('选做核对　·　执行完 CMP 以后','<div class="help5"><p>按默认输入 AL = FF。标志的列顺序为 CF、ZF、SF、OF。</p><pre>cmp al, 1        0  0  1  0      FF − 01 = FE，AL 保留 FF\\nmov ecx, 0       0  0  1  0      ECX = 0，标志保留\\nja signedCheck   0  0  1  0      跳到 SETL，跳过清零，EDX 保持 1\\nsetl cl          0  0  1  0      CL = 1，下一条是 MOVZX</pre><p>JA 读取 CF 与 ZF，SETL 读取 SF 与 OF。两次都读到 CMP 留下的标志。</p><p>反汇编中标签可能显示为地址。汇编程序不打印文字。EDX 和 CL 对应 C++ 第一行的 above 和 less。</p></div><div class="instructions">Esc 返回</div>');return
+ }
+ panel('选做　·　在 x64dbg 中观察同一组标志','<div class="clicks"><button data-act="save">下载 flags05.asm</button><button data-act="source">查看汇编源码</button><button data-act="build">复制编译命令</button><button data-act="tool">x64dbg 官网 ↗</button></div><div class="help5"><p><b>1　准备</b>　安装 VS 的 C++ 桌面开发工具和 Windows SDK。保存上方 .asm，打开 x64 Native Tools Command Prompt for VS。</p><p><b>2　生成</b>　用 <code>cd /d "源码目录"</code> 进入文件所在目录，粘贴编译命令，按回车。</p><p><code style="font-size:23px">'+build5+'</code></p><p><b>3　断点</b>　x64dbg 在设置中启用入口断点，按 F3 打开自己生成的 flags05.exe。若停在系统断点，按 F9 到入口 mov al, FF。</p><p><b>4　单步</b>　选中 cmp al, 1，按 F2 设断点，再按 F9 停在该行。RIP 指向的指令尚未执行。逐次按 F7，观察 CF、ZF、SF、OF，记录 JA 跳到的指令和 SETL 执行后的 CL、EDX。</p></div><div class="instructions">Esc 返回　·　下一页点“单步结果”核对</div>')
+}
+
+page(4,'把两道判断接到同一次写回上','RBX 指向一字节分数，DL 是另一字节的状态。要求已复核且加分后不超过 255 才写入。',[
+ '先预测三组输入。每次独立执行，原分数在内存里，复核位在 DL 的位 2。',
+ 'DL = 0x31 时，位 2 为 0。第一条 JZ 直接跳到结束，内存仍是 30。',
+ 'DL = 0x35、分数 253。通过复核，但加完得到 258，JA 拒绝写回。',
+ '250 加 5 恰好是 255，两次都不跳。下一课把判断接成循环，求出正分之和。'
+],k=>{
+ let c=['test dl, 4','jz done','movzx eax, byte ptr [rbx]','add eax, 5','cmp eax, 255','ja done','mov [rbx], al','done: nop'];
+ codeList(445,43,664,c,[0,1,5,6,7][k],63,30);
+ ['DL','原分','关键指令','写回后'].forEach((t,i)=>tx([890,1011,1199,1390][i],65,t,24,M));
+ [['31','30','JZ','30'],['35','253','JA','253'],['35','250','MOV','255']].forEach((a,i)=>a.forEach((t,j)=>{
+ let x=[890,1011,1199,1390][j],y=157+i*99;
+ if(j<2||k>i){if(k===i+1&&j===3)mark(x,y,t,i===2?0:1,31);else E(x,y,t,k===i+1?O:I,30)}else E(x,y,'?',dim,32)
+ }));
+ if(k===3)tx(1136,477,'Day 06　条件、回边与循环',29,G,700)
+});
+const recommended=[
+ ['Comparing Values','CMP、SETcc','先练判断真假',3],
+ ['Comparing Characters','字节比较与相等','复习内存宽度',3],
+ ['Conditional Control Flow','JE / JNE 与跳转','练两条执行路径',3],
+ ['Even or Odd','最低位与掩码','复习第四课',4],
+ ['Comparing Strings','逐字节比较','第六课循环后再做',3]
+];
+page(4,'课后 CTF 题单　从比较到分支','pwn.college · Computing 101　　点击英文题名进入模块，再按原名定位。',[
+ '优先尝试前三道。需要循环的题留到第六课，平台的函数和系统调用要求可在后续补齐。'
+],k=>{
+ ['题名　↗','所在模块','对应知识','建议'].forEach((t,i)=>tx([307,741,1039,1328][i],39,t,25,M));
+ recommended.forEach(([t,v,r,u],i)=>{let y=122+i*82;btn('ext'+u+'_'+i,309,y,t,i<3?G:B,554,27);tx(739,y,u===3?'Control Flow':'Assembly Assortment',24,I,600);tx(1044,y,v,26,I,600);tx(1338,y,r,25,(k?i>=3:i<3)?O:M,600)});
+ btn('refs',750,505,'学习入口与指令参考',O,360,23)
+});
+function panel(t,html){modal='edit';$('inside').innerHTML='<h2>'+t+'</h2>'+html;$('modal').classList.add('open')}
+function view5(isCmd){
+ panel(isCmd?'复制到 VS 的 x64 开发者命令提示符':'flags05.asm　·　MASM x64','<textarea id="copyfield" aria-label="复制内容" readonly spellcheck="false"></textarea><div class="instructions">Ctrl + C 复制　　Esc 返回</div>');
+ $('copyfield').value=isCmd?build5:src5;$('copyfield').select()
+}
+function more5(ref=false){
+ let links=['x64dbg 官网','断点事件','微软 MASM 文档','Control Flow','Assembly Assortment','Intel 手册'];
+ const rows=[
+ ['练习入口','打开相应模块，按 Ctrl + F 搜索题名，提交格式以题面为准。'],
+ ['练习重点','判断比较的顺序和跳转方向。循环题留到第六课，第九课学函数调用约定，第十课学系统调用。'],
+ ['指令参考','在 Intel 软件开发手册第 2 卷查 CMP、TEST、Jcc、SETcc、CMOVcc，留意 Flags Affected。']
+ ];
+ panel('课程资料与练习入口','<div class="help5">'+rows.map(([a,b])=>'<p><b>'+a+'</b>　'+b+'</p>').join('')+[...(ref?[3,4,5,1,2]:[0,1,2])].map(i=>'<a target="_blank" rel="noopener noreferrer" href="'+link5[i]+'">'+links[i]+' ↗</a>').join('')+'</div>')
+}
+const drafts=['','',''];
+function judge5(i,txt){
+ const j=jobs[i],a=txt.toLowerCase().split(/\r?\n/).map(t=>t.split(';')[0].trim()).filter(Boolean);
+ if(a.length!==2)throw '请写两行。第一行产生标志，第二行读取标志。';
+ let h=a[0].match(/^(cmp|test)\s+(eax|al)\s*,\s*(0x[0-9a-f]+|[0-9]+|[0-9][0-9a-f]*h)$/);
+ if(!h||h[1]!==j.check||h[2]!==j.operand)throw '第一行请用 '+j.check+' '+j.operand+', 立即数。使用英文逗号。';
+ let n=h[3].endsWith('h')?parseInt(h[3].slice(0,-1),16):Number(h[3]);
+ if(n!==+j.rhs)throw ['上限是 255，先跟它比较。','只测位 2，掩码应为 1 左移 2 位。','要判断正负，请与 0 比较。'][i];
+ let g=a[1].match(/^(j|set)([a-z]+)\s+([a-z0-9_]+)$/);
+ if(!g||g[1]!==j.kind||g[3]!==j.to)throw '第二行应为 '+(j.kind==='j'?'Jcc':'SETcc')+' '+j.to+'。把 cc 换成条件后缀。';
+ if(!'e z ne nz a ae b be g ge l le c nc o no s ns p np na nb nae nbe ng nge nl nle'.split(' ').includes(g[2]))throw '未识别这个条件。试用 E、NE、A、B、G、L、Z 等后缀。';
+ let many=i?[...new Set([...j.cases,...Array.from({length:256},(_,k)=>k)])]:[...j.cases,127,128,1,257,0x7fffffff,0x80000000,0x800000fe,0x800000ff,0xfffffffe];
+ let first;
+ for(let x of many){
+ let v=(x-n)>>>0,f=i?compute(x,n,j.check):{CF:+(x<n),ZF:+(x===n),SF:v>>>31,OF:+((x|0)-n< -2147483648),PF:compute(v&255,0).PF};
+ let val=ok(g[2],f),want=+(i===0?x>255:i===1?!(x&4):signed(x)<0);
+ let result={x,f,val,want,ok:val===want,total:many.length};if(!first)first=result;if(!result.ok)return result
+ }return first
+}
+function task5(i){
+ const j=jobs[i];panel(j.title,'<div id="work"><div id="taskdesc">'+j.sub+'</div><div id="workgrid"><section><div class="wlabel">写两行　·　Intel 语法</div><textarea id="srcinput" maxlength="180" spellcheck="false" aria-label="两行汇编" placeholder="第一行写比较或测试，第二行写条件指令"></textarea><div class="actions"><button id="judge">检查结果</button><button id="hint">提示</button><button id="clear">清空</button></div></section><section><div class="wlabel">输入与判断</div><div id="history"></div></section></div><div id="verdict"></div><div class="instructions">本题要求 '+j.check.toUpperCase()+' '+j.operand.toUpperCase()+' 和 '+(i===2?'SETcc DL':'Jcc '+j.to)+'　·　使用英文逗号　·　Esc 返回</div></div>');
+ let field=$('srcinput');field.value=drafts[i];const say=(v,c='blue')=>{$('verdict').textContent=v;$('verdict').className=c};
+ field.oninput=()=>{drafts[i]=field.value;$('history').textContent='点击检查后显示第一组输入或第一个反例。';say('可以使用十进制、0x 前缀或 MASM 十六进制写法。')};
+ $('hint').onclick=()=>say(j.hint);$('clear').onclick=()=>{field.value='';field.oninput();field.focus()};
+ $('judge').onclick=()=>{try{
+ let {x,f,val,want,ok:good,total}=judge5(i,field.value);
+ let what=v=>i===2?'DL = '+v:v?'跳转':'不跳';
+ let data=[['输入',i?H(x)+'  /  '+(i===2?signed(x):x):x],['标志','CF='+f.CF+'  ZF='+f.ZF+'  SF='+f.SF+'  OF='+f.OF],['你的判断',what(val)],['目标',what(want)]];
+ $('history').innerHTML=data.map(([a,b])=>'<div class="snap"><small>'+a+'</small>'+b+'</div>').join('');
+ say(good?'通过 '+total+' 组输入。右侧展示第一组的结果。':'这组输入的判断不同。'+j.hint,good?'good':'bad')
+ }catch(e){say(String(e),'bad')}};
+ field.oninput();field.focus()
+}
+async function clickAction(a){
+ if(a==='cpp')return vsWindow();
+ if(a==='copycpp'){
+  try{await navigator.clipboard.writeText(vsSource);let e=stage.querySelector('[data-act="copycpp"] text');if(e)e.textContent='已复制 ✓'}
+  catch{vsWindow()}return
+ }
+ if(a==='extra'||a==='extraAnswer')return optional5(a==='extraAnswer');
+ if(a==='aliases')return panel('跳转速查　·　N 表示取反，E 表示相等','<div class="quick">'+[
+ ['JE = JZ　/　JNE = JNZ','ZF 为 1 时跳 / ZF 为 0 时跳。CMP 看相等，TEST 看掩码是否没有命中。'],
+ ['JB = JC = JNAE','CF = 1，减法需要借位。JAE = JNC = JNB 表示 CF = 0。'],
+ ['JA = JNBE　/　JBE = JNA','严格大于 / 小于等于。相等时只有 JBE 成立。'],
+ ['JL = JNGE　/　JGE = JNL','有符号小于 / 大于等于。检查 SF 与 OF 是否不同。'],
+ ['JG = JNLE　/　JLE = JNG','有符号大于 / 小于等于。还要读取 ZF。'],
+ ['JS / JNS　　JO / JNO','分别检查 SF 和 OF。JS 只看符号位，JL 还考虑溢出。'],
+ ['JP / JNP','分别检查 PF 为 1 或 0。AF 没有直接对应的普通条件跳转。'],
+ ['CMP 的宽度','例如 cmp byte ptr [rbx], 35。一次 CMP 至多用一个内存操作数。']
+ ].map(([t,v])=>'<b>'+t+'</b><span>'+v+'</span>').join('')+'</div><div class="instructions">Esc 返回</div>');
+ if(a==='flagHelp')return panel('标志读写速查　·　找最后一次写入','<div class="help5">'+[
+ ['ADD / SUB / CMP','更新 CF、OF、SF、ZF、PF、AF。8 位加法 80h + 80h 中，CF 和 OF 同为 1。'],
+ ['INC / DEC','保留旧 CF，更新 OF、SF、ZF、PF、AF。原 CF = 1 时，5 加 1 用 INC 后 JC 跳，用 ADD 后 JC 不跳。'],
+ ['分开追踪','CMP AL, 1 后执行 INC BL，JBE 读取 CMP 留下的 CF 和 INC 写入的 ZF。'],
+ ['AND / OR / XOR / TEST','根据结果写 SF、ZF、PF，清零 CF、OF。AF 未定义，不能依赖。'],
+ ['MOV / MOVZX / MOVSX / LEA / NOT','不改以上六个标志。NEG 执行 0 减去原值，会更新标志。'],
+ ['Jcc / SETcc / CMOVcc','按条件读取所需的标志，不改这六个标志。'],
+ ['MUL / IMUL','只有 CF、OF 可依赖。有符号乘法看低半能否表示完整的有符号乘积。'],
+ ['DIV / IDIV','以上六个标志都未定义。要判断余数是否为零，先 TEST 余数寄存器。']
+ ].map(([t,v])=>'<p><b>'+t+'</b>　'+v+'</p>').join('')+'</div><div class="instructions">Esc 返回</div>');
+ if(a.startsWith('task'))return task5(+a.slice(4));
+ if(a.startsWith('cmpbit')){let i=+a.slice(6);lab[i<8?'a':'b']^=128>>(i%8)}
+ else if(a==='swap')[lab.a,lab.b]=[lab.b,lab.a];
+ else if(a.startsWith('case'))[lab.a,lab.b]=pairs[+a.slice(4)];
+ else if(a.startsWith('bit')){let i=+a.slice(3);lab[i<8?'byte':'m']^=128>>(i%8)}
+ else if(a==='presetMask'){lab.byte=49;lab.m=4}
+ else if(a.startsWith('grade'))lab.x=+a.slice(5);
+ else if(a==='source')return view5(false);
+ else if(a==='refs')return more5(true);
+ else if(a==='tool'||a.startsWith('ext')){window.open(link5[a==='tool'?0:+a[3]],'_blank','noopener,noreferrer');return}
+ else if(a==='build'){try{await navigator.clipboard.writeText(build5);let n=stage.querySelector('[data-act="build"] text');if(!n)n=$('inside').querySelector('[data-act=build]');if(n)n.textContent='已复制 ✓'}catch{view5(true)}return}
+ else if(a==='save'){
+ let l=document.createElement('a');l.download='flags05.asm';let url=URL.createObjectURL(new Blob([src5+'\r\n'],{type:'text/plain'}));l.href=url;l.onclick=e=>e.stopPropagation();document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);return}
+ show(p,s)
+}
+
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const storage='asm05.xiaokeai233.full.v3';
+function size(){deck.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'}
+size();window.addEventListener('resize',size);
+sections.forEach((name,j)=>{
+ let a=pages.map((o,i)=>i).filter(i=>i>0&&pages[i].sec===j),c=colors[j];
+ $('top').insertAdjacentHTML('beforeend','<div class="sec" style="flex:'+Math.max(4,a.length)+';--light:'+c[0]+';--mid:'+c[1]+';--deep:'+c[2]+'"><button class="label" data-go="'+a[0]+'">'+name+'</button><div class="track">'+a.map(i=>'<button data-go="'+i+'" aria-label="'+pages[i].t+'" title="'+pages[i].t+'"></button>').join('')+'</div></div>')
+});
+function show(pageNo,step=0,play=false){
+ const oldPage=p,oldStep=s;
+ p=Math.min(pages.length-1,Math.max(0,pageNo));const o=pages[p];s=Math.min(o.caps.length-1,Math.max(0,step));
+ anim=play&&!reduce.matches&&p===oldPage&&s===oldStep+1;
+ deck.classList.toggle('cover',!p);out='';transfers=[];flights=[];
+ if(p){
+ $('title').textContent=o.t;$('sub').textContent=o.sub;
+ const fills=new Map([...stage.querySelectorAll('rect,circle')].map(n=>[[n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'),n.getAttribute('fill')]));
+ const old=new Map([...stage.querySelectorAll('[data-k]')].map(n=>[n.dataset.k,n.dataset]));
+ o.draw(s);
+ stage.innerHTML=out;
+ stage.querySelectorAll('[data-act]').forEach(n=>{n.setAttribute('role','button');n.setAttribute('tabindex','0');n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();clickAction(n.dataset.act)}}});stage.setAttribute('aria-label',o.t+'，第 '+(s+1)+' 步');
+ $('caption').innerHTML='<span>'+(cap5(o,s))+'</span>';
+ if(anim){
+ stage.querySelectorAll('.reading').forEach(g=>g.animate([{transform:'translateY(6px)'},{transform:'translateY(0px)'}],{duration:pace.reading,easing:'ease-in-out'}));
+ stage.querySelectorAll('rect,circle').forEach(n=>{let color=fills.get([n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'));if(color&&color!==n.getAttribute('fill'))n.animate([{fill:color},{fill:n.getAttribute('fill')}],{duration:pace.fill,easing:'ease-in-out'})});
+ const settings={duration:pace.pointer,easing:'cubic-bezier(.32,.12,.38,1)',fill:'both'};
+ stage.querySelectorAll('[data-k]').forEach(n=>{let d=old.get(n.dataset.k);if(d)n.animate([{transform:'translate('+d.x+'px,'+d.y+'px)'},{transform:'translate('+n.dataset.x+'px,'+n.dataset.y+'px)'}],settings)});
+ runFlights();
+ traceTransfers();
+ }
+ $('top').querySelectorAll('.sec').forEach((el,j)=>el.classList.toggle('active',j===o.sec));
+ $('top').querySelectorAll('.track button').forEach(el=>{let i=+el.dataset.go;el.className=i<p?'done':i===p?'here':''});
+ $('dots').innerHTML=o.caps.map((_,i)=>'<i class="'+(i<=s?'yes':'')+'"></i>').join('');
+ $('pageNo').textContent=pad(p+1)+' / '+pages.length;
+ }else{stage.innerHTML=''}
+ try{localStorage.setItem(storage,JSON.stringify([p,s,lab]))}catch{}
+}
+function next(){if(s<pages[p].caps.length-1)show(p,s+1,true);else if(p<pages.length-1)show(p+1)}
+function prev(){if(s>0)show(p,s-1);else if(p>0)show(p-1,pages[p-1].caps.length-1)}
+function overlay(type=''){
+ modal=type;$('modal').classList.toggle('open',!!type);if(!type){$('inside').replaceChildren();return;}
+ $('inside').innerHTML=type==='o'?'<h2>页面总览</h2><div class="grid" style="grid-template-rows:repeat('+Math.ceil(pages.length/2)+', 30px)">'+pages.map((o,j)=>'<button class="'+(p===j?'sel':'')+'" data-go="'+j+'"><b>'+pad(j+1)+'</b>'+o.t+'</button>').join('')+'</div>':'<h2>演示快捷键</h2>'+[['空格  →  ↓  PageDown','下一步，也可以单击画面'],['←  ↑  PageUp','上一步，或点击画面最左侧'],['R','本页从头演示，隐藏参考答案'],['O  /  Esc','页面总览 / 关闭面板'],['F','进入或退出全屏'],['B  /  .','黑屏或恢复'],['Home  /  End','封面 / 末页'],['H  /  ?','显示或关闭快捷键']].map(a=>'<div class="shortcut"><b>'+a[0]+'</b>'+a[1]+'</div>').join('')
+}
+function handle(key){
+ if($('black').classList.contains('on')){$('black').classList.remove('on');return}
+ if(modal){if(['escape','h','?','o'].includes(key))overlay();return}
+ if([' ','arrowright','arrowdown','pagedown','enter'].includes(key))next();
+ else if(['arrowleft','arrowup','pageup','backspace'].includes(key))prev();
+ else if(key==='r'){resetLab(p);show(p)}
+ else if(key==='o')overlay('o');
+ else if(key==='h'||key==='?')overlay('h');
+ else if(key==='home')show(0);
+ else if(key==='end')show(pages.length-1);
+ else if(key==='b'||key==='.')$('black').classList.add('on');
+ else if(key==='f'){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{})}
+}
+document.addEventListener('keydown',e=>{
+ if(modal==='edit'&&e.key!=='Escape')return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ let k=e.key.toLowerCase();
+ if(k==='enter'&&document.activeElement.tagName==='BUTTON')return;
+ if([' ','arrowright','arrowdown','arrowleft','arrowup','pageup','pagedown','home','end','enter','backspace','o','h','r','?','.','b','f','escape'].includes(k)){
+ e.preventDefault();if(!e.repeat)handle(k)}
+});
+document.addEventListener('click',e=>{
+ let el=e.target.closest('[data-go],[data-key],[data-act]');
+ if(el){el.blur?.();let d=el.dataset;
+ if(d.go!==undefined){overlay();show(+d.go)}
+ else if(d.key)handle(d.key);
+ else clickAction(d.act);
+
+ return}
+ if(modal)return;
+ if($('black').classList.contains('on'))return handle('b');
+ const b=deck.getBoundingClientRect();if(e.clientX<b.left+b.width*.08)prev();else next()
+});
+document.addEventListener('mousemove',()=>{clearTimeout(idle);document.body.classList.remove('idle');idle=setTimeout(()=>document.body.classList.add('idle'),2200)});
+document.addEventListener('contextmenu',e=>{e.preventDefault();if(modal)overlay();else prev()});
+let start=[0,0];
+try{const a=JSON.parse(localStorage.getItem(storage));if(Array.isArray(a)&&Number.isInteger(a[0])&&Number.isInteger(a[1])){start=a;restore(a[2])}}catch{}
+show(start[0],start[1]);
+</script></body></html>

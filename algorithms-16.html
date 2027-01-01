@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>25天算法必修课 · Day 16 · 滑动窗口</title>
+<style>
+@property --f{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --s{syntax:'<color>';inherits:true;initial-value:#2B2B2B}
+:root{
+  --ink:#2B2B2B;--muted:#6E6E6E;--faint:#A3A3A3;--line:#2F2F2F;
+  --paper:#FFFCF8;--panel:#FFFFFF;--card:#FFFFFF;
+  --gray:#E7E7E5;--gb:#DDE4ED;--olive:#FFF2BC;
+  --blue:#B4E3FF;--blue2:#B4E3FF;--green:#FFEAA6;--green2:#FFEAA6;--gtext:#8A651B;
+  --red:#8B3343;--yellow:#FFEBAD;
+  --sans:"TeX Gyre Heros",Arial,"Helvetica Neue","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --num:var(--sans);--hand:var(--sans);
+  --math:"Latin Modern Math","CMU Serif","Times New Roman",serif;
+  --mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1d1d;color:var(--ink);font-family:var(--sans)}
+/* 演示时点到文字不出现闪烁的输入光标，也不会选中文字 */
+*{caret-color:transparent}
+#deck,#deck *{-webkit-user-select:none;user-select:none}
+#deck:focus,#deck *:focus{outline:none}
+body.idle,body.idle *{cursor:none!important}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{width:1600px;height:900px;position:relative;flex:none;background:var(--paper);overflow:hidden;transform-origin:center center}
+.instant *,.instant *::before,.instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- 手绘描边：所有 .rb 元素的边框画在 ::before 上，再加一点抖动 ---------- */
+.rb{isolation:isolate;--f:transparent;--s:var(--line)}
+.rb::before{content:"";position:absolute;inset:0;border:var(--bw,2px) var(--bs,solid) var(--s);border-radius:inherit;background:var(--f);filter:none;z-index:-1;pointer-events:none;
+  transition:--f .3s,--s .3s}
+.rg{filter:none}
+
+/* ---------- frame ---------- */
+#top{position:absolute;left:64px;right:64px;top:22px;height:30px;display:flex;align-items:center;z-index:30;font-size:18px;color:var(--muted)}
+#top .day{font-family:var(--num);font-weight:400;color:var(--ink)}
+#top .sec{display:none}
+#top .sec.on{display:inline}
+#top .sec.on::before{content:"·";margin:0 10px;color:var(--red);font-weight:700}
+#foot{position:absolute;left:64px;right:64px;bottom:14px;height:30px;display:flex;align-items:center;justify-content:space-between;font-size:16px;color:var(--faint);z-index:30}
+#foot .r{display:flex;align-items:center;gap:18px}
+#foot .pg{font-family:var(--num);color:var(--ink);font-size:18px}
+#foot .dots{display:flex;gap:6px}
+.sdot{width:9px;height:9px;border:1.5px solid #bdbdbd;border-radius:50%;transition:background-color .2s,border-color .2s}
+.sdot.on{background:var(--blue);border-color:var(--line)}
+#deck.is-cover #top,#deck.is-cover #foot{display:none}
+
+/* ---------- slide ---------- */
+.slide{position:absolute;inset:0;display:none;flex-direction:column;padding:62px 64px 52px}
+.slide.active{display:flex}
+.slide>h1{margin:0;font-size:40px;line-height:1.25;font-weight:700;flex:none;letter-spacing:.5px}
+.slide>h1 .no{font-family:var(--num);font-weight:400;color:var(--ink);margin-right:10px}
+.slide>.sub{margin:6px 0 0;font-size:24px;line-height:1.4;color:var(--red);font-weight:700;flex:none}
+.bd{flex:1;min-height:0;position:relative;margin-top:18px;display:flex;flex-direction:column;border-radius:22px;padding:24px 32px;--f:var(--panel)}
+.bd.plain{--f:transparent;padding:10px 4px}
+.bd.plain::before{display:none}
+
+[data-s]{transition:opacity .35s ease,transform .35s ease,visibility .35s}
+[data-s].off{opacity:0;visibility:hidden}
+.bd [data-s].off:not(.bx):not(.lbl){transform:translateY(8px)}
+svg [data-s].off{transform:none!important}
+
+/* ---------- stage ---------- */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:1fr 360px;gap:0}
+.split.wide{grid-template-columns:1fr 320px}
+.split>.note,.split>aside{border-left:2px solid #d6d1c6;padding-left:28px;margin-left:28px}
+.col{display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1;min-height:0}
+.bx{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--ink);font-size:28px;line-height:1.25;padding:4px 10px;white-space:nowrap;border-radius:10px;
+  --f:var(--gray);--s:var(--line);
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),width .6s,height .6s,color .3s,opacity .35s,transform .35s}
+.bx.node{--f:var(--card);border-radius:50%;font-family:var(--num);font-weight:400;font-size:32px;padding:0}
+/* 状态色 = 代码高亮色：淡底 + 同色系深色描边 */
+.bx.cur{--f:#B4E3FF;--s:#286DA0;--bw:3px}
+.bx.done{--f:#FFEAA6;--s:#8A651B;--bw:2.5px}
+.bx.wait{--f:#DDE4ED;--s:#697988;--bw:2.5px}
+.bx.olive{--f:var(--olive)}
+.bx.white{--f:var(--card)}
+.bx.ghost{--f:transparent;--s:#a8a8a8;color:#a8a8a8}
+.bx.hot{--f:#FFFFFF;--s:var(--red);--bw:3.6px;color:var(--red);font-weight:700}
+.bx.yel{--f:#FFEBAD;--s:#896015;--bw:2.5px}
+.bx.small{font-size:24px}
+.bx.xs{font-size:20px}
+.bx.mono{font-family:var(--mono)}
+.bx.card{flex-direction:column;font-size:21px;line-height:1.35}
+.bx.card b{font-size:26px}
+.bx sup{align-self:flex-start;font-size:.62em;line-height:1;margin-top:.25em}
+.lbl{position:absolute;font-size:23px;color:var(--muted);white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),opacity .35s,transform .35s}
+.lbl.red{color:var(--red);font-weight:700}
+.lbl.green{color:var(--gtext);font-weight:700}
+.lbl.ink{color:var(--ink)}
+.lbl.big{font-size:28px}
+.lbl.hand{font-family:var(--num)}
+.lbl.math{font-family:var(--math);font-style:italic;font-size:30px;color:var(--ink)}
+.redbox{position:absolute;border:3.5px solid var(--red);border-radius:12px;pointer-events:none;transition:left .6s,top .6s,width .6s,height .6s,opacity .35s}
+svg.wires{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.w{stroke:var(--line);stroke-width:2.2;fill:none;stroke-linecap:round;transition:stroke .3s,opacity .35s}
+.w.red{stroke:var(--red);stroke-width:3.6}.w.green{stroke:var(--gtext)}.w.dash{}.w.gray{stroke:#a8a8a8}.w.thick{stroke-width:3.5}
+.w.blue{stroke:#286DA0;stroke-width:3.5}
+.w.ghost{stroke:#c8c8c8}
+svg.wires text{font-family:var(--sans);font-size:21px;fill:var(--muted)}
+svg.wires text.red{fill:var(--red);font-weight:700}
+svg.wires text.mid{text-anchor:middle}
+
+/* ---------- note ---------- */
+.note{display:flex;flex-direction:column;min-height:0}
+.note .k{align-self:flex-start;font-size:18px;color:var(--ink);padding:3px 14px;border-radius:8px;margin-bottom:14px;--f:var(--gray);position:relative}
+.stack{display:grid}
+.stack>*{grid-area:1/1}
+.nt{font-size:26px;line-height:1.6}
+.nt b{color:var(--red);font-weight:700}
+.nt .g{color:var(--gtext);font-weight:700}
+.nt code,.cap code,.para code,.t code,.row code{font-family:var(--mono);font-size:.88em;background:#EFEAE0;padding:0 .25em;border-radius:4px}
+.legend{margin-top:auto;font-size:18px;line-height:2;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin:0 6px 0 0;border:1.6px solid var(--line);border-radius:4px}
+.legend i+span{margin-right:14px}
+.lg-cur{background:#B4E3FF;border-color:#286DA0!important}.lg-wait{background:#DDE4ED;border-color:#697988!important}.lg-done{background:#FFEAA6;border-color:#8A651B!important}.lg-gray{background:var(--gray)}
+.cap{flex:none;min-height:50px;font-size:25px;padding-top:10px}
+.cap b{color:var(--red);font-weight:700}
+mark{background:none;color:var(--red);font-weight:700;padding:0}
+.hb{font-weight:700}
+
+/* ---------- code ---------- */
+.codebox{display:flex;flex-direction:column;min-height:0;--fs:24px}
+.tabs{display:flex;align-items:flex-end;gap:10px;padding:0 2px 10px;flex:none}
+.tab{position:relative;font-size:17px;padding:3px 14px;color:var(--muted);cursor:pointer;user-select:none;border-radius:8px;--f:transparent;--s:#bdbdbd}
+.tab.on{color:var(--ink);font-weight:700;--f:var(--blue2);--s:var(--line)}
+.tabs .hint{margin-left:auto;align-self:center;font-size:14px;color:#b3aea2}
+pre.code{position:relative;margin:0;padding:14px 0 16px;font-family:var(--mono);font-size:var(--fs);line-height:1.6;overflow:hidden;flex:1;border-radius:14px;--f:var(--card)}
+pre.code[hidden]{display:none}
+.cl{display:grid;grid-template-columns:2.4em 1fr;padding-right:18px;white-space:pre;transition:background-color .25s,opacity .25s,box-shadow .25s}
+.cl .n{color:#bdb8ac;text-align:right;padding-right:.8em;font-size:.66em;align-self:center}
+.cl.hl{background:var(--blue2);box-shadow:inset 5px 0 #286DA0}
+.cl.hl.g{background:var(--green2);box-shadow:inset 5px 0 var(--gtext)}
+.cl.hl.p{background:#FFC7DB;box-shadow:inset 5px 0 var(--red)}
+.cl.hl.y{background:#FFEBAD;box-shadow:inset 5px 0 #896015}
+.cl.hl.l{background:#DDE4ED;box-shadow:inset 5px 0 #697988}
+pre.code.focus .cl:not(.hl){opacity:.38}
+.kw{color:#2D5C9A;font-weight:700}.ty{color:#7A4E9E}.st{color:#8A651B}.nu{color:#B0522B}.cm{color:#9A968C;font-style:italic}.fn{color:var(--ink)}.dc{color:#9A968C}
+.codecol{display:flex;flex-direction:column;min-height:0;gap:14px}
+
+/* ---------- text ---------- */
+.rows{display:flex;flex-direction:column;margin:auto 0}
+.row{display:grid;grid-template-columns:110px 1fr;align-items:baseline;gap:18px;padding:20px 6px;border-bottom:1.5px solid #e2ddd2;transition:opacity .35s,transform .35s}
+.row:last-child{border-bottom:0}
+.row .num{font:400 48px/1 var(--num);color:#c9c3b5;transition:color .3s}
+.row h3{margin:0;font-size:32px;line-height:1.3;font-weight:700}
+.row p{margin:6px 0 0;font-size:25px;line-height:1.5;color:var(--muted)}
+.row.now .num{color:var(--red)}
+.rows.tight .row{padding:11px 6px}
+.rows.tight .row h3{font-size:30px}
+.rows.tight .row p{margin-top:2px;font-size:23px}
+.row .tag{display:inline-block;position:relative;font-size:17px;color:var(--ink);padding:1px 12px;border-radius:7px;margin-bottom:6px;--f:var(--blue2)}
+.para{font-size:28px;line-height:1.6}
+.note-line{font-size:26px;line-height:1.6;padding:12px 0 0}
+.note-line .lead{display:inline-block;position:relative;font-size:19px;padding:1px 12px;border-radius:7px;margin-right:12px;--f:var(--yellow);vertical-align:2px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:auto 0}
+.cols3>div{position:relative;border-radius:16px;padding:20px 24px;--f:var(--card)}
+.big-t{font-size:18px;color:var(--muted);font-family:var(--hand)}
+.big-h{font-size:32px;font-weight:700;margin:4px 0 8px}
+.big-p{font-size:23px;line-height:1.5;margin:0;color:var(--muted)}
+table.t{width:100%;border-collapse:collapse;font-size:26px}
+.t th{font-weight:700;color:var(--ink);font-size:21px;text-align:left;padding:10px 16px 10px 0;border-bottom:2.5px solid var(--line)}
+.t td{padding:13px 16px 13px 0;border-bottom:1.5px solid #e2ddd2;line-height:1.38}
+.t tr:last-child td{border-bottom:0}
+.t td.mono{font-family:var(--mono);font-size:24px}
+.t .lv{font-size:21px;color:var(--gtext);font-weight:700}
+.t .lv.m{color:var(--red);font-weight:700}
+.t .r{color:var(--red);font-weight:700}
+.t .g{color:var(--gtext);font-weight:700}
+
+/* ---------- cover ---------- */
+.slide.cover{padding:46px 56px}
+.cv{position:relative;flex:1;border-radius:28px;padding:44px 64px 36px;display:flex;flex-direction:column;--f:var(--panel)}
+.cv-kicker{color:var(--muted);font-size:20px}
+.cv-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.cv-day{font:400 170px/1 var(--num);color:var(--red)}
+.cv-title{font-size:92px;line-height:1.1;margin:6px 0 10px;font-weight:700;letter-spacing:3px}
+.cv-eng{font-size:30px;color:var(--muted);font-family:var(--hand)}
+.cv-tag{font-size:28px;line-height:1.55;margin:36px 0 0}
+.cv-art svg{width:100%;height:auto;overflow:visible}
+.cv-art text{font-family:var(--num);font-size:30px;fill:var(--ink);font-weight:400}
+.cv-art .pop{animation:pop .5s ease both}
+@keyframes pop{from{opacity:0}to{opacity:1}}
+.cv-foot{display:flex;justify-content:space-between;font-size:18px;color:var(--muted)}
+
+/* ---------- course map ---------- */
+.map{display:grid;grid-template-columns:1fr 1fr 1fr;gap:30px;margin:auto 0}
+.stg{position:relative;border-radius:16px;padding:16px 22px 10px;--f:var(--card)}
+.stg .si{font-size:17px;color:var(--muted);font-family:var(--hand)}
+.stg h2{font-size:27px;margin:2px 0 8px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+.les{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1.5px solid #e6e1d6;font-size:25px;color:var(--muted)}
+.les:last-child{border-bottom:0}
+.les .no{font:400 21px var(--num);color:#b6b0a3;width:36px}
+.les .chip{margin-left:auto;width:22px;height:22px;border-radius:5px;border:1.6px solid #c4beb1}
+.les.past{color:var(--ink)}
+.les.past .chip{background:var(--green);border-color:var(--line)}
+.les.today{color:var(--red);font-weight:700}
+.les.today .chip{background:var(--blue);border-color:var(--line)}
+.legendline{font-size:19px;color:var(--muted);margin-top:22px}
+.legendline i{display:inline-block;width:18px;height:18px;border:1.6px solid var(--line);border-radius:4px;vertical-align:-3px;margin:0 6px 0 18px}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;z-index:100;background:var(--paper);display:none;padding:50px 60px;overflow:auto}
+.overlay.show{display:block}
+.overlay h2{margin:0 0 22px;font-size:30px;padding-bottom:14px;border-bottom:2px solid var(--line)}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:40px}
+.ovgrid button{all:unset;cursor:pointer;padding:9px 4px;font-size:19px;line-height:1.35;border-bottom:1.5px solid #e6e1d6}
+.ovgrid button b{color:var(--faint);margin-right:10px;font-family:var(--num);font-weight:400}
+.ovgrid button.cur{color:var(--red);font-weight:700}
+.ovgrid button:hover{background:var(--panel)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 30px;font-size:25px;max-width:900px}
+.keys kbd{font:21px var(--mono);border-bottom:2px solid var(--ink);padding:0 4px;white-space:nowrap}
+#black{position:absolute;inset:0;background:#000;z-index:120;display:none}
+#black.show{display:block}
+/* ---- 纯色块重点（无边框）+ 普通页全白 ---- */
+#deck{background:#FFFFFF}
+.overlay{background:#FFFFFF}
+.slide.cover{background:var(--paper)}
+.row .tag,.note .k,.note-line .lead,.tab.on{--bw:0px;border-radius:4px}
+.row .tag{padding:2px 10px;font-size:19px}
+.row:nth-child(4n+1) .tag{--f:#B4E3FF}.row:nth-child(4n+2) .tag{--f:#FFEBAD}.row:nth-child(4n+3) .tag{--f:#E1D4FF}.row:nth-child(4n+4) .tag{--f:#FFEAA6}
+.row .num{font:400 26px/1.6 var(--mono);color:#A3A3A3}
+.note .k{--f:#DDE4ED}
+.bx.cur,.bx.done,.bx.wait,.bx.yel{--bw:0px}
+.legend i,.legendline i{border:0!important;border-radius:3px}
+.les .chip{border:0;background:#EDEDED}
+.les.past .chip{background:var(--green)}.les.today .chip{background:var(--blue)}
+.bx.cur{--f:#B4E3FF}.bx.done{--f:#FFEAA6}.bx.wait{--f:#DDE4ED}.bx.yel{--f:#FFEBAD}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}/* ---- 简约分割：居中章节导航 + 细浅分隔线，去掉大框 ---- */
+#top{top:10px;height:50px;justify-content:center;border-bottom:1.5px solid #EDEDED}
+#top .day{position:absolute;left:0;font-size:16px;color:var(--faint)}
+#top .secs{display:flex;gap:46px}
+#top .sec,#top .sec.on{display:inline-block;position:relative;font-size:19px;color:#9A9A9A;padding:4px 0}
+#top .sec.on{color:var(--ink)}
+#top .sec.on::before{content:none}
+#top .sec.on::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:4px;border-radius:2px;background:#B4E3FF}
+.slide{padding:76px 64px 46px}
+.bd{margin-top:12px}.bd::before{border-width:0!important}
+.split>.note,.split>aside{border-left:1.5px solid #EDEDED}
+.tab{--bw:0px}
+pre.code::before{border:1.5px solid #E6E6E6!important}
+.cols3>div::before,.stg::before{border:1.5px solid #E6E6E6!important}
+.row,.t td,.les{border-bottom-color:#EEEEEE!important}
+#foot{border-top:1.5px solid #F0F0F0}/* ---- 顶部通栏导航 + 分章节进度条 ---- */
+#top{left:0;right:0;top:0;height:60px;background:#FFFFFF;border-bottom:0;justify-content:center}
+#top .day{left:36px}
+#top .secs{gap:54px}
+#top .sec,#top .sec.on{font-size:20px}
+#top .sec.on::after{background:var(--c);height:3px;bottom:-3px;opacity:.85}
+#top .prog{position:absolute;left:0;right:0;bottom:0;height:6px;display:flex;gap:3px;background:#FFFFFF}
+#top .prog .seg{position:relative;background:#F1F1F1;overflow:hidden}
+#top .prog .seg i{position:absolute;inset:0;clip-path:inset(0 100% 0 0);transition:clip-path .6s ease}
+/* ---- 放大：留白收紧、文字加大（代码字号不变） ---- */
+.slide{padding:82px 46px 42px}
+.slide>h1{font-size:48px}
+.slide>.sub{font-size:28px;margin-top:8px}
+.bd{padding:14px 18px}
+.split{grid-template-columns:1fr 400px}.split.wide{grid-template-columns:1fr 370px}
+.nt{font-size:30px}
+.note .k{font-size:21px}
+.cap{font-size:29px}
+.legend{font-size:20px}
+.row h3{font-size:38px}.row p{font-size:28px}.row .tag{font-size:22px}.row .num{font-size:30px}
+.para{font-size:32px}.note-line{font-size:30px}.note-line .lead{font-size:22px}
+table.t{font-size:30px}.t th{font-size:24px}.t td.mono{font-size:27px}.t .lv{font-size:24px}
+.big-h{font-size:38px}.big-p{font-size:27px}.big-t{font-size:21px}
+.fit{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
+/* ---- 封面（参照之前的封面） ---- */
+.slide.cover{background:#FFFFFF;padding:40px 60px}
+.cv2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.cv2-k{font-size:27px;letter-spacing:9px;color:#6E6E6E}
+.cv2-t{font-size:124px;line-height:1.1;font-weight:700;color:#2B2B2B;letter-spacing:6px;margin:22px 0 6px}
+.cv2-e{font-size:38px;color:#6E6E6E}
+.cv2-bar{width:124px;height:5px;border-radius:3px;background:#B4E3FF;margin:26px 0 26px}
+.cv2-art{width:1240px;height:341px;overflow:visible}
+.cv2-art text{font-family:var(--sans)}
+.cv2-art .pop{animation:pop .5s ease both}
+.cv2-s{font-size:32px;color:#6E6E6E;margin-top:30px}
+.cv2-f{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#6E6E6E}/* ==== 参照 Day 08（代码紧凑版）==== */
+/* 顶部：分章节、一页一格的进度导航 */
+#top{left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:block;border-bottom:1px solid #e6e6e6;background:#fff}
+#top .day,#top .prog{display:none}
+#top .secs{display:flex;gap:9px;align-items:flex-end;height:100%;width:100%}
+#top .sec,#top .sec.on{display:flex;flex-direction:column;gap:9px;min-width:0;padding:0;font-size:23px;color:#787878}
+#top .sec.on::after,#top .sec::after{content:none}
+.navlabel{display:flex;align-items:center;justify-content:center;gap:6px;font-size:23px;line-height:1.15;font-weight:500;white-space:nowrap;height:28px;color:#787878}
+#top .sec.on .navlabel{color:#303030;font-weight:800}
+.nav-dot{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--nav-color);flex:none}
+.navtrack{height:12px;display:flex;border-radius:2px;overflow:hidden;background:#f2f2f2;gap:1px}
+.navcell{flex:1;min-width:0;background:var(--nav-pale);transition:background-color .32s ease}
+.navcell.done{background:var(--nav-color)}
+.navcell.here{background:var(--nav-deep)}
+.nav-a{--nav-pale:#E3F5FF;--nav-color:#B4E3FF;--nav-deep:#286DA0}
+.nav-b{--nav-pale:#FFE8F0;--nav-color:#FFC7DB;--nav-deep:#8b3343}
+.nav-c{--nav-pale:#F1EBFF;--nav-color:#E1D4FF;--nav-deep:#7452A4}
+.nav-d{--nav-pale:#FFF7D6;--nav-color:#FFEAA6;--nav-deep:#765719}
+.nav-e{--nav-pale:#FFF0E5;--nav-color:#FFD6BC;--nav-deep:#9C582C}
+/* 底部：细线 + 左课程名 + 右页码 */
+#foot{left:30px;right:30px;bottom:0;height:46px;border-top:1px solid #e6e6e6;font-size:23px;color:#666;background:#fff}
+#foot .dots{display:none}
+#foot .pg{font-family:var(--sans);font-size:23px;color:#666;font-variant-numeric:tabular-nums}
+/* 标题居中 */
+.slide{padding:87px 30px 57px}
+.slide>h1{font-size:58px;line-height:1.16;margin:5px 0 8px;text-align:center}
+.slide>h1 .no{font-weight:700}
+.slide>.sub{font-size:33px;line-height:1.28;margin:0 0 10px;text-align:center;color:#666;font-weight:400}
+.bd{padding:4px 6px;margin-top:4px}
+/* 右侧说明栏 */
+.split{grid-template-columns:1fr 470px}.split.wide{grid-template-columns:1fr 440px}
+.split>.note,.split>aside{border-left:1px solid #e6e6e6;padding:22px 16px 12px 26px;margin-left:24px}
+.note .k{--f:transparent!important;padding:0;font-size:26px;color:#666;margin-bottom:22px;border-radius:0}
+.nt{font-size:33px;line-height:1.48;font-weight:600}
+.legend{font-size:23px;color:#666}
+.cap{font-size:33px;text-align:center}
+/* 示意图：淡彩填充 + 细灰边框，数字用 Consolas */
+.bx{--s:#a5a5a5}
+.bx.node{font-family:Consolas,var(--mono)}
+.bx.cur{--f:#B4E3FF!important;--bw:2px!important;--s:#a5a5a5}
+.bx.wait{--f:#F2F2F2!important;--bw:2px!important;--s:#c9c9c9}
+.bx.done{--f:#FFEAA6!important;--bw:2px!important;--s:#B48B32;color:#59451C}
+.bx.yel{--f:#FFEBAD!important;--bw:2px!important;--s:#A67B20}
+.bx.hot{--f:#FFC7DB!important;--bw:2.5px!important;--s:#B44B70}
+.lg-cur{background:#B4E3FF!important;border:1px solid #a5a5a5!important}.lg-wait{background:#F2F2F2!important;border:1px solid #c9c9c9!important}.lg-done{background:#FFEAA6!important;border:1px solid #B48B32!important}
+/* 代码：三语言并排，紧凑，可自动换行 */
+.split.codeslide{display:flex;flex-direction:column}
+.codeslide>.codebox{flex:1;min-height:0;overflow:hidden}
+.codeslide>aside{border-left:0!important;margin:10px 0 0!important;padding:0!important;flex:none;text-align:center}
+.codeslide .note .k{display:none}
+.codeslide .nt{font-size:30px;font-weight:400;line-height:1.4}
+.codegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;align-items:start}
+.codegrid.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}.codegrid.cols1{grid-template-columns:1fr}
+.codecol{min-width:0;overflow:hidden;border-top:1px solid #aaa;border-bottom:1px solid #aaa;background:#fafafa}
+.codecol h2{font-size:28px;padding:6px 15px 8px;margin:0;border-bottom:1px solid #e6e6e6;background:#B4E3FF;font-weight:600}
+.codecol:nth-child(2) h2{background:#E1D4FF}.codecol:nth-child(3) h2{background:#FFEAA6}
+.codecol pre.code{padding:8px 2px 10px;border-radius:0;background:none;line-height:1.38;flex:none}
+.codecol pre.code::before{display:none}
+.codecol .cl{white-space:pre-wrap;overflow-wrap:anywhere;grid-template-columns:2em minmax(0,1fr);padding-right:4px;tab-size:4}
+/* 表格 */
+.t th{background:#fafafa;color:#666;font-weight:400;border-top:1px solid #999;border-bottom:1px solid #aaa!important;padding:18px 14px}
+.t td{padding:18px 14px}
+/* 目录 / 小结行：大号编号 + 左侧色带 */
+.bd.plain{display:flex;flex-direction:column}
+.rows{flex:1;display:grid;grid-auto-rows:1fr;gap:12px;margin:10px 4px 14px}
+.row{grid-template-columns:130px 1fr;align-items:center;padding:16px 21px;background:#fafafa;border-bottom:1px solid #e6e6e6!important;--wash:#B4E3FF}
+.row:nth-child(4n+2){--wash:#FFEBAD}.row:nth-child(4n+3){--wash:#E1D4FF}.row:nth-child(4n+4){--wash:#FFEAA6}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+.row .num{font:64px/1 Consolas,var(--mono);text-align:center;color:#777}
+.row.now .num{color:#303030}
+.row h3{font-size:44px;line-height:1.22}
+.row p{font-size:32px;line-height:1.45}.codegrid{gap:12px}
+.codecol h2{font-size:24px;padding:4px 12px 5px}
+.codecol pre.code{line-height:1.32;padding:6px 2px 8px}
+.codecol .cl{grid-template-columns:1.7em minmax(0,1fr)}
+.codeslide .nt{font-size:28px;line-height:1.35}.codecol .cl .c{padding-left:2ch;text-indent:-2ch}
+.row .num{white-space:nowrap;font-size:58px}
+/* 红线：Day 08 的深酒红，出现时从头到尾“画”出来 */
+.w.red{stroke:var(--red);stroke-width:3.4;stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .7s ease-out both}
+.w.red.off{animation:none}
+@keyframes drawin{from{stroke-dashoffset:var(--len,2000)}to{stroke-dashoffset:0}}
+.redbox{border-width:3px}
+/* 议程/小结：数字落在左侧色块正中 */
+.row{padding-left:0}
+/* 辅助箭头：蓝色走向箭头（遍历），灰色说明箭头；出现时同样画出来 */
+.w.draw{stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .6s ease-out both}
+.w.draw.off{animation:none}
+.w.walk{stroke:#286DA0;stroke-width:3.4}
+.w.draw.green{stroke-width:3.2}
+.w.draw.red{stroke-width:3.4}
+.w.hint{stroke:#8a8a8a;stroke-width:2.6}
+/* 无边框视觉版：只用淡色填充表达节点与讲解状态。 */
+.rb::before{border:0!important;box-shadow:none!important}
+.bd,.cv,.stg,.cols3>div,.codecol,pre.code,.note,.tab{border:0!important;box-shadow:none!important;outline:none!important}
+.split>.note,.split>aside,.codeslide>aside{border:0!important}
+.stg h2,.codecol h2{border:0!important}
+.codecol pre.code::before{border:0!important;display:none!important}
+.codecol{background:#fafafa}
+.bx.node,.bx.white{--f:#E1E6EB}
+.bx.ghost{--f:#F5F5F5;color:#999}
+.bx.cur{--f:#B4E3FF!important}.bx.done{--f:#FFEAA6!important}.bx.wait{--f:#DDE4ED!important}.bx.hot{--f:#FFC7DB!important}.bx.yel{--f:#FFEBAD!important}
+.legend i,.legendline i,.les .chip{border:0!important}
+.cl.hl{box-shadow:none!important}
+.row{border:0!important}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+/* 原来的红色区域外框改为半透明淡粉色背景，置于节点、文字与连线下方。 */
+.stage,.fit{isolation:isolate}
+.redbox{border:0!important;background:#FFC7DB;opacity:.66;z-index:-1;border-radius:8px}
+.redbox.off{opacity:0!important}
+
+
+/* 录课对比度：不增加边框，仅提高状态填充的色彩区分。 */
+.bx.cur{--f:#B4E3FF!important}
+.bx.done{--f:#FFEAA6!important}
+.bx.wait{--f:#DDE4ED!important}
+.bx.hot{--f:#FFC7DB!important}
+.bx.yel{--f:#FFEBAD!important}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}
+.redbox{background:#FFC7DB;opacity:.75}.redbox.off{opacity:0!important}
+.cl.hl{background:#B4E3FF}.cl.hl.g{background:#FFEAA6}.cl.hl.p{background:#FFC7DB}.cl.hl.y{background:#FFEBAD}.cl.hl.l{background:#DDE4ED}
+
+/* 与顶部进度条共用色值；深色状态块配白字，浅色用于代码底色。 */
+:root{--state-blue:#286DA0;--state-pink:#8b3343;--state-purple:#7452A4;--state-green:#765719;--state-orange:#9C582C;--state-yellow:#896015;--blue:#286DA0;--green:#765719;--blue2:#E3F5FF;--green2:#FFF7D6}
+.bx.cur{--f:var(--state-blue)!important;color:#fff!important}
+.bx.done{--f:var(--state-green)!important;color:#fff!important}
+.bx.hot{--f:var(--state-pink)!important;color:#fff!important}
+.bx.yel{--f:var(--state-orange)!important;color:#fff!important}
+.bx.olive{--f:#FFF7D6;color:var(--ink)}
+.lg-cur{background:var(--state-blue)!important}.lg-done{background:var(--state-green)!important}
+.redbox{background:#FFE8F0;opacity:.9}.redbox.off{opacity:0!important}
+.cl.hl{background:#E3F5FF}.cl.hl.g{background:#FFF7D6}.cl.hl.p{background:#FFE8F0}.cl.hl.y{background:#FFF0E5}.cl.hl.l{background:#F1EBFF}
+.codecol h2{background:var(--state-blue);color:#fff}.codecol:nth-child(2) h2{background:var(--state-purple);color:#fff}.codecol:nth-child(3) h2{background:var(--state-green);color:#fff}
+.row{--wash:#E3F5FF}.row:nth-child(4n+2){--wash:#FFF0E5}.row:nth-child(4n+3){--wash:#F1EBFF}.row:nth-child(4n+4){--wash:#FFF7D6}
+.row:nth-child(4n+1) .tag{--f:#E3F5FF}.row:nth-child(4n+2) .tag{--f:#FFF0E5}.row:nth-child(4n+3) .tag{--f:#F1EBFF}.row:nth-child(4n+4) .tag{--f:#FFF7D6}
+.cv2-bar{background:var(--state-blue)}
+
+/* 第四页编号同款淡色：原始色值，不再额外提高饱和度。 */
+:root{--state-blue:#E3F5FF;--state-pink:#FFE8F0;--state-purple:#F1EBFF;--state-green:#FFF7D6;--state-orange:#FFF0E5;--state-yellow:#FFF0E5;--blue:#E3F5FF;--green:#FFF7D6;--blue2:#E3F5FF;--green2:#FFF7D6;--olive:#FFF7D6;--yellow:#FFF0E5}
+.bx.cur,.bx.done,.bx.hot,.bx.yel{color:var(--ink)!important}
+.bx.wait{--f:#F1EBFF!important;color:var(--ink)!important}
+.lg-wait{background:#F1EBFF!important}
+.bx.node,.bx.white{--f:#F0F0F0}
+.redbox{background:#FFE8F0;opacity:.9}
+.codecol h2,.codecol:nth-child(2) h2,.codecol:nth-child(3) h2{color:var(--ink)}
+.cl.hl.l{background:#F1EBFF}
+
+.model{position:relative;min-width:0;min-height:0}
+.model svg{position:absolute;inset:0;height:100%;width:100%;overflow:visible}
+.model text{font-family:var(--sans);dominant-baseline:central;text-anchor:middle}
+.split.heap>.note{justify-content:center;padding-bottom:35px}
+.heap .note .k{margin-bottom:13px}
+.heap .nt{font-size:34px;line-height:1.55;font-weight:500}
+.heap .nt b{font-weight:700}
+.codeslide .codebox{justify-content:center}
+.codecol{gap:4px}
+.codecol .cl{line-height:1.33}
+.codecol .cl .n{color:#949494}
+pre.code.focus .cl:not(.hl){opacity:.53}
+.codeslide .stack{min-height:52px;align-items:center}
+.codeslide .nt{font-size:30px}
+.t th{font-size:28px}.t td{font-size:30px}
+.t th,.t td{padding:16px 15px}
+.t tr.lit{background:#fff7d6}
+.t tr{transition:background-color .3s}
+.slide .t{margin:auto 0}
+.row p{font-size:31px}
+.note-line{padding-bottom:6px}
+#ov{padding:30px 48px}
+.ovgrid button{font-size:21px;padding:12px 2px}
+.navcell{cursor:pointer}
+.navgroup:last-child{min-width:130px}
+.codeslide .codebox{overflow:visible}
+.codecol .cl{font-family:Consolas,"Cascadia Mono","DejaVu Sans Mono","Liberation Mono",monospace}
+.codecol .cl .c{min-width:0}
+
+.t a{color:inherit;text-decoration:none}.t a:hover{text-decoration:underline}.model .cap{font-weight:700}
+.model svg{overflow:hidden}.heap .nt{overflow-wrap:break-word}
+.codecol h2{cursor:zoom-in}.solo .codecol h2{cursor:zoom-out}
+.solo{display:flex;justify-content:center}.solo .codecol{display:none;width:1110px}.solo .chosen{display:flex}.solo .cl{line-height:1.22}.solo .codecol.long{width:1500px}.solo .long pre.code{column-count:2;column-gap:22px;column-rule:1px solid #ddd;display:block}.solo .long .cl{break-inside:avoid}.solo .long .cl.break{break-before:column}
+
+.tp{margin:auto;position:relative;width:1500px;height:600px;flex:none}
+.tp svg{display:block;width:100%;height:100%;overflow:visible}
+.tp text,.cv2-art text{font-family:var(--sans);dominant-baseline:central;text-anchor:middle;font-variant-numeric:tabular-nums}
+.tp .mover{transition:transform .55s cubic-bezier(.22,.77,.3,1)}
+.tp rect,.tp circle,.tp text,.tp path{transition:fill .4s,opacity .4s,stroke .4s}
+.tp .caption{font-size:35px;line-height:1.4;font-weight:500;text-align:center;position:absolute;left:0;width:100%;bottom:9px}
+.tp .caption b{color:#8b3343}
+.tp .caption em{color:#11624c;font-style:normal;font-weight:700}
+.slide>h1{font-size:54px}
+#foot .dots{display:flex}.sdot{border:0;background:#e2e2e2;width:10px;height:10px}.sdot.on{background:#8b3343}
+.slide .t td{font-size:29px}.slide .t a:hover{color:var(--red)}
+#deck .row h3{font-size:40px}#deck .row p{font-size:30px}
+.cv2-s{margin-top:11px}.cv2-t{font-size:113px}
+.ovgrid{max-height:725px;overflow-y:auto}
+#deck .ovgrid button{line-height:1.21;padding:8px 4px;font-size:20px}
+#deck .navgroup{min-width:155px}
+#deck .navlabel{font-size:22px}
+#deck .codeslide .nt{font-size:30px;line-height:1.4}
+#deck .codecol h2{font-size:26px}
+#deck .row.now{border:0!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 署名在导航下方独立显示，不缩短进度条。 */
+#author-credit{
+  position:absolute;left:30px;top:84px;
+  color:#ff0000;background:transparent;
+  font:700 24px/1.25 var(--sans);
+  white-space:nowrap;pointer-events:none;z-index:110;
+  print-color-adjust:exact;-webkit-print-color-adjust:exact
+}
+#deck.is-cover #author-credit{top:26px}
+#deck:has(.overlay.show) #author-credit{top:10px}
+#deck .overlay.show{padding-top:54px}
+/* 保持标题基线一致，较长的标题与署名之间留出空隙。 */
+/* 未启用脚本时保留封面；正常播放仍使用原来的 1600 × 900 画布。 */
+#deck:not([style]){width:100vw;height:100vh}
+#deck:not([style]) .cover{padding:10vh 2vw 4vh}
+#deck:not([style]) .cv2-k,#deck:not([style]) .cv2-s,#deck:not([style]) .cv2-f{display:none}
+#deck:not([style]) .cv2-t{font-size:min(11vw,13vh)}
+#deck:not([style]) .cv2-e{font-size:min(5vw,5vh)}
+#deck:not([style]) .cv2-art{max-width:92vw;max-height:35vh}
+#deck:not([style]) #author-credit{left:2vw;top:2vh;font-size:min(4vw,3.5vh)}
+.no-js{position:absolute;bottom:2vh;left:5vw;right:5vw;z-index:90;font-size:min(3.4vw,3vh);text-align:center;color:#832d40}
+
+#deck .slide>h1{line-height:63px}
+#deck section.slide:nth-of-type(24)>h1{font-size:51px}
+#deck .slide .tp .caption{font-size:33px;line-height:1.4;bottom:10px}
+#deck .ovgrid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px}
+#deck .ovgrid button{font-size:19px;min-height:36px}
+#deck .codecol pre.code{font-variant-ligatures:none}
+#deck .codecol .cl{line-height:1.29}
+#deck .row h3{line-height:1.3}
+#deck .navgroup{min-width:168px}
+#deck .tp text{font-variant-numeric:tabular-nums}
+#deck .tp svg{overflow:visible}
+</style>
+</head>
+<body>
+<div id="viewport"><main id="deck" class="is-cover" aria-label="课堂演示">
+<noscript><div class="no-js">请将 HTML 下载到本地，用 Chrome 或 Edge 打开并启用 JavaScript，以播放动画。</div></noscript>
+<div id="author-credit">B站up主筱可爱233制作</div>
+<div id="top"><span class="day"></span><span class="secs"></span><div class="prog"></div></div>
+<div id="foot"><span class="tagline"></span><span class="r"><span class="dots"></span><span class="pg"></span></span></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<filter id="rough" filterUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="1400"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>
+<marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#2F2F2F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahr" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8B3343" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahg" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8A651B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahk" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahb" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#286DA0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs></svg>
+
+<section class="slide cover active" data-sec="0" data-title="封面"><div class="cv2">
+<div class="cv2-k">DATA STRUCTURES &amp; ALGORITHMS</div><div class="cv2-t">滑动窗口</div><div class="cv2-e">Sliding Window</div><div class="cv2-bar"></div>
+<svg class="cv2-art" viewBox="0 0 1240 341"><g class="pop" style="animation-delay:0.0s"><rect x="119" y="16" width="385" height="122" fill="#fff3c1" rx="17"/><rect x="129" y="28" width="110" height="98" rx="12" fill="#ffe1e9"/><text x="184" y="77" font-size="43" font-weight="600" fill="#333">2</text><rect x="256" y="28" width="110" height="98" rx="12" fill="#fff"/><text x="311" y="77" font-size="43" font-weight="600" fill="#333">3</text><rect x="383" y="28" width="110" height="98" rx="12" fill="#fff"/><text x="438" y="77" font-size="43" font-weight="600" fill="#333">1</text><rect x="510" y="28" width="110" height="98" rx="12" fill="#f1f1f1"/><text x="565" y="77" font-size="43" font-weight="600" fill="#a8a8a8">2</text><rect x="637" y="28" width="110" height="98" rx="12" fill="#f1f1f1"/><text x="692" y="77" font-size="43" font-weight="600" fill="#a8a8a8">4</text><rect x="764" y="28" width="110" height="98" rx="12" fill="#f1f1f1"/><text x="819" y="77" font-size="43" font-weight="600" fill="#a8a8a8">3</text><rect x="891" y="28" width="110" height="98" rx="12" fill="#f1f1f1"/><text x="946" y="77" font-size="43" font-weight="600" fill="#a8a8a8">1</text><text x="1084" y="77" font-size="34" font-weight="600" fill="#5a4a21">合计 6</text></g><g class="pop" style="animation-delay:0.32s"><rect x="246" y="179" width="385" height="122" fill="#fff3c1" rx="17"/><rect x="129" y="191" width="110" height="98" rx="12" fill="#f1f1f1"/><text x="184" y="240" font-size="43" font-weight="600" fill="#a8a8a8">2</text><rect x="256" y="191" width="110" height="98" rx="12" fill="#fff"/><text x="311" y="240" font-size="43" font-weight="600" fill="#333">3</text><rect x="383" y="191" width="110" height="98" rx="12" fill="#fff"/><text x="438" y="240" font-size="43" font-weight="600" fill="#333">1</text><rect x="510" y="191" width="110" height="98" rx="12" fill="#d9f4e9"/><text x="565" y="240" font-size="43" font-weight="600" fill="#333">2</text><rect x="637" y="191" width="110" height="98" rx="12" fill="#f1f1f1"/><text x="692" y="240" font-size="43" font-weight="600" fill="#a8a8a8">4</text><rect x="764" y="191" width="110" height="98" rx="12" fill="#f1f1f1"/><text x="819" y="240" font-size="43" font-weight="600" fill="#a8a8a8">3</text><rect x="891" y="191" width="110" height="98" rx="12" fill="#f1f1f1"/><text x="946" y="240" font-size="43" font-weight="600" fill="#a8a8a8">1</text><text x="1084" y="240" font-size="34" font-weight="600" fill="#11624c">6 − 2 + 2</text></g><path d="M186 143 h120 m-10 -9 l10 9 -10 9" fill="none" stroke="#8B3343" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div class="cv2-s">暴力枚举 · 滑动窗口 · 三语言实现 · 刷题题单</div><div class="cv2-f">25天算法必修课 · Lesson 16 · Python / Java / C++</div></div></section>
+<section class="slide" data-sec="0"><h1>课程目录　01—14</h1><div class="sub">今天用到数组的下标、字符串的连续片段，以及哈希表里的计数</div><div class="bd"><div class="map" data-map="0"></div><div class="legendline"><i style="background:#FFF7D6"></i>已学<i style="background:#E3F5FF"></i>今天<i></i>后续课程</div></div></section>
+<section class="slide" data-sec="0"><h1>课程目录　15—25</h1><div class="sub">阶段四第二课 · 昨天用两个位置指向元素，今天用它们圈出一整段</div><div class="bd"><div class="map" data-map="1"></div><div class="legendline"><i style="background:#FFF7D6"></i>已学<i style="background:#E3F5FF"></i>今天<i></i>后续课程</div></div></section>
+<section class="slide" data-sec="1" data-steps="2"><h1>从一周的播放量说起</h1><div class="sub">先用最直接的办法算出答案，再看看哪一步做重复了。</div><div class="bd plain"><div class="rows"><div class="row " data-c="0:now;1:"><div class="num">01</div><div><h3>连续哪 3 天的播放量最高？</h3><p>每天都有一条记录。把所有连续 3 天的总量算出来，再挑最大的。</p></div></div><div class="row " data-c="1:now;2:"><div class="num">02</div><div><h3>最少连续几天能达到 7 万次？</h3><p>数据完全不变。这次给定的是目标，天数需要我们自己找。</p></div></div><div class="row " data-c="2:now;3:"><div class="num">03</div><div><h3>歌单里最长能连续听几首不重样的歌？</h3><p>把数字换成歌名。遇到重复的歌，想想开头应该挪到哪里。</p></div></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="3"><h1>1. 哪三天连起来播放量最高？</h1><div class="sub">假设这是一个视频周一到周日每天新增的播放量，单位是万次。</div><div class="bd plain"><div class="tp" data-id="5"><svg viewBox="0 0 1500 600" role="img" aria-label="1. 哪三天连起来播放量最高？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="6"><h1>2. 暴力枚举，一组一组算</h1><div class="sub">每次换一个起点，都把总量清零，再把这三天的数加进去。</div><div class="bd plain"><div class="tp" data-id="6"><svg viewBox="0 0 1500 600" role="img" aria-label="2. 暴力枚举，一组一组算"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="4"><h1>3. 把所有起点都试一遍</h1><div class="sub">每行是一次从零开始的求和。沿着同一列往下看，哪一天被加了最多次？</div><div class="bd plain"><div class="tp" data-id="7"><svg viewBox="0 0 1500 600" role="img" aria-label="3. 把所有起点都试一遍"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="4"><h1>4. 两层循环分别在做什么？</h1><div class="sub">外层选起点，内层把连续 k 个数加起来。约定 1 ≤ k ≤ n，n 是数组长度。</div><div class="bd"><div class="split"><div class="codebox" data-code="brute" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">用负无穷或该整数类型的最小值初始化 best。即使全是负数，也能正确更新。</div><div class="nt" data-s="1-1">起点 L 从 0 走到 n − k，最后一组正好用到数组末尾。</div><div class="nt" data-s="2-2">每换一个起点就把 s 清零，上一次求出的总量没有被保留。</div><div class="nt" data-s="3-3">从 L 加到 L + k − 1，一组恰好执行 k 次加法。</div><div class="nt" data-s="4-4">每算完一组就比较一次。共做 k × (n − k + 1) 次加法，时间上界为 O(nk)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>5. 两笔账里，哪部分算了两次？</h1><div class="sub">把周二到周四和周三到周五上下对齐。</div><div class="bd plain"><div class="tp" data-id="9"><svg viewBox="0 0 1500 600" role="img" aria-label="5. 两笔账里，哪部分算了两次？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>6. 用昨天的双指针圈出窗口</h1><div class="sub">L 指向左端，R 指向右端。两端都算在内，所以长度是 R − L + 1。</div><div class="bd plain"><div class="tp" data-id="10"><svg viewBox="0 0 1500 600" role="img" aria-label="6. 用昨天的双指针圈出窗口"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="4"><h1>7. 换成滑动窗口，再算同一周</h1><div class="sub">每次向右移动一格。粉色表示刚离开的数，绿色表示新进入的数。</div><div class="bd plain"><div class="tp" data-id="11"><svg viewBox="0 0 1500 600" role="img" aria-label="7. 换成滑动窗口，再算同一周"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="5"><h1>8. 两种方法到底差了多少？</h1><div class="sub">只数维护总量用的加减法。从 0 开始累加，不计下标运算和比较。</div><div class="bd plain"><div class="tp" data-id="12"><svg viewBox="0 0 1500 600" role="img" aria-label="8. 两种方法到底差了多少？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>9. LeetCode 643　最大平均数 I</h1><div class="sub">固定长度 k = 4，求连续四个数的最大平均值。数组允许出现负数。</div><div class="bd plain"><div class="tp" data-id="13"><svg viewBox="0 0 1500 600" role="img" aria-label="9. LeetCode 643　最大平均数 I"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="2"><h1>10. 离开的元素为什么是 a[R − k]？</h1><div class="sub">先把 R 放在即将进入的位置。仍然以 k = 4 为例。</div><div class="bd plain"><div class="tp" data-id="14"><svg viewBox="0 0 1500 600" role="img" aria-label="10. 离开的元素为什么是 a[R − k]？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="4"><h1>11. 定长窗口的三语言实现</h1><div class="sub">LeetCode 643 · 先算第一组，再从下标 k 开始滑动。</div><div class="bd"><div class="split"><div class="codebox" data-code="avg" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">用一个变量保存窗口总和。题目保证 k 在 1 到数组长度之间。</div><div class="nt" data-s="1-1">先加前 k 个数，用第一个完整窗口的和初始化 best。全负数也适用。</div><div class="nt" data-s="2-2">下标 k 对应第 k + 1 个元素，它是第一个新进入的数。</div><div class="nt" data-s="3-3">减掉下标 R − k 处的数，再加上 a[R]，最后比较总和。</div><div class="nt" data-s="4-4">返回浮点数。时间 O(n)，只用常数个额外变量，空间 O(1)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="2"><h1>12. 还是这一周，换个问法</h1><div class="sub">LeetCode 209 · 每天的新增播放量都是正数。最少连续几天能达到 7 万次？</div><div class="bd plain"><div class="tp" data-id="16"><svg viewBox="0 0 1500 600" role="img" aria-label="12. 还是这一周，换个问法"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="6"><h1>13. 暴力法，换起点就重算</h1><div class="sub">从每一天出发，往后加到第一次达标就停。如果一直不够，就加到周日。</div><div class="bd plain"><div class="tp" data-id="17"><svg viewBox="0 0 1500 600" role="img" aria-label="13. 暴力法，换起点就重算"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>14. 提前停下来，还会慢吗？</h1><div class="sub">如果目标比整周的总量还大，每个起点都要一直加到最后。</div><div class="bd"><div class="split"><div class="codebox" data-code="slow" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">最多只有 n 天，先用 n + 1 表示还没找到答案。</div><div class="nt" data-s="1-1">每换一个起点，s 都重新从 0 开始。</div><div class="nt" data-s="2-2">右端从当前起点逐个向后试，直到第一次达标。</div><div class="nt" data-s="3-3">先记下长度，再跳出内层循环。右端再往后走，只会让这一段更长。</div><div class="nt" data-s="4-4">最坏要算 n + (n − 1) + … + 1 次，时间 O(n²)。找不到就返回 0。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="3"><h1>15. 换起点时，能留下什么？</h1><div class="sub">周一到周四已经算出 8 万次。现在要检查从周二开始的区间。</div><div class="bd plain"><div class="tp" data-id="19"><svg viewBox="0 0 1500 600" role="img" aria-label="15. 换起点时，能留下什么？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>16. 从第一天开始，什么时候缩？</h1><div class="sub">右端每次纳入一天。只要总量不足 7 万次，左端就留在原位。</div><div class="bd plain"><div class="tp" data-id="20"><svg viewBox="0 0 1500 600" role="img" aria-label="16. 从第一天开始，什么时候缩？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="3"><h1>17. 为什么这里要写 while？</h1><div class="sub">周五只加入一次，左端却可以连续移动。观察右端 R 是否改变。</div><div class="bd plain"><div class="tp" data-id="21"><svg viewBox="0 0 1500 600" role="img" aria-label="17. 为什么这里要写 while？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>18. 最短的两天是怎么找到的？</h1><div class="sub">接着周四和周五，右端还有两天可以读。</div><div class="bd plain"><div class="tp" data-id="22"><svg viewBox="0 0 1500 600" role="img" aria-label="18. 最短的两天是怎么找到的？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>19. 里面还有循环，为什么是 O(n)？</h1><div class="sub">给每一天记两笔账。右端读到它就加一次，左端越过它就减一次。</div><div class="bd plain"><div class="tp" data-id="23"><svg viewBox="0 0 1500 600" role="img" aria-label="19. 里面还有循环，为什么是 O(n)？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>20. 力扣 209　长度最小的子数组</h1><div class="sub">LeetCode 209 · 数组中的数和目标 t 都是正整数。达标时先记长度，再移出左端。</div><div class="bd"><div class="split"><div class="codebox" data-code="short" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">起始总量为 0，左端从下标 0 出发，best 的初值仍是 n + 1。</div><div class="nt" data-s="1-1">外层循环每次只加入一个新数，之前的总量保留。</div><div class="nt" data-s="2-2">只要总量达到目标，先用 R − L + 1 更新最短长度。</div><div class="nt" data-s="3-3">先减去旧左端，再移动 L。回到 while 判断能不能继续缩。</div><div class="nt" data-s="4-4">两个边界各走至多 n 步，时间 O(n)，额外空间 O(1)。没有达标区间就返回 0。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="3"><h1>21. 换成负数，会在哪一步出错？</h1><div class="sub">现在统计每天的净收益，允许亏损。目标是总和至少为 5 的最短连续区间。</div><div class="bd plain"><div class="tp" data-id="25"><svg viewBox="0 0 1500 600" role="img" aria-label="21. 换成负数，会在哪一步出错？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="4"><h1>22. 歌单里能连续听几首不重样的歌？</h1><div class="sub">LeetCode 3 · 相同字母代表同一首歌。先从每个位置开始听，遇到重复就停。</div><div class="bd plain"><div class="tp" data-id="26"><svg viewBox="0 0 1500 600" role="img" aria-label="22. 歌单里能连续听几首不重样的歌？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="4"><h1>23. 碰到重复的 B，要删掉谁？</h1><div class="sub">用第六天学的哈希表，记住每首歌在当前窗口里出现了几次。</div><div class="bd plain"><div class="tp" data-id="27"><svg viewBox="0 0 1500 600" role="img" aria-label="23. 碰到重复的 B，要删掉谁？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="3"><h1>24. 以前听过的 A，还能再听吗？</h1><div class="sub">只统计当前窗口里的歌。已经离开的歌，不影响新的连续片段。</div><div class="bd plain"><div class="tp" data-id="28"><svg viewBox="0 0 1500 600" role="img" aria-label="24. 以前听过的 A，还能再听吗？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="4"><h1>25. 最长无重复子串怎么写？</h1><div class="sub">LeetCode 3 · 以英文字母为例，用哈希表记录每个字符出现的次数。</div><div class="bd"><div class="split"><div class="codebox" data-code="unique" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">cnt 表示窗口里每个字符出现的次数。开始时还没有读入字符。</div><div class="nt" data-s="1-1">加入右端字符 x。原窗口没有重复，所以只有刚加入的 x 可能超出一次。</div><div class="nt" data-s="2-2">只要 x 还重复，就把左端字符的次数减 1，再让 L 向右走。</div><div class="nt" data-s="3-3">循环结束后窗口合法，才用当前长度更新最长纪录。</div><div class="nt" data-s="4-4">哈希表操作平均为常数时间，整体平均 O(n)。空间 O(u)，u 为输入里不同字符的数量。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="4"><h1>26. 换一道题，先自己走一遍</h1><div class="sub">每天看课的分钟数如下。至少看满 10 分钟，最短需要连续几天？</div><div class="bd plain"><div class="tp" data-id="30"><svg viewBox="0 0 1500 600" role="img" aria-label="26. 换一道题，先自己走一遍"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="2"><h1>三个问题，三个更新答案的时机</h1><div class="sub">先把暴力法会检查的区间列出来，再看换一段时能保留哪些信息。</div><div class="bd plain"><div class="rows"><div class="row now" data-s="0"><div class="num">01</div><div><h3>长度固定　凑够 k 个再比较</h3><p>求最高平均值，先算一组。此后每移一格就减去旧左端、加上新右端。</p></div></div><div class="row now" data-s="1"><div class="num">02</div><div><h3>达标求最短　先记录，再收缩</h3><p>正数求和，达到目标就记长度。左边移出一个数后还达标，就继续试。</p></div></div><div class="row now" data-s="2"><div class="num">03</div><div><h3>无重复求最长　先收缩，再记录</h3><p>字符有重复就从左边删，直到窗口合法。此时再用窗口长度更新最长值。</p></div></div></div></div></section>
+<section class="slide" data-sec="5" data-steps="0"><h1>LeetCode 题单 · 课后必做</h1><div class="sub">点击题名打开原题。先写出暴力做法，再圈出两次计算共用的部分。</div><div class="bd"><table class="t"><tr><th style="width:10%">题号</th><th style="width:34%">题目</th><th style="width:10%">难度</th><th>练什么</th></tr><tr><td class="mono">643</td><td><a href="https://leetcode.cn/problems/maximum-average-subarray-i/" target="_blank" rel="noopener noreferrer">子数组最大平均数 I</a></td><td class="lv ">简单</td><td>定长求和，最后再除以 k。</td></tr><tr><td class="mono">1456</td><td><a href="https://leetcode.cn/problems/maximum-number-of-vowels-in-a-substring-of-given-length/" target="_blank" rel="noopener noreferrer">定长子串中元音的最大数目</a></td><td class="lv m">中等</td><td>把元音记成 1，其他字符记成 0。</td></tr><tr><td class="mono">209</td><td><a href="https://leetcode.cn/problems/minimum-size-subarray-sum/" target="_blank" rel="noopener noreferrer">长度最小的子数组</a></td><td class="lv m">中等</td><td>达标就记长度，尝试连续缩左端。</td></tr><tr><td class="mono">3</td><td><a href="https://leetcode.cn/problems/longest-substring-without-repeating-characters/" target="_blank" rel="noopener noreferrer">无重复字符的最长子串</a></td><td class="lv m">中等</td><td>用次数表处理连续出现的重复字符。</td></tr><tr><td class="mono">1004</td><td><a href="https://leetcode.cn/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer">最大连续 1 的个数 III</a></td><td class="lv m">中等</td><td>统计窗口里的 0，超过 k 个才缩。</td></tr></table></div></section>
+<section class="slide" data-sec="5" data-steps="0"><h1>LeetCode 题单 · 课后拓展</h1><div class="sub">下一课讲前缀和与差分。区间不按顺序移动时，怎样快速求出任意一段的和？</div><div class="bd"><table class="t"><tr><th style="width:10%">题号</th><th style="width:34%">题目</th><th style="width:10%">难度</th><th>练什么</th></tr><tr><td class="mono">1343</td><td><a href="https://leetcode.cn/problems/number-of-sub-arrays-of-size-k-and-average-greater-than-or-equal-to-threshold/" target="_blank" rel="noopener noreferrer">平均值达标的定长子数组数目</a></td><td class="lv m">中等</td><td>窗口总和与 k × 阈值比较，累计次数。</td></tr><tr><td class="mono">904</td><td><a href="https://leetcode.cn/problems/fruit-into-baskets/" target="_blank" rel="noopener noreferrer">水果成篮</a></td><td class="lv m">中等</td><td>最多保留两种水果，次数归零就移除。</td></tr><tr><td class="mono">567</td><td><a href="https://leetcode.cn/problems/permutation-in-string/" target="_blank" rel="noopener noreferrer">字符串的排列</a></td><td class="lv m">中等</td><td>固定长度，对照两张字符次数表。</td></tr><tr><td class="mono">438</td><td><a href="https://leetcode.cn/problems/find-all-anagrams-in-a-string/" target="_blank" rel="noopener noreferrer">找到字符串中所有字母异位词</a></td><td class="lv m">中等</td><td>每满足一次，就记录当前左端下标。</td></tr><tr><td class="mono">76</td><td><a href="https://leetcode.cn/problems/minimum-window-substring/" target="_blank" rel="noopener noreferrer">最小覆盖子串</a></td><td class="lv" style="color:#8b3343">困难</td><td>满足所需次数后，再尝试缩短窗口。</td></tr></table></div></section>
+<script>
+const CFG={"day": "16", "title": "滑动窗口", "secs": ["暴力枚举", "定长窗口", "变长窗口", "字符计数与总结", "LeetCode"]};
+const CODE={"brute": {"py": "def max_sum(a, k):¦a\n    best = float(\"-inf\")¦a\n    for L in range(len(a)-k+1):¦b\n        s = 0¦c\n        for i in range(L, L+k):¦d\n            s += a[i]¦d\n        best = max(best, s)¦e\n    return best¦e", "java": "long maxSum(int[] a, int k) {¦a\n    long best = Long.MIN_VALUE;¦a\n    for (int L=0; L<=a.length-k; L++) {¦b\n        long s = 0;¦c\n        for (int i=L; i<L+k; i++)¦d\n            s += a[i];¦d\n        best = Math.max(best, s);¦e\n    }¦b\n    return best;¦e\n}¦e", "cpp": "long long maxSum(¦a\n    vector<int>& a, int k) {¦a\n    long long best = LLONG_MIN;¦a\n    int n = (int)a.size();¦b\n    for (int L=0; L<=n-k; ++L) {¦b\n        long long s = 0;¦c\n        for (int i=L; i<L+k; ++i)¦d\n            s += a[i];¦d\n        best = max(best, s);¦e\n    }¦b\n    return best;¦e\n}¦e"}, "avg": {"py": "def findMaxAverage(a, k):¦a\n    s = 0¦a\n    for i in range(k):¦b\n        s += a[i]¦b\n    best = s¦b\n    for R in range(k, len(a)):¦c\n        s -= a[R-k]¦d\n        s += a[R]¦d\n        best = max(best, s)¦d\n    return best / k¦e", "java": "double findMaxAverage(¦a\n    int[] a, int k) {¦a\n    long s = 0;¦a\n    for (int i=0; i<k; i++)¦b\n        s += a[i];¦b\n    long best = s;¦b\n    for (int R=k; R<a.length; R++) {¦c\n        s -= a[R-k];¦d\n        s += a[R];¦d\n        best = Math.max(best, s);¦d\n    }¦c\n    return (double)best / k;¦e\n}¦e", "cpp": "double findMaxAverage(¦a\n    vector<int>& a, int k) {¦a\n    long long s = 0;¦a\n    for (int i=0; i<k; ++i)¦b\n        s += a[i];¦b\n    long long best = s;¦b\n    for (int R=k; R<a.size(); ++R) {¦c\n        s -= a[R-k];¦d\n        s += a[R];¦d\n        best = max(best, s);¦d\n    }¦c\n    return (double)best / k;¦e\n}¦e"}, "slow": {"py": "def shortest(t, a):¦a\n    n = len(a)¦a\n    best = n + 1¦a\n    for L in range(n):¦b\n        s = 0¦b\n        for R in range(L, n):¦c\n            s += a[R]¦c\n            if s >= t:¦c\n                best = min(best, R-L+1)¦d\n                break¦d\n    return best if best <= n else 0¦e", "java": "int shortest(int t, int[] a) {¦a\n    int n = a.length, best = n+1;¦a\n    for (int L=0; L<n; L++) {¦b\n        long s = 0;¦b\n        for (int R=L; R<n; R++) {¦c\n            s += a[R];¦c\n            if (s >= t) {¦c\n                best = Math.min(best, R-L+1);¦d\n                break;¦d\n            }¦c\n        }¦c\n    }¦b\n    return best <= n ? best : 0;¦e\n}¦e", "cpp": "int shortest(int t, vector<int>& a) {¦a\n    int n = a.size(), best = n+1;¦a\n    for (int L=0; L<n; ++L) {¦b\n        long long s = 0;¦b\n        for (int R=L; R<n; ++R) {¦c\n            s += a[R];¦c\n            if (s >= t) {¦c\n                best = min(best, R-L+1);¦d\n                break;¦d\n            }¦c\n        }¦c\n    }¦b\n    return best <= n ? best : 0;¦e\n}¦e"}, "short": {"py": "def minSubArrayLen(t, a):¦a\n    n = len(a)¦a\n    best = n + 1¦a\n    L = s = 0¦a\n    for R in range(n):¦b\n        s += a[R]¦b\n        while s >= t:¦c\n            best = min(best, R-L+1)¦c\n            s -= a[L]¦d\n            L += 1¦d\n    return best if best <= n else 0¦e", "java": "int minSubArrayLen(int t, int[] a) {¦a\n    int n=a.length, L=0, best=n+1;¦a\n    long s = 0;¦a\n    for (int R=0; R<n; R++) {¦b\n        s += a[R];¦b\n        while (s >= t) {¦c\n            best = Math.min(best, R-L+1);¦c\n            s -= a[L];¦d\n            L++;¦d\n        }¦c\n    }¦b\n    return best <= n ? best : 0;¦e\n}¦e", "cpp": "int minSubArrayLen(¦a\n    int t, vector<int>& a) {¦a\n    int n=a.size(), L=0, best=n+1;¦a\n    long long s = 0;¦a\n    for (int R=0; R<n; ++R) {¦b\n        s += a[R];¦b\n        while (s >= t) {¦c\n            best = min(best, R-L+1);¦c\n            s -= a[L];¦d\n            ++L;¦d\n        }¦c\n    }¦b\n    return best <= n ? best : 0;¦e\n}¦e"}, "unique": {"py": "def lengthOfLongestSubstring(s):¦a\n    cnt = {}¦a\n    L = best = 0¦a\n    for R, x in enumerate(s):¦b\n        cnt[x] = cnt.get(x, 0) + 1¦b\n        while cnt[x] > 1:¦c\n            cnt[s[L]] -= 1¦c\n            L += 1¦c\n        best = max(best, R-L+1)¦d\n    return best¦e", "java": "int lengthOfLongestSubstring(String s) {¦a\n    Map<Character, Integer> cnt =¦a\n        new HashMap<>();¦a\n    int L = 0, best = 0;¦a\n    for (int R=0; R<s.length(); R++) {¦b\n        char x = s.charAt(R);¦b\n        cnt.merge(x, 1, Integer::sum);¦b\n        while (cnt.get(x) > 1) {¦c\n            char y = s.charAt(L++);¦c\n            cnt.put(y, cnt.get(y)-1);¦c\n        }¦c\n        best = Math.max(best, R-L+1);¦d\n    }¦b\n    return best;¦e\n}¦e", "cpp": "int lengthOfLongestSubstring(¦a\n    const string& s) {¦a\n    unordered_map<char, int> cnt;¦a\n    int L = 0, best = 0;¦a\n    for (int R=0; R<s.size(); ++R) {¦b\n        char x = s[R];¦b\n        ++cnt[x];¦b\n        while (cnt[x] > 1) {¦c\n            --cnt[s[L]];¦c\n            ++L;¦c\n        }¦c\n        best = max(best, R-L+1);¦d\n    }¦b\n    return best;¦e\n}¦e"}};
+const SCENES={"5": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": null, "j": null, "eq": "先挑出播放量最高的三天", "note": "如果题目只要求挑 3 天，挑哪几天最划算？", "info": "每天单独统计，不是累计播放量"}, {"i": null, "j": null, "eq": "3 + 4 + 3 = 10 万次", "note": "周二、周五和周六的播放量加起来最多，可中间跳过了两天。", "info": "不符合“连续三天”", "bad": [1, 4, 5]}, {"i": 0, "j": 2, "eq": "2 + 3 + 1 = 6 万次", "note": "连续就不能跳格。先从周一开始，把周一、周二、周三加起来。", "info": "第一组　周一到周三"}, {"i": 1, "j": 3, "eq": "3 + 1 + 2 = 6 万次", "note": "再把起点换成周二。完整的一周里，这样的三天一共有几组？", "info": "第二组　周二到周四"}], "kind": "normal", "axis": "days"}, "6": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 0, "j": 2, "eq": "0 + 2 = 2", "note": "这一轮只加了周一，周二和周三还没算。", "info": "本轮已加 1 次　·　累计 1 次", "read": 0}, {"i": 0, "j": 2, "eq": "2 + 3 = 5", "note": "加上周二的 3 万次。", "info": "本轮已加 2 次　·　累计 2 次", "read": 1}, {"i": 0, "j": 2, "eq": "5 + 1 = 6", "note": "第一组算完了。先把 6 万次记作目前的最高值。", "info": "本轮已加 3 次　·　累计 3 次", "read": 2}, {"i": 1, "j": 3, "eq": "总量归零", "note": "换到第二组。刚加过的周二和周三，现在又要重新加了。", "info": "本轮已加 0 次　·　累计 3 次", "read": 0}, {"i": 1, "j": 3, "eq": "0 + 3 = 3", "note": "周二的 3 万次，这是第二次参与加法。", "info": "本轮已加 1 次　·　累计 4 次", "read": 1}, {"i": 1, "j": 3, "eq": "3 + 1 = 4", "note": "周三的 1 万次，也算了第二遍。", "info": "本轮已加 2 次　·　累计 5 次", "read": 2}, {"i": 1, "j": 3, "eq": "4 + 2 = 6", "note": "第二组的总量也是 6 万次。目前的最高值不变。", "info": "本轮已加 3 次　·　累计 6 次", "read": 3}], "kind": "normal", "axis": "days"}, "7": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 0, "j": 2, "eq": "", "note": "周一到周三，三次加法得到 6。", "info": ""}, {"i": 1, "j": 3, "eq": "", "note": "周二到周四，也是 6。看前两行重叠的部分。", "info": ""}, {"i": 2, "j": 4, "eq": "", "note": "周三这一天已经被加了三次。这一组的总量是 7。", "info": ""}, {"i": 3, "j": 5, "eq": "", "note": "周四到周六加起来有 9 万次，超过了之前的最高值。", "info": ""}, {"i": 4, "j": 6, "eq": "", "note": "最后一组是 8。<em>最高的是周四到周六，共 9 万次。</em>", "info": ""}], "kind": "grid", "axis": "days", "ends": [2, 3, 4, 5, 6]}, "9": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 1, "j": 3, "eq": "3 + 1 + 2 = 6", "note": "先看上面一组。周二、周三、周四一共 6 万次。", "info": ""}, {"i": 2, "j": 4, "eq": "1 + 2 + 4 = 7", "note": "下面一组从周三开始，到周五结束。", "info": ""}, {"i": 2, "j": 4, "eq": "两组都有周三和周四", "note": "中间的 1 和 2 已经加进了上一次的总量，可以直接留着。", "info": ""}, {"i": 2, "j": 4, "eq": "6 − 3 + 4 = 7", "note": "从上一次的 6 里减去周二的 3，再加上周五的 4。这就得到下一组。", "info": ""}], "kind": "overlap", "axis": "days"}, "10": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 1, "j": 3, "eq": "L = 1　　R = 3　　长度 = 3", "note": "下标 1、2、3 对应周二到周四。把这一整段叫作一个<b>窗口</b>。", "info": "当前总量 6 万次"}, {"i": 2, "j": 3, "eq": "6 − 3 = 3", "note": "先扣掉左端的 3。L 右移一格，这时只剩两天，还不能拿来比较。", "info": "临时长度 2　·　保留周三、周四", "out": 1}, {"i": 2, "j": 4, "eq": "3 + 4 = 7", "note": "R 也右移一格，加上新进来的 4。长度恢复到 3，才更新最高值。", "info": "当前总量 7 万次　·　最高 7 万次", "enter": 4}, {"i": 2, "j": 4, "eq": "新总量 = 旧总量 − 离开的数 + 进入的数", "note": "这就是<b>定长滑动窗口</b>。左右边界同向移动，中间的数无需重算。", "info": "离开 a[1]　·　保留 a[2]、a[3]　·　进入 a[4]", "out": 1, "enter": 4}], "kind": "normal", "axis": "both"}, "11": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 0, "j": 2, "eq": "2 + 3 + 1 = 6", "note": "第一组仍然要完整地算一次。先记下 6 万次。", "info": "", "trail": [6], "out": null, "enter": null}, {"i": 1, "j": 3, "eq": "6 − 2 + 2 = 6", "note": "周一的 2 离开，周四的 2 进来。总量相同，日期已经变了。", "info": "", "trail": [6, 6], "out": 0, "enter": 3}, {"i": 2, "j": 4, "eq": "6 − 3 + 4 = 7", "note": "移出 3，移入 4。总量多了 1，最高值更新为 7。", "info": "", "trail": [6, 6, 7], "out": 1, "enter": 4}, {"i": 3, "j": 5, "eq": "7 − 1 + 3 = 9", "note": "周四到周六的总量是 9，记下这个新纪录。", "info": "", "trail": [6, 6, 7, 9], "out": 2, "enter": 5}, {"i": 4, "j": 6, "eq": "9 − 2 + 1 = 8", "note": "最后一组只有 8。<em>答案仍是周四到周六的 9 万次。</em>", "info": "", "trail": [6, 6, 7, 9, 8], "out": 3, "enter": 6}], "kind": "normal", "axis": "days"}, "12": {"a": [], "frames": [{"i": 0, "j": 0, "eq": "", "note": "同样检查 5 组。暴力法每组加 3 次，滑动窗口先加 3 次，再做 4 次一减一加。", "info": "", "n": 7, "k": 3}, {"i": 0, "j": 0, "eq": "", "note": "数据换成一年，仍然看连续 3 天。两种方法的工作量都随天数近似线性增长。", "info": "", "n": 365, "k": 3}, {"i": 0, "j": 0, "eq": "", "note": "把窗口改成 30 天。暴力法要加 10,080 次，滑动窗口只用 700 次加减。", "info": "", "n": 365, "k": 30}, {"i": 0, "j": 0, "eq": "", "note": "当 k 接近 n 的一半，暴力法要做的加法接近 n² ÷ 4，滑动窗口仍是 O(n)。", "info": "", "n": 365, "k": 180}, {"i": 0, "j": 0, "eq": "", "note": "如果只有一组，就没有下一组可以复用。两种方法都要加 365 次。", "info": "", "n": 365, "k": 365}, {"i": 0, "j": 0, "eq": "", "note": "只看一天时，直接找最大值就行。没有重叠，机械地一减一加反而多算了。", "info": "", "n": 365, "k": 1}], "kind": "bars"}, "13": {"a": [1, 12, -5, -6, 50, 3], "frames": [{"i": 0, "j": 3, "eq": "1 + 12 − 5 − 6 = 2", "note": "暴力法会分别算出三组平均值。每一组都除以 4，能不能最后再除？", "info": "第一组平均值　2 ÷ 4 = 0.5"}, {"i": 1, "j": 4, "eq": "2 − 1 + 50 = 51", "note": "分母相同，总量越大，平均值就越大。先把最高总量更新为 51。", "info": "最高总量　51", "out": 0, "enter": 4}, {"i": 2, "j": 5, "eq": "51 − 12 + 3 = 42", "note": "最后一组的总量是 42，保留此前的 51。", "info": "最高总量　51", "out": 1, "enter": 5}, {"i": 1, "j": 4, "eq": "51 ÷ 4 = 12.75", "note": "回看最佳窗口。<em>只在最后除一次</em>，记得保留小数。", "info": "最佳区间　下标 1 到 4", "winner": true}], "kind": "normal", "axis": "index"}, "14": {"a": [1, 12, -5, -6, 50, 3], "frames": [{"i": 0, "j": 3, "eq": "旧窗口　下标 0 到 3", "note": "下一个要进来的是下标 4。向左数 4 格，正好找到要离开的下标 0。", "info": "即将进入　R = 4", "enter": 4}, {"i": 1, "j": 4, "eq": "R − k = 4 − 4 = 0", "note": "减去 a[0]，加上 a[4]。注意这里算出来的 0 是旧左端的下标。", "info": "新左端　R − k + 1 = 1", "enter": 4, "out": 0}, {"i": 2, "j": 5, "eq": "R − k = 5 − 4 = 1", "note": "再滑一格，离开的是 a[1]，新左端是下标 2。", "info": "新左端　R − k + 1 = 2", "enter": 5, "out": 1}], "kind": "normal", "axis": "index"}, "16": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 3, "j": 5, "eq": "2 + 4 + 3 = 9", "note": "刚才的冠军有 9 万次，当然达标。可这次我们想把天数压到最少。", "info": "目标　总量 ≥ 7 万次"}, {"i": 4, "j": 5, "eq": "4 + 3 = 7", "note": "去掉周四，剩下两天依然够。原来长度也可以跟着条件变。", "info": "可行答案　2 天"}, {"i": 5, "j": 5, "eq": "3 < 7", "note": "如果再去掉一天，就不够了。下面从头检查，看看程序怎样找到最短的一段。", "info": "每一天都不到 7 万次"}], "kind": "normal", "axis": "days"}, "17": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 0, "j": 3, "eq": "", "note": "周一开始，2 + 3 + 1 还不够。再加周四的 2，第一次达标，用了 4 天。", "info": ""}, {"i": 1, "j": 4, "eq": "", "note": "周二重新从 0 开始，3 + 1 + 2 + 4 = 10，同样要 4 天。", "info": ""}, {"i": 2, "j": 4, "eq": "", "note": "周三开始，1 + 2 + 4 刚好是 7。目前最短变成了 3 天。", "info": ""}, {"i": 3, "j": 5, "eq": "", "note": "周四开始，2 + 4 还差 1，再加周六的 3，一共也是 3 天。", "info": ""}, {"i": 4, "j": 5, "eq": "", "note": "周五的 4 加上周六的 3，正好是 7。<em>最短缩到 2 天。</em>", "info": ""}, {"i": 5, "j": 6, "eq": "", "note": "周六开始，算到最后也只有 4 万次，不更新答案。", "info": ""}, {"i": 6, "j": 6, "eq": "", "note": "周日只有 1 万次。7 个起点总共做了 19 次加法，很多数被反复相加。", "info": ""}], "kind": "grid", "axis": "days", "ends": [3, 4, 4, 5, 5, 6, 6], "target": 7}, "19": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 0, "j": 3, "eq": "2 + 3 + 1 + 2 = 8", "note": "以周一为起点，4 天已经达标。再延长到 5 天，也不会比 4 天短。", "info": "总量  8 / 7 万次　　　当前  4 天　　　最短  4 天", "good": true, "best": 4}, {"i": 1, "j": 3, "eq": "8 − 2 = 6", "note": "舍掉周一就行。周二到周四的总量是 6，可以直接接着用。", "info": "总量  6 / 7 万次　　　当前  3 天　　　最短  4 天", "good": false, "best": 4, "out": 0}, {"i": 1, "j": 3, "eq": "6 < 7　　只能向右扩", "note": "每天都是正数，这三天加起来还不够，再去掉一天只会更少。", "info": "总量  6 / 7 万次　　　当前  3 天　　　最短  4 天", "good": false, "best": 4, "action": "expand"}, {"i": 1, "j": 4, "eq": "6 + 4 = 10", "note": "加上周五，目标达成。先记下长度，再试着从左边去掉一天。", "info": "总量  10 / 7 万次　　　当前  4 天　　　最短  4 天", "good": true, "best": 4, "enter": 4}], "kind": "normal", "axis": "both", "target": 7}, "20": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 0, "j": 0, "eq": "0 + 2 = 2", "note": "从空窗口开始，先把周一的播放量加进来。", "info": "总量  2 / 7 万次　　　当前  1 天　　　最短  尚未达标", "good": false, "best": null, "enter": 0}, {"i": 0, "j": 1, "eq": "2 + 3 = 5", "note": "加上周二还是不够，所以只移动右端。", "info": "总量  5 / 7 万次　　　当前  2 天　　　最短  尚未达标", "good": false, "best": null, "enter": 1}, {"i": 0, "j": 2, "eq": "5 + 1 = 6", "note": "已经有三天了。今天没有规定窗口长度，还可以继续扩大。", "info": "总量  6 / 7 万次　　　当前  3 天　　　最短  尚未达标", "good": false, "best": null, "enter": 2}, {"i": 0, "j": 3, "eq": "6 + 2 = 8　　记录 4 天", "note": "第一次达标，先记下答案。因为接下来一缩，可能马上就不达标了。", "info": "总量  8 / 7 万次　　　当前  4 天　　　最短  4 天", "good": true, "best": 4, "enter": 3}, {"i": 1, "j": 3, "eq": "8 − 2 = 6", "note": "减去周一的 2，剩下的 6 不够了。停止收缩，准备加入周五。", "info": "总量  6 / 7 万次　　　当前  3 天　　　最短  4 天", "good": false, "best": 4, "out": 0}], "kind": "normal", "axis": "both", "target": 7}, "21": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 1, "j": 3, "eq": "当前总量 6", "note": "接着刚才的位置，周二到周四还差 1 万次。", "info": "总量  6 / 7 万次　　　当前  3 天　　　最短  4 天", "good": false, "best": 4}, {"i": 1, "j": 4, "eq": "6 + 4 = 10　　记录 4 天", "note": "加进周五的 4，达标了。先和历史最短比较，再试着去掉周二。", "info": "总量  10 / 7 万次　　　当前  4 天　　　最短  4 天", "good": true, "best": 4, "enter": 4}, {"i": 2, "j": 4, "eq": "10 − 3 = 7　　记录 3 天", "note": "删掉周二，仍然够！如果只用一次 if，就可能漏掉这次更新。", "info": "总量  7 / 7 万次　　　当前  3 天　　　最短  3 天", "good": true, "best": 3, "out": 1}, {"i": 3, "j": 4, "eq": "7 − 1 = 6　　停止收缩", "note": "再删周三才不够。<b>只要还达标，就继续记录长度、收缩左端。</b>", "info": "总量  6 / 7 万次　　　当前  2 天　　　最短  3 天", "good": false, "best": 3, "out": 2}], "kind": "normal", "axis": "both", "target": 7}, "22": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 3, "j": 4, "eq": "2 + 4 = 6", "note": "当前两天不达标，不能因为长度更短就更新答案。", "info": "总量  6 / 7 万次　　　当前  2 天　　　最短  3 天", "good": false, "best": 3}, {"i": 3, "j": 5, "eq": "6 + 3 = 9　　记录 3 天", "note": "周六加入，一共 3 天。试着把最左边的 2 扣掉。", "info": "总量  9 / 7 万次　　　当前  3 天　　　最短  3 天", "good": true, "best": 3, "enter": 5}, {"i": 4, "j": 5, "eq": "9 − 2 = 7　　记录 2 天", "note": "现在只剩周五、周六，刚好 7 万次。<em>最短更新为 2 天。</em>", "info": "总量  7 / 7 万次　　　当前  2 天　　　最短  2 天", "good": true, "best": 2, "out": 3}, {"i": 5, "j": 5, "eq": "7 − 4 = 3", "note": "再去掉周五，只有周六一天。总量不够，保留之前的答案。", "info": "总量  3 / 7 万次　　　当前  1 天　　　最短  2 天", "good": false, "best": 2, "out": 4}, {"i": 5, "j": 6, "eq": "3 + 1 = 4　　返回 2", "note": "读完周日，仍然不足 7。程序返回历史最短长度 2。", "info": "总量  4 / 7 万次　　　当前  2 天　　　最短  2 天", "good": false, "best": 2, "enter": 6}], "kind": "normal", "axis": "both", "target": 7}, "23": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"i": 0, "j": 3, "eq": "", "note": "读到周四，一共加入 4 次。", "info": ""}, {"i": 1, "j": 3, "eq": "", "note": "周一离开，做一次减法。以后不会再读周一。", "info": ""}, {"i": 3, "j": 4, "eq": "", "note": "周五进入以后，周二和周三先后离开。左端没有退回去。", "info": ""}, {"i": 5, "j": 5, "eq": "", "note": "周六进入，周四和周五离开。", "info": ""}, {"i": 5, "j": 6, "eq": "", "note": "整周只做了 7 次加法、5 次减法。<em>每个数最多进一次、出一次。</em>", "info": ""}], "kind": "ledger"}, "25": {"a": [1, -1, 5], "frames": [{"i": 0, "j": 2, "eq": "1 − 1 + 5 = 5", "note": "按上一页的程序，三个数全读完才第一次达标，先记录长度 3。", "info": "旧算法记录　3"}, {"i": 1, "j": 2, "eq": "5 − 1 = 4", "note": "拿掉左端的 1，总和变成 4。旧算法会停止收缩，直接返回 3。", "info": "4 < 5　·　没有新数可读", "out": 0}, {"i": 2, "j": 2, "eq": "4 − (−1) = 5", "note": "可是再去掉 −1，总和反而增加。<b>单独一个 5 就够了。</b>", "info": "真正的最短长度　1", "out": 1, "winner": true}, {"i": 2, "j": 2, "eq": "有负数时，缩小窗口也可能让和变大", "note": "失效的是“和不够就停止收缩”这条规则。定长求和仍然可以一减一加。", "info": "先检查移动依据，再决定能否套用", "bad": [1], "winner": true}], "kind": "normal", "axis": "index"}, "26": {"a": ["A", "B", "B", "A", "C"], "frames": [{"i": 0, "j": 1, "eq": "A、B　　下一首 B 重复", "note": "从第一首开始听，最多听两首。再往后就会有两个 B。", "info": "本次长度 2　·　最长 2", "bad": [2]}, {"i": 1, "j": 1, "eq": "B　　下一首 B 重复", "note": "换到第一个 B 重新开始。只听了一首就得停。", "info": "本次长度 1　·　最长 2", "bad": [2]}, {"i": 2, "j": 4, "eq": "B、A、C　　没有重复", "note": "从第二个 B 开始，能一直听到最后。", "info": "本次长度 3　·　最长 3", "winner": true}, {"i": 3, "j": 4, "eq": "A、C　　从头检查一遍", "note": "剩下两首刚才已经听过。每次换起点都得重新登记听过的歌。", "info": "本次长度 2　·　最长 3"}, {"i": 4, "j": 4, "eq": "C　　只剩一首", "note": "如果 n 首歌都不同，直接枚举会检查 n + (n − 1) + … + 1 首。", "info": "暴力法　·　最坏检查 O(n²) 次"}], "kind": "normal", "axis": "index"}, "27": {"a": ["A", "B", "B", "A", "C"], "frames": [{"i": 0, "j": 0, "eq": "", "note": "第一首是 A。把 A 的次数加到 1，窗口合法，记下长度 1。", "info": "", "best": 1, "enter": 0}, {"i": 0, "j": 1, "eq": "", "note": "加入 B，A 和 B 各一次，最长长度变成 2。", "info": "", "best": 2, "enter": 1}, {"i": 0, "j": 2, "eq": "", "note": "又进来一个 B。现在有两个 B，长度虽然是 3，却不能更新答案。", "info": "", "best": 2, "enter": 2}, {"i": 1, "j": 2, "eq": "", "note": "先移出最左边的 A，两个 B 都还在。<b>删一次并不一定够。</b>", "info": "", "best": 2, "out": 0}, {"i": 2, "j": 2, "eq": "", "note": "再移出第一个 B，次数降为 1，窗口才恢复合法。目前最长仍然是 2。", "info": "", "best": 2, "out": 1}], "kind": "freq", "axis": "index"}, "28": {"a": ["A", "B", "B", "A", "C"], "frames": [{"i": 2, "j": 2, "eq": "", "note": "现在窗口里只有 B。第一个 A 早已离开，它的次数是 0。", "info": "", "best": 2}, {"i": 2, "j": 3, "eq": "", "note": "加入 A，次数从 0 变成 1，可以保留。", "info": "", "best": 2, "enter": 3}, {"i": 2, "j": 4, "eq": "", "note": "再加入 C。B、A、C 各有一次，<em>最长长度更新为 3。</em>", "info": "", "best": 3, "enter": 4}, {"i": 2, "j": 4, "eq": "", "note": "求最长无重复子串时，先把重复消掉，确认整段合法以后再记长度。", "info": "", "best": 3, "winner": true}], "kind": "freq", "axis": "index"}, "30": {"a": [2, 6, 4, 3], "frames": [{"i": 0, "j": 1, "eq": "2 + 6 = 8", "note": "先想一想，下一步应该移动哪一端？", "info": "目标　至少 10 分钟"}, {"i": 0, "j": 2, "eq": "8 + 4 = 12", "note": "还不够时右端扩进来。达标后，先记录 3 天。", "info": "当前 3 天　·　最短 3 天", "enter": 2}, {"i": 1, "j": 2, "eq": "12 − 2 = 10", "note": "去掉第一天，刚好够。最短变成 2 天，这时还要不要再缩一次？", "info": "当前 2 天　·　最短 2 天", "out": 0}, {"i": 2, "j": 2, "eq": "10 − 6 = 4", "note": "还要缩。只剩一天就不够了，现在可以继续读右边。", "info": "当前 1 天　·　最短仍是 2 天", "out": 1}, {"i": 2, "j": 3, "eq": "4 + 3 = 7", "note": "最后一组也没达标。<em>答案是第 2 天和第 3 天，一共 2 天。</em>", "info": "返回 2", "enter": 3}], "kind": "normal", "axis": "number"}};
+</script>
+<div class="overlay" id="ov"><h2>全部页面（点击跳转，按 O 或 Esc 关闭）</h2><div class="ovgrid"></div></div>
+<div class="overlay" id="help"><h2>演示快捷键</h2><div class="keys">
+<kbd>→ / ↓ / 空格 / PageDown / 单击</kbd><span>下一步（翻页笔的“下一页”也可以）</span>
+<kbd>← / ↑ / PageUp</kbd><span>上一步</span>
+<kbd>1 / 2 / 3 / 0</kbd><span>放大 Python / Java / C++ 或恢复三栏</span><kbd>R</kbd><span>本页动画从头重播</span>
+<kbd>O</kbd><span>页面总览，点击跳转</span>
+<kbd>F</kbd><span>全屏 / 退出全屏</span>
+<kbd>B 或 .</kbd><span>黑屏（再按一次恢复）</span>
+<kbd>Home / End</kbd><span>第一页 / 最后一页</span>
+<kbd>H 或 ?</kbd><span>打开 / 关闭这张说明</span>
+</div><p style="font-size:22px;color:#77736b;margin-top:30px">点击顶部分段可跳页。刷新后保留当前页和动画进度。</p></div>
+<div id="black"></div>
+</main></div>
+<script>
+(function(){
+const deck=document.getElementById('deck');
+const slides=[...deck.querySelectorAll('.slide')];
+const LANGS=[['py','Python'],['java','Java'],['cpp','C++']];
+let page=0, step=0;
+document.title=`25天算法必修课 · Day ${CFG.day} · ${CFG.title}`;
+deck.querySelector('#top .day').textContent=`DSA / ${CFG.day}`;
+deck.querySelector('#foot .tagline').textContent=`25天算法必修课 · Lesson ${CFG.day} · ${CFG.title}`;
+
+const MAP=[
+ [['阶段一','基础数据结构',['线性表与数组','链表','栈','队列','字符串','哈希表'],1],
+  ['阶段二','查找与排序',['查找算法','排序算法','递归与分治'],7],
+  ['阶段三','非线性数据结构',['树与二叉树','搜索树','堆','字典树','图'],10]],
+ [['阶段四','常用算法技巧',['双指针','滑动窗口','前缀和与差分'],15],
+  ['阶段五','核心算法思想',['回溯算法','贪心算法','动态规划','位运算'],18],
+  ['阶段六','高级数据结构与算法',['并查集','图论进阶','高级数据结构','高级算法'],22]]];
+const TODAY=+CFG.day;
+deck.querySelectorAll('[data-map]').forEach(m=>{
+  m.innerHTML=MAP[+m.dataset.map].map(([si,h,ls,start])=>`<div class="stg"><div class="si">${si}</div><h2>${h}</h2>${
+    ls.map((t,i)=>{const no=start+i;const c=no<TODAY?'past':no===TODAY?'today':'';
+      return `<div class="les ${c}"><span class="no">${String(no).padStart(2,'0')}</span><span>${t}</span><span class="chip"></span></div>`}).join('')}</div>`).join('');
+});
+
+function drawModel(sl,st){
+ const box=sl.querySelector('.tp');if(!box)return;
+ const scene=SCENES[box.dataset.id], {a,kind,axis}=scene, z=scene.frames[st],n=a.length, L=z.i,R=z.j;
+ const svg=box.querySelector('svg'),caption=box.querySelector('.caption');
+ const play=typeof svg.animate==='function' && box.dataset.frame==st-1 && !deck.classList.contains('instant') && !(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+ box.dataset.frame=st;
+ const ink='#292c30',red='#913247',green='#10634d',blue='#236b99',gold='#815c14',muted='#656972',pale='#f1f2f4',ice='#e1f3ff',cream='#fff2bd',pink='#ffe3ec',mint='#d9f5e8',lilac='#eee7ff';
+ const day=k=>'周'+'一二三四五六日'[k];
+ const tx=(x,y,t,fs=32,c=ink,w=500)=>'<text x="'+x+'" y="'+y+'" font-size="'+fs+'" fill="'+c+'" font-weight="'+w+'">'+esc(String(t))+'</text>';
+ const rect=(x,y,w,h,c,r=13)=>'<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" fill="'+c+'" rx="'+r+'"/>';
+ const path=(d,c,w=4)=>'<path d="'+d+'" stroke="'+c+'" fill="none" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>';
+ const group=(k,v,x=0,y=0,w=0)=>'<g data-key="'+k+'" data-x="'+x+'" data-y="'+y+'" data-w="'+w+'">'+v+'</g>';
+ const old=new Map([...svg.querySelectorAll('[data-key]')].map(el=>[el.dataset.key,el]));
+ const pill=(x,y,w,t,bg,fg=ink,fs=30)=>rect(x,y,w,67,bg,14)+tx(x,y,t,fs,fg,650);
+ const range=(i,j)=>a.slice(i,j+1),sum=(i,j)=>range(i,j).reduce((u,v)=>u+v,0);
+ const info=(t,c=muted)=>tx(750,469,t,32,c,600);
+ let b='';
+ if(kind==='grid'){
+  const target=scene.target,step=target?56:75,base=target?89:104,xx=i=>307+120*i;
+  b+=tx(118,29,'从哪天开始',25,muted,600)+tx(1163,29,'总量（万次）',25,muted,600)+tx(1370,29,target?'达标天数':'加法次数',25,muted,600);
+  for(let k=0;k<n;k++)b+=tx(xx(k),29,day(k),27,muted,600);
+  for(let i=0;i<scene.ends.length;i++){
+   const end=scene.ends[i],y=base+i*step,active=i===L,show=i<=L,ok=!target||sum(i,end)>=target;
+   if(active)b+=group('rowbar',rect(750,y,1435,step-2,'#fff9e3',12),0,y);
+   b+=tx(118,y,day(i),28,show?ink:'#a8a8a8',active?700:500);
+   for(let k=0;k<n;k++){
+    if(k<i||k>end)continue;
+    let fill=active?cream:ice;
+    b+=group('cell'+i+'_'+k,rect(xx(k),y,108,step-10,show?fill:'#f5f5f6',8)+(show?tx(xx(k),y,a[k],30,active?gold:ink,650):''));
+   }
+   if(show)b+=group('total'+i,tx(1163,y,sum(i,end),31,active?gold:ink,700)+tx(1370,y,ok?(end-i+1)+(target?' 天':' 次'):'未达标',27,ok?green:muted,650));
+  }
+  const adds=scene.ends.slice(0,L+1).reduce((v,end,i)=>v+end-i+1,0);
+  const best=target?Math.min(...scene.ends.slice(0,L+1).map((e,i)=>sum(i,e)>=target?e-i+1:Infinity))+' 天':Math.max(...scene.ends.slice(0,L+1).map((e,i)=>sum(i,e)))+' 万次';
+  b+=group('total',tx(750,497,'累计加法  '+adds+' 次　　　　'+(target?'当前最短':'当前最高')+'  '+best,32,green,700));
+ }else if(kind==='bars'){
+  const groups=z.n-z.k+1,cost1=groups*z.k,cost2=z.k+2*(groups-1),big=Math.max(cost1,cost2);
+  b+=group('inputs',tx(750,49,z.n+' 天的记录　　　　每组 '+z.k+' 天　　　　共 '+groups+' 组',38,ink,650));
+  [cost1,cost2].forEach((num,k)=>{
+   const w=935*num/big,y=173+145*k;
+   b+=tx(149,y,k?'滑动窗口':'暴力枚举',34,k?green:red,700)+rect(747.5,y,935,57,'#f3f4f5',10);
+   b+=group('bar'+k,rect(280+w/2,y,w,57,k?'#9edbc7':'#efa1b4',Math.min(10,w/2)),280,y,w);
+   b+=group('cost'+k,tx(1355,y,num.toLocaleString('en-US')+' 次',36,k?green:red,700));
+   b+=tx(747,y+60,k?z.k+' + 2 × '+(groups-1):groups+' × '+z.k,27,muted);
+  });
+  b+=group('compare',tx(750,469,'暴力法  k × (n − k + 1)　　　　滑动窗口  k + 2 × (n − k)',35,ink,600));
+ }else if(kind==='overlap'){
+  const xx=i=>234+172*i;
+  for(let i=0;i<a.length;i++)b+=tx(xx(i),39,day(i),29,muted,600);
+  for(let q=0;q<=Math.min(st,1);q++){
+   const y=133+q*155;
+   let line=tx(86,y,q?'新一组':'上一组',28,muted,550);
+   for(let i=0;i<n;i++){
+    const inside=i>=1+q&&i<=3+q;
+    let fill=!inside?pale:st>=2&&[2,3].includes(i)?cream:st===3?(q?mint:pink):ice;
+    line+=group('tile'+q+i,rect(xx(i),y,153,108,fill)+tx(xx(i),y,a[i],44,inside?ink:'#aaa',inside?700:450));
+   }
+   line+=tx(1410,y,'= '+(6+q),36,ink,650);b+=group('line'+q,line);
+  }
+  if(st>=2)for(let i=2;i<=3;i++)b+=group('join'+i,path('M'+xx(i)+' 189 v42',gold,4));
+  if(st===3)b+=group('deltas',tx(xx(1),392,'移出 3',31,red,650)+tx((xx(2)+xx(3))/2,392,'保留 1 和 2',31,gold,650)+tx(xx(4),392,'移入 4',31,green,650));
+  b+=group('formula',tx(750,471,z.eq,42,ink,680));
+ }else if(kind==='ledger'){
+  const xx=i=>287+166*i;
+  for(let k=0;k<n;k++){
+   let x=xx(k);
+   b+=tx(x,42,day(k),27,muted,600)+rect(x,119,148,93,k>=L&&k<=R?cream:pale)+tx(x,119,a[k],40,ink,650);
+   for(let j=0;j<2;j++){
+    const seen=j?k<L:k<=R;let y=235+100*j;
+    b+=group('entry'+j+k,rect(x,y,148,77,seen?j?pink:mint:'#f8f8f9',12)+tx(x,y,seen?(j?'−':'+')+a[k]:'·',33,seen?j?red:green:'#ccc',700));
+   }
+  }
+  b+=tx(103,119,'播放量',30,muted)+tx(103,235,'右端加入',30,green,650)+tx(103,335,'左端移出',30,red,650);
+  b+=group('count',tx(750,459,(R+1)+' 次加入  +  '+L+' 次移出  =  '+(R+1+L)+' 次加减',40,ink,650));
+ }else{
+  const pitch=Math.min(194,1246/n), X=k=>750+(k-(n-1)/2)*pitch, y=170;
+  let front='';
+  if(L!=null){
+   const edge=X(L)-pitch/2-3,width=(R-L+1)*pitch+6;
+   b+=group('band',rect(edge+width/2,y,width,151,z.winner?'#a5dec8':'#f6d579',20),edge,y,width);
+  }
+  for(let k=0;k<n;k++){
+   const x=X(k),inside=L!=null&&k>=L&&k<=R,redflag=z.bad?.includes(k)||z.out===k||kind==='freq'&&inside&&range(L,R).filter(v=>v===a[k]).length>1;
+   const selected=inside&&(z.read==null||k<=z.read);
+   let fill=redflag?pink:z.enter===k?mint:inside?z.winner?mint:!selected?'#fffdf5':cream:pale;
+   let c=redflag?red:z.enter===k||inside&&z.winner?green:!selected&&inside?'#a3a3a3':ink;
+   let label=axis==='days'?day(k):axis==='both'?day(k)+' · '+k:axis==='number'?'第 '+(k+1)+' 天':'下标 '+k;
+   b+=group('box'+k,rect(x,y,pitch-12,132,fill,12)+tx(x,133,label,23,muted)+tx(x,191,a[k],51,c,700));
+   if(inside&&z.read===k)front+=group('read',path('M'+(x-24)+' 225 h48',red,5),x,225);
+   if((z.out===k||z.enter===k)&&k!==L){
+    let out=z.out===k;
+    front+=group('label'+k,tx(x,62,out?'移出':'移入',28,out?red:green,700));
+   }
+  }
+  if(L!=null){
+   const x=X(L),xr=X(R);
+   front+=group('left',tx(x,27,'L',31,red,700)+path('M'+x+' 51 V86 m-10 -11 l10 11 10 -11',red,5),x,0);
+   front+=group('right',tx(xr,313,'R',31,green,700)+path('M'+xr+' 289 V254 m-10 11 l10 -11 10 11',green,5),xr,0);
+   if(z.action==='expand')front+=group('expand',path('M'+(xr+37)+' 285 h'+(pitch-73)+' m-14 -10 l14 10 -14 10',green,4));
+  }
+  b+=front;
+  if(kind==='freq'){
+   const vals=range(L,R);
+   ['A','B','C'].forEach((v,i)=>{
+    const count=vals.filter(u=>u===v).length;
+    b+=group('freq'+i,pill(345+215*i,401,190,v+'  ×  '+count,count>1?pink:count?ice:pale,count>1?red:ink,31));
+   });
+   b+=group('best',pill(1100,401,332,'最长  '+z.best+' 首',mint,green,31));
+   const invalid=new Set(vals).size<vals.length;
+   b+=group('status',tx(750,491,invalid?'B 出现两次　·　先收缩，暂不更新':'没有重复　·　当前长度 '+vals.length,33,invalid?red:green,640));
+  }else{
+   b+=group('formula',tx(750,378,z.eq,z.eq.length>21?37:43,ink,680));
+   if(z.trail){
+    for(let i=0;i<5;i++){
+     const val=z.trail[i], win=val!=null&&i===z.trail.indexOf(Math.max(...z.trail));
+     b+=group('record'+i,pill(218+266*i,479,247,day(i)+'–'+day(i+2)+'   '+(val??'·'),win?mint:val==null?pale:ice,win?green:val==null?'#939597':ink,26));
+    }
+   }else b+=group('info',info(z.info,z.good||z.winner?green:muted));
+  }
+ }
+ svg.innerHTML=b;caption.innerHTML=z.note;
+ if(!play)return;
+ const smooth={duration:540,easing:'cubic-bezier(.2,.72,.27,1)'};
+ for(const cur of svg.querySelectorAll('[data-key]')){
+  const key=cur.dataset.key,prev=old.get(key);
+  if(!prev){cur.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'translateY(0)'}],smooth);continue}
+  const dx=+prev.dataset.x-cur.dataset.x,dy=+prev.dataset.y-cur.dataset.y,w=+cur.dataset.w,ratio=w?+prev.dataset.w/w:1;
+  if(dx||dy||ratio!==1){
+   const off=+prev.dataset.x-ratio*cur.dataset.x;
+   cur.animate([{transform:'matrix('+ratio+',0,0,1,'+off+','+dy+')',transformOrigin:'0px 0px'},{transform:'matrix(1,0,0,1,0,0)',transformOrigin:'0px 0px'}],smooth);
+  }
+  const p=prev.firstElementChild,q=cur.firstElementChild;
+  if(p&&q&&p.hasAttribute('fill')&&q.hasAttribute('fill')&&p.getAttribute('fill')!==q.getAttribute('fill'))q.animate([{fill:p.getAttribute('fill')},{fill:q.getAttribute('fill')}],smooth);
+  if(prev.textContent!==cur.textContent&&!dx&&!dy)cur.animate([{opacity:.2},{opacity:1}],{duration:350});
+ }
+ caption.animate([{opacity:.2},{opacity:1}],{duration:340});
+}
+
+/* ---------- code highlighting ---------- */
+const KW={py:'def return if elif else while for in and or not is None True False import from class pass break continue lambda self',
+ java:'public private protected static var return if else while for new class import final this null true false void',
+ cpp:'return if else while for const auto using namespace class public private struct new this nullptr true false void'};
+const TY={py:'int float str list dict set len print range max min deque',
+ java:'int long double boolean char String Integer Long Character HashMap List ArrayList Deque ArrayDeque Queue LinkedList TreeNode Math TreeMap TreeSet Map HashMap System',
+ cpp:'int long double bool char string unordered_map vector stack queue string TreeNode max min map set'};
+const kwS={},tyS={};for(const k in KW){kwS[k]=new Set(KW[k].split(' '));tyS[k]=new Set(TY[k].split(' '))}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src,lg){
+  let out='',i=0;const n=src.length,kw=kwS[lg],ty=tyS[lg];let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if((lg==='py'&&c==='#')||(lg!=='py'&&rest.startsWith('//'))){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(lg==='cpp'&&(m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+(\.\d+)?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0],after=src.slice(i+w.length);let cls='';
+      if(kw.has(w))cls='kw';else if(ty.has(w))cls='ty';else if(/^\s*\(/.test(after))cls='fn';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+function buildCode(box){
+  const src=CODE[box.dataset.code];
+  if(!src){box.textContent='missing code: '+box.dataset.code;return}
+  /* 参照 Day 08 紧凑版：三种语言并排三栏，各有一条彩色栏头 */
+  const want=(box.dataset.langs||'py,java,cpp').split(',');   /* 长代码拆页：data-langs="py,java" / "cpp" */
+  const have=LANGS.filter(([k])=>src[k]&&want.includes(k));
+  const grid=document.createElement('div');grid.className='codegrid cols'+have.length;box.append(grid);
+  
+  /* 每栏宽度按这门语言最长的一行分配，少折行 */
+  const clean=ln=>{const p=ln.indexOf('¦');return (p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2')};
+  const wid=have.map(([k])=>Math.max(24,...src[k].split('\n').map(l=>clean(l).length)));
+  grid.style.gridTemplateColumns=wid.map(w=>`minmax(0,${w+4}fr)`).join(' ');
+  for(const [k,label] of have){
+    const col=document.createElement('div');col.className='codecol';col.innerHTML=`<h2>${label}</h2>`;grid.append(col);
+    const pre=document.createElement('pre');pre.className='code';pre.dataset.lang=k;
+    const lines=src[k].replace(/^\n+/,'').replace(/\s+$/,'').split('\n');
+    pre.innerHTML=lines.map((ln,ix)=>{const p=ln.indexOf('¦');const tags=p>=0?ln.slice(p+1).trim():'';const code=(p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2');
+      return `<div class="cl" data-tags="${tags}"><span class="n">${ix+1}</span><span class="c">${hilite(code,k)||' '}</span></div>`}).join('');
+    col.append(pre);
+  }
+}
+
+/* ---------- step machinery ---------- */
+function parseMap(s){return s.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf(':');return [parseInt(x.slice(0,i),10),x.slice(i+1).trim()]}).sort((a,b)=>a[0]-b[0])}
+function pick(list,st){let v=null;for(const [k,val] of list){if(k<=st)v=val;else break}return v}
+function parseRange(s){const i=s.indexOf('-');if(i<0)return [+s,Infinity];const a=s.slice(0,i),b=s.slice(i+1);return [a===''?0:+a,b===''?Infinity:+b]}
+function countSteps(sl){
+  if(sl.dataset.steps)return +sl.dataset.steps;
+  let mx=0;
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);mx=Math.max(mx,a,isFinite(b)?b:0)});
+  sl.querySelectorAll('[data-c],[data-p],[data-hl]').forEach(e=>{for(const at of ['c','p','hl']){if(e.dataset[at])parseMap(e.dataset[at]).forEach(([k])=>mx=Math.max(mx,k))}});
+  sl.querySelectorAll('[data-t]').forEach(e=>Object.keys(JSON.parse(e.dataset.t)).forEach(k=>mx=Math.max(mx,+k)));
+  return mx;
+}
+function applyCode(box,st){
+  const v=box.dataset.hl?pick(parseMap(box.dataset.hl),st):null;
+  let tags=[],col='';
+  if(v&&v!=='-'){const parts=v.split('/');tags=parts[0].split(',').map(s=>s.trim());col=parts[1]||''}
+  
+  box.querySelectorAll('pre.code').forEach(pre=>{
+    let any=false;
+    pre.querySelectorAll('.cl').forEach(cl=>{const ts=cl.dataset.tags.split(',');const on=tags.length>0&&tags.some(t=>ts.includes(t));
+      cl.className='cl'+(on?' hl'+(col?' '+col:''):'');if(on)any=true});
+    pre.classList.toggle('focus',any);
+  });
+}
+function apply(sl,st){
+  drawModel(sl,st);
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);e.classList.toggle('off',!(st>=a&&st<=b))});
+  sl.querySelectorAll('[data-c]').forEach(e=>{const m=parseMap(e.dataset.c);m.forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&e.classList.remove(c)));const v=pick(m,st);if(v)v.split(/\s+/).forEach(c=>c&&e.classList.add(c))});
+  sl.querySelectorAll('[data-p]').forEach(e=>{if(e.dataset.ol===undefined){e.dataset.ol=e.style.left;e.dataset.ot=e.style.top}
+    const v=pick(parseMap(e.dataset.p),st);if(v){const [x,y]=v.split(',');e.style.left=x+'px';e.style.top=y+'px'}else{e.style.left=e.dataset.ol;e.style.top=e.dataset.ot}});
+  sl.querySelectorAll('[data-t]').forEach(e=>{const o=JSON.parse(e.dataset.t);if(e.dataset.originalText===undefined)e.dataset.originalText=e.innerHTML;let v=e.dataset.originalText;Object.keys(o).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k<=st)v=o[k]});if(e.innerHTML!==v)e.innerHTML=v});
+  sl.querySelectorAll('[data-code]').forEach(b=>applyCode(b,st));
+}
+
+/* ---------- init ---------- */
+deck.querySelectorAll('[data-code]').forEach(buildCode);
+deck.querySelectorAll('.split').forEach(s=>{if(s.querySelector(':scope>.codebox'))s.classList.add('codeslide')});
+deck.querySelectorAll('.bd,.bx,.tab,.note .k,.row .tag,.note-line .lead,.cols3>div,.stg,.cv').forEach(e=>e.classList.add('rb'));
+const steps=slides.map(countSteps);
+const secBox=deck.querySelector('#top .secs');
+/* 每个章节一种颜色：进度条在本章节内由浅到深 */
+/* 参照 Day 08：每个章节一组，一页一格；已过 = 中色，当前 = 深色，未到 = 浅色 */
+const NAVC=['nav-a','nav-b','nav-c','nav-d','nav-e'];
+const secOf=slides.map((s,i)=>Math.max(1,+(s.dataset.sec||0)));   /* 开场页并入第一章 */
+const isCover=slides.map(s=>s.classList.contains('cover'));
+secBox.innerHTML=CFG.secs.map((s,i)=>{const cells=slides.map((_,k)=>k).filter(k=>!isCover[k]&&secOf[k]===i+1);
+  return `<div class="sec navgroup ${NAVC[i%NAVC.length]}" data-i="${i+1}" style="flex:${Math.max(2,cells.length)}"><div class="navlabel"><span class="nav-dot"></span>${s}</div><div class="navtrack">${cells.map(k=>`<i class="navcell" data-k="${k}"></i>`).join('')}</div></div>`}).join('');
+function setProg(){secBox.querySelectorAll('.navcell').forEach(c=>{const k=+c.dataset.k;c.className='navcell'+(k<page?' done':k===page?' here':'')})}
+/* 示意图自动放大：把每个 .stage 的内容按所有步骤的外框放大到填满（代码不受影响） */
+function fitSlide(sl){
+  if(sl.dataset.fit)return;sl.dataset.fit='1';
+  sl.querySelectorAll('svg .w').forEach(e=>{try{e.style.setProperty('--len',(e.getTotalLength()+2).toFixed(1))}catch(_){}});
+  /* 代码三栏：字号从 24 往下调，直到不超出高度（最小 15） */
+  /* 代码三栏：优先选“不折行且放得下”的最大字号（24→15）；实在做不到，再退而求“放得下”的最大字号 */
+  sl.querySelectorAll('.codebox').forEach(cb=>{const set=f=>cb.style.setProperty('--fs',f+'px');
+    const over=()=>cb.scrollHeight>cb.clientHeight+1;
+    const wraps=()=>[...cb.querySelectorAll('.cl')].filter(l=>l.offsetHeight>parseFloat(getComputedStyle(l).lineHeight)*1.5).length;
+    let pick=0,fit=0;for(let f=26;f>=14;f--){set(f);const o=over();if(!o&&!fit)fit=f;if(!o&&wraps()<=0&&f>=15){pick=f;break}}
+    set(pick||fit||14)});
+  const stgs=[...sl.querySelectorAll('.stage')];if(!stgs.length)return;
+  const idx=slides.indexOf(sl);
+  const boxes=stgs.map(stg=>{let w=stg.querySelector(':scope>.fit');if(!w){w=document.createElement('div');w.className='fit';while(stg.firstChild)w.appendChild(stg.firstChild);stg.appendChild(w)}w.style.transform='none';return {stg,w,b:[1e9,1e9,-1e9,-1e9]}});
+  for(let st=0;st<=steps[idx];st++){apply(sl,st);
+    boxes.forEach(o=>{const S=o.stg.getBoundingClientRect(),k=S.width/o.stg.offsetWidth||1,W=S.width,H=S.height;
+      o.w.querySelectorAll('*').forEach(e=>{if(e.tagName==='svg'||e.tagName==='g'||e.tagName==='defs'||e.closest('defs,marker'))return;const r=e.getBoundingClientRect();if(r.width<=0&&r.height<=0)return;if(r.width>=W*.97&&r.height>=H*.97)return;
+        const b=o.b;b[0]=Math.min(b[0],(r.left-S.left)/k);b[1]=Math.min(b[1],(r.top-S.top)/k);b[2]=Math.max(b[2],(r.right-S.left)/k);b[3]=Math.max(b[3],(r.bottom-S.top)/k)})})}
+  boxes.forEach(o=>{const [x0,y0,x1,y1]=o.b;if(x1<=x0)return;const W=o.stg.offsetWidth,H=o.stg.offsetHeight,pad=14;
+    let sc=Math.min((W-2*pad)/(x1-x0),(H-2*pad)/(y1-y0),1.4);if(sc<1.03)return;
+    const tx=(W-(x1-x0)*sc)/2-x0*sc,ty=(H-(y1-y0)*sc)/2-y0*sc;o.w.style.transform=`translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${sc.toFixed(3)})`;o.w.dataset.sc=sc.toFixed(3)});
+}
+const dotsBox=deck.querySelector('#foot .dots'),pgBox=deck.querySelector('#foot .pg');
+const ov=document.getElementById('ov'),help=document.getElementById('help'),black=document.getElementById('black');
+ov.querySelector('.ovgrid').innerHTML=slides.map((s,i)=>{const h=s.querySelector('h1');const t=s.dataset.title||(h?h.textContent:'');return `<button data-go="${i}"><b>${String(i+1).padStart(2,'0')}</b>${esc(t)}</button>`}).join('');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');e.stopPropagation();if(b){ov.classList.remove('show');show(+b.dataset.go,0,false)}});
+help.addEventListener('click',e=>{e.stopPropagation();help.classList.remove('show')});
+
+function show(p,s,animate){
+  const changed=p!==page; if(changed&&page>=0&&slides[page]?.querySelector('.solo'))zoomCode(0);
+  page=Math.max(0,Math.min(slides.length-1,p));
+  step=Math.max(0,Math.min(steps[page],s));
+  const instant=!animate||changed;
+  if(instant)deck.classList.add('instant');
+  slides.forEach((x,i)=>x.classList.toggle('active',i===page));
+  if(!slides[page].dataset.fit){deck.classList.add('instant');fitSlide(slides[page]);if(!instant)deck.classList.remove('instant')}
+  apply(slides[page],step);setProg();
+  const sl=slides[page],sec=secOf[page];
+  deck.classList.toggle('is-cover',sl.classList.contains('cover'));
+  secBox.querySelectorAll('.sec').forEach(x=>x.classList.toggle('on',+x.dataset.i===sec));
+  dotsBox.innerHTML=Array.from({length:steps[page]},(_,i)=>`<span class="sdot${i<step?' on':''}"></span>`).join('');
+  pgBox.textContent=`${page+1} / ${slides.length}`;
+  ov.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===page));
+  try{history.replaceState(null,'',`#${page+1}.${step}`)}catch(e){}
+  if(instant){void deck.offsetWidth;requestAnimationFrame(()=>requestAnimationFrame(()=>deck.classList.remove('instant')))}
+}
+function zoomCode(n){
+ const cb=slides[page].querySelector('.codebox');if(!cb)return;
+ const grid=cb.querySelector('.codegrid');
+ if(grid.children[n-1]?.classList.contains('chosen'))n=0;
+ if(!cb.dataset.normal)cb.dataset.normal=cb.style.getPropertyValue('--fs');
+ grid.classList.toggle('solo',!!n);
+ [...grid.children].forEach((col,i)=>col.classList.toggle('chosen',i+1===n));
+ cb.style.setProperty('--fs',cb.dataset.normal);
+ if(n){
+ const col=grid.children[n-1], lines=col.querySelectorAll('.cl');
+ if(lines.length>=21){
+  col.classList.add('long');
+  const first=[...lines].find(l=>l.dataset.tags==='d');
+  if(first)first.classList.add('break');
+ }
+}
+ if(n)for(let fs=38;fs>=16;fs--){
+  cb.style.setProperty('--fs',fs+'px');
+  if(grid.querySelector('.chosen pre').scrollWidth>grid.querySelector('.chosen pre').clientWidth+2)continue;
+  if([...grid.querySelectorAll('.chosen .cl')].some(l=>l.offsetHeight>parseFloat(getComputedStyle(l).lineHeight)*1.4))continue;
+  if(grid.getBoundingClientRect().height<=cb.getBoundingClientRect().height+1)break;
+ }
+}
+
+function next(){if(step<steps[page])show(page,step+1,true);else if(page<slides.length-1)show(page+1,0,false)}
+function prev(){if(step>0)show(page,step-1,false);else if(page>0)show(page-1,steps[page-1],false)}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){}}
+function resize(){deck.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  const aliases={Left:'ArrowLeft',Up:'ArrowUp',Right:'ArrowRight',Down:'ArrowDown',Spacebar:' '};
+  const codes={37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',32:' ',33:'PageUp',34:'PageDown',8:'Backspace'};
+  const k=aliases[e.key]||((!e.key||e.key==='Unidentified')?codes[e.keyCode||e.which]:e.key)||codes[e.keyCode||e.which];
+  if(ov.classList.contains('show')||help.classList.contains('show')){if(['Escape','o','O','h','H','?'].includes(k)){ov.classList.remove('show');help.classList.remove('show')}return}
+  if(black.classList.contains('show')&&!['b','B','.'].includes(k)){black.classList.remove('show');return}
+  if(['1','2','3','0'].includes(k)&&slides[page].querySelector('.codebox')){e.preventDefault();zoomCode(+k);return}
+  if([' ','ArrowRight','ArrowDown','PageDown','Enter'].includes(k)){e.preventDefault();e.stopImmediatePropagation();next()}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();e.stopImmediatePropagation();prev()}
+  else if(k==='Home'){e.preventDefault();show(0,0,false)}
+  else if(k==='End'){e.preventDefault();show(slides.length-1,0,false)}
+  
+  else if(k==='f'||k==='F'){full()}
+  else if(k==='r'||k==='R'){show(page,0,false)}
+  else if(k==='o'||k==='O'){ov.classList.add('show')}
+  else if(k==='b'||k==='B'||k==='.'){black.classList.toggle('show')}
+  else if(k==='h'||k==='H'||k==='?'){help.classList.add('show')}
+},true);
+deck.addEventListener('click',e=>{if(e.target.closest('.tab,.overlay,a,button'))return;const h=e.target.closest('.codecol h2');if(h){zoomCode([...h.parentNode.parentNode.children].indexOf(h.parentNode)+1);return}const cell=e.target.closest('.navcell');if(cell){show(+cell.dataset.k,0,false);return}next()});
+/* 鼠标按下不让浏览器放光标、选文字；双击也不会选中 */
+deck.addEventListener('mousedown',e=>{if(!e.target.closest('.overlay'))e.preventDefault()});
+document.addEventListener('selectstart',e=>e.preventDefault());
+/* 鼠标 2 秒不动就隐藏指针，一动就出现 */
+let idleT;function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2000)}
+addEventListener('mousemove',wake);wake();
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);
+resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+page=-1;show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={show,steps,slides,next,prev,get state(){return {page,step}}};
+})();
+</script>
+</body>
+</html>

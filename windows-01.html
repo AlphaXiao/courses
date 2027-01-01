@@ -1,0 +1,1679 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天搞懂 Windows 核心编程 · Day 01 · 程序员必读</title>
+<style>
+:root{
+  --ink:#242321;--muted:#696762;--faint:#9d9a93;--line:#D8D5CE;--rule:#242321;
+  --accent:#A43829;--tint:#F3E6E0;--ok:#3F6654;--cell:#F0EEE8;--bord:#AAA69C;--codebg:#F3F1EB;
+  --red:#A43829;--paper:#FBFAF7;
+  --sans:Arial,"Helvetica Neue","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,"Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1c1c1c;color:var(--ink);font-family:var(--sans)}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{width:1600px;height:900px;position:relative;flex:none;background:var(--paper);overflow:hidden;transform-origin:center center}
+.instant *,.instant *::before,.instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- frame：仿 beamer 页眉页脚 ---------- */
+#top{position:absolute;left:60px;right:60px;top:0;height:62px;display:flex;align-items:flex-end;z-index:30;font-size:19px;color:var(--muted)}
+#top .day{font-weight:700}
+#top .secs{display:flex}
+#top .sec{display:none;font-weight:700}
+#top .sec.on{display:inline}
+#top .sec.on::before{content:"/";color:var(--accent);margin:0 14px}
+#foot{position:absolute;left:60px;right:60px;bottom:0;height:50px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:17px;color:var(--muted);z-index:30}
+#foot .tag{letter-spacing:1px}
+#foot .r{display:flex;justify-content:flex-end;align-items:center;gap:22px}
+#foot .pg{color:var(--ink);font-weight:700}
+#foot .dots{display:flex;gap:6px}
+.dot{width:12px;height:2px;background:var(--line);transition:background-color .2s}
+.dot.on{background:var(--muted)}
+#deck.is-cover #top,#deck.is-cover #foot{display:none}
+
+/* ---------- slide ---------- */
+.slide{position:absolute;inset:0;display:none;flex-direction:column;padding:78px 60px 60px}
+.slide.active{display:flex}
+.slide>h1{margin:0;font-size:48px;line-height:1.22;font-weight:700;flex:none}
+.slide>.sub{margin:10px 0 0;font-size:26px;line-height:1.4;color:var(--muted);flex:none}
+.bd{flex:1;min-height:0;position:relative;margin-top:28px;display:flex;flex-direction:column}
+
+/* ---------- step reveal ---------- */
+[data-s]{transition:opacity .35s ease,transform .35s ease,visibility .35s}
+[data-s].off{opacity:0;visibility:hidden}
+.bd [data-s].off:not(.bx):not(.lbl):not(tr){transform:translateY(10px)}
+svg [data-s].off{transform:none!important}
+
+/* ---------- stage：白底细框格子，只有“当前”用红色 ---------- */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:1fr 380px;gap:48px}
+.col{display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1;min-height:0}
+.bx{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--bord);background:#fff;color:var(--ink);font-size:28px;line-height:1.25;padding:4px 10px;white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),width .6s,background-color .3s,border-color .3s,color .3s,opacity .35s,transform .35s}
+.bx small{display:block;font-size:.72em;color:var(--muted);font-weight:400;margin-top:4px}
+.bx.cur small{color:var(--accent)}
+.mono{font-family:var(--mono)}
+.bx.cur{background:var(--tint);border-color:var(--accent);border-width:2.5px;color:var(--accent);font-weight:700}
+.bx.done{background:#fff;border-color:var(--ok);border-width:2px;color:var(--ok);font-weight:700}
+.bx.wait{background:#F5F3EE;border-color:var(--bord);color:var(--muted)}
+.bx.ghost{background:transparent;border-style:dashed;border-color:#cbc7be;color:#bdb9b0}
+.bx.ghost small{color:#bdb9b0}
+.bx.ink{border:2px solid var(--ink);font-weight:700}
+.bx.proc{align-items:flex-start;justify-content:flex-start;padding:8px 14px;font-size:24px;font-weight:700;background:transparent;border:1.5px solid var(--ink)}
+.bx.small{font-size:24px}
+.bx.xs{font-size:21px}
+.zone{position:absolute;z-index:0;background:var(--cell);font-size:21px;color:var(--muted);font-weight:700;padding:10px 16px;transition:opacity .35s}
+.lbl{position:absolute;z-index:2;font-size:23px;color:var(--muted);white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),opacity .35s,transform .35s}
+.lbl.red{color:var(--accent);font-weight:700}
+.lbl.green{color:var(--ok);font-weight:700}
+.lbl.ink{color:var(--ink)}
+.lbl.big{font-size:30px}
+.lbl.wrap{white-space:normal}
+.idx{position:absolute;font:19px var(--mono);color:var(--faint);text-align:center}
+svg.wires{position:absolute;z-index:1;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.w{stroke:#9a968d;stroke-width:2;fill:none}
+.w.red{stroke:var(--accent)}.w.green{stroke:var(--ok)}.w.dash{stroke-dasharray:8 8}.w.ink{stroke:var(--ink)}
+
+/* ---------- side note：“这一步” ---------- */
+.note{display:flex;flex-direction:column;min-height:0;padding-top:2px}
+.note .k,.pk{font-size:21px;color:var(--ink);font-weight:700;margin-bottom:10px}
+.stack{display:grid}
+.stack>*{grid-area:1/1}
+.nt{font-size:27px;line-height:1.6}
+.nt b{color:var(--accent)}
+.nt .g{color:var(--ok);font-weight:700}
+.side .nt{font-size:23px;line-height:1.55}
+.legend{margin-top:auto;font-size:19px;line-height:1.9;color:var(--muted)}
+.legend i{display:inline-block;width:16px;height:16px;vertical-align:-2px;margin:0 6px 0 0;border:1.5px solid}
+.legend i+span{margin-right:16px}
+.legend .lc{background:var(--tint);border-color:var(--accent);border-width:2px}
+.legend .lw{background:#F5F3EE;border-color:var(--bord)}
+.legend .ld{background:#fff;border-color:var(--ok);border-width:2px}
+mark{background:none;color:var(--accent);font-weight:700;padding:0}
+mark.g{color:var(--ok)}
+code,.c{font-family:var(--mono);font-size:.9em}
+
+/* ---------- code：浅米色底，几乎单色 ---------- */
+.codebox{display:flex;flex-direction:column;min-height:0;--fs:24px}
+.tabs{display:flex;align-items:flex-end;gap:24px;padding:0 2px 8px;flex:none}
+.tab{font-size:19px;padding:0 0 4px;color:var(--ink);font-weight:700;border-bottom:2px solid var(--accent);font-family:var(--mono)}
+.tab.bad{border-bottom-color:var(--accent);color:var(--accent);font-family:var(--sans)}
+.tab.good{border-bottom-color:var(--ok);color:var(--ok);font-family:var(--sans)}
+.tabs .copy{all:unset;margin-left:auto;cursor:pointer;font-size:17px;color:var(--muted);padding:2px 10px 3px;border:1px solid var(--bord);background:#fff;font-family:var(--sans)}
+.tabs .copy:hover{color:var(--accent);border-color:var(--accent)}
+.tabs .copy.done{color:var(--ok);border-color:var(--ok)}
+.cl.gap .n{color:var(--faint);font-size:.8em}
+pre.code{margin:0;padding:12px 0 14px;font-family:var(--mono);font-size:var(--fs);line-height:1.6;overflow:hidden;flex:none;background:var(--codebg)}
+.cl{display:grid;grid-template-columns:2.4em 1fr;padding-right:18px;white-space:pre;transition:background-color .25s,opacity .25s,box-shadow .25s}
+.cl .n{color:#b3afa6;text-align:right;padding-right:.8em;font-size:.66em;align-self:center}
+.cl.hl{background:#E7E2D6;box-shadow:inset 4px 0 var(--accent)}
+.cl.hl.g{box-shadow:inset 4px 0 var(--ok)}
+pre.code.focus .cl:not(.hl){opacity:.35}
+.nonum .cl{grid-template-columns:.8em 1fr}.nonum .cl .n{visibility:hidden}
+.kw{color:var(--ink);font-weight:700}.ty{color:var(--ink)}.st{color:var(--ok)}.nu{color:var(--ink)}.cm{color:var(--muted);font-style:italic}.fn{color:var(--ink)}
+.codecol{display:flex;flex-direction:column;min-height:0;gap:16px}
+
+/* ---------- 运行面板：变量 + 控制台 ---------- */
+.run{display:grid;grid-template-columns:1fr 430px;gap:44px;flex:1;min-height:0}
+.side{display:flex;flex-direction:column;min-height:0;gap:6px}
+.pk{border-bottom:1px solid var(--ink);padding-bottom:6px;margin:12px 0 4px;font-size:19px}
+table.wt{width:100%;border-collapse:collapse;font:20px/1.35 var(--mono)}
+.wt td{padding:7px 0;border-bottom:1px solid var(--line);transition:color .3s}
+.wt td:first-child{color:var(--muted);width:40%}
+.wt td.v{font-weight:700}
+.wt tr{transition:opacity .35s}
+.con{font:20px/1.5 var(--mono);border:1.5px solid var(--bord);background:#fff;padding:10px 14px;white-space:pre;min-height:76px;color:var(--ink)}
+.conlbl{font-size:17px;color:var(--faint);margin-top:12px}
+.hot{color:var(--accent)!important}
+
+/* ---------- text ---------- */
+.rows{display:flex;flex-direction:column;margin:auto 0;border-top:1px solid var(--ink)}
+.row{display:grid;grid-template-columns:120px 1fr;align-items:baseline;gap:20px;padding:22px 4px;border-bottom:1px solid var(--line);transition:opacity .35s,transform .35s}
+.row .num{font:700 52px/1 var(--sans);color:#d2cec5;transition:color .3s}
+.row h3{margin:0;font-size:34px;line-height:1.3;font-weight:700}
+.row p{margin:8px 0 0;font-size:26px;line-height:1.5;color:var(--muted)}
+.row.now .num{color:var(--accent)}
+.row .tag{font-size:19px;color:var(--muted);font-weight:700;margin-bottom:4px}
+.para{font-size:28px;line-height:1.6}
+.note-line{font-size:26px;line-height:1.6;padding:12px 0 0;border-top:1px solid var(--line)}
+.note-line .lead{display:inline-block;min-width:5.2em;font-size:22px;color:var(--accent);font-weight:700}
+.note-line .lead.g{color:var(--ok)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.cols2>*{padding:4px 40px}
+.cols2>*:first-child{padding-left:0;border-right:1px solid var(--line)}
+.cols3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-top:1px solid var(--ink)}
+.cols3>*{padding:18px 30px 14px;border-right:1px solid var(--line)}
+.cols3>*:first-child{padding-left:4px}.cols3>*:last-child{border-right:0}
+.big-h{font-size:32px;font-weight:700;margin:0 0 8px;color:var(--accent)}
+.big-p{font-size:25px;line-height:1.55;margin:0}
+table.t{width:100%;border-collapse:collapse;font-size:27px}
+.t th{font-weight:700;color:var(--ink);font-size:21px;text-align:left;padding:11px 18px 11px 0;border-top:1.5px solid var(--ink);border-bottom:1px solid var(--ink)}
+.t td{padding:12px 18px 12px 0;border-bottom:1px solid var(--line);line-height:1.35;transition:color .3s}
+.t tr:last-child td{border-bottom:1.5px solid var(--ink)}
+.t td.mono{font-family:var(--mono);color:#4a4945}
+.t tr.nowr td{color:var(--accent);font-weight:700}
+.t .red{color:var(--accent);font-weight:700}
+.t .grn{color:var(--ok);font-weight:700}
+.bigline{font:34px/1.5 var(--mono);background:var(--codebg);padding:22px 28px;white-space:pre}
+.uline{border-bottom:4px solid transparent;transition:border-color .3s,color .3s}
+.uline.on{border-bottom-color:var(--accent);color:var(--accent)}
+/* 内核对象卡片 */
+.kcard{position:absolute;z-index:2;background:#fff;border:1.5px solid var(--ink);font-size:25px}
+.kcard .h{font-weight:700;text-align:center;padding:12px;border-bottom:1.5px solid var(--ink)}
+.kcard .r{padding:9px 18px;border-bottom:1px solid var(--line);transition:color .3s}
+.kcard .r:last-child{border-bottom:0}
+.kcard .r.m{color:var(--muted)}
+.kcard .r.red{color:var(--accent);font-weight:700}
+.kcard .sep{border-bottom:1.5px solid var(--ink)}
+/* VS 监视窗口仿制 */
+.vs{border:1.5px solid var(--bord);background:#fff;font-size:22px}
+.vs .ttl{padding:8px 14px;border-bottom:1px solid var(--bord);font-weight:700;color:var(--muted);font-size:19px}
+.vs table{width:100%;border-collapse:collapse}
+.vs td,.vs th{padding:9px 14px;border-bottom:1px solid var(--line);text-align:left;font-family:var(--mono);font-size:20px}
+.vs th{font-family:var(--sans);font-size:18px;color:var(--muted);font-weight:700}
+
+/* ---------- cover：大号红色期数 ---------- */
+.slide.cover{padding:0}
+.cv{position:absolute;inset:0;padding:66px 100px 56px;display:flex;flex-direction:column}
+.cv-kicker{color:var(--muted);font-size:21px;letter-spacing:1px}
+.cv-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}
+.cv-day{font:700 200px/.9 var(--sans);color:var(--accent);letter-spacing:-6px}
+.cv-title{font-size:96px;line-height:1.08;margin:16px 0 10px;font-weight:700;letter-spacing:3px}
+.cv-eng{font-size:32px;color:var(--muted)}
+.cv-tag{font-size:30px;line-height:1.55;margin:44px 0 0}
+.cv-art svg{width:100%;height:auto}
+.cv-art text{font-family:var(--sans);font-size:26px;fill:var(--ink)}
+.cv-art .draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.cv-art .pop{opacity:0;animation:pop .5s ease forwards}
+@keyframes pop{to{opacity:1}}
+.cv-foot{display:flex;justify-content:space-between;font-size:19px;color:var(--muted)}
+
+/* ---------- course map ---------- */
+.map{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;margin:auto 0}
+.stg .si{font-size:19px;color:var(--muted)}
+.stg h2{font-size:28px;margin:6px 0 6px;padding-bottom:12px;border-bottom:1px solid var(--ink)}
+.les{display:flex;align-items:baseline;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);font-size:23px;color:var(--muted)}
+.les .no{font:22px var(--mono);color:#b6b2a9;width:32px;flex:none}
+.les .st{margin-left:auto;font-size:17px;color:var(--faint);flex:none}
+.les.today{color:var(--accent);font-weight:700}
+.les.today .no,.les.today .st{color:var(--accent)}
+.legendline{font-size:20px;color:var(--muted);margin-top:22px}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;z-index:100;background:var(--paper);display:none;padding:50px 60px;overflow:auto}
+.overlay.show{display:block}
+.overlay h2{margin:0 0 22px;font-size:32px;padding-bottom:14px;border-bottom:1px solid var(--ink)}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:40px}
+.ovgrid button{all:unset;cursor:pointer;padding:10px 4px;font-size:20px;line-height:1.35;border-bottom:1px solid var(--line)}
+.ovgrid button b{color:var(--faint);margin-right:10px;font-family:var(--mono);font-weight:400}
+.ovgrid button.cur{color:var(--accent);font-weight:700}
+.ovgrid button:hover{background:var(--cell)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 30px;font-size:26px;max-width:900px}
+.keys kbd{font:22px var(--mono);border-bottom:2px solid var(--ink);padding:0 4px;white-space:nowrap}
+#black{position:absolute;inset:0;background:#000;z-index:120;display:none}
+#black.show{display:block}
+</style>
+</head>
+<body>
+<div id="viewport"><main id="deck" aria-label="课堂演示">
+<div id="top"><span class="day">WCP / 01</span><span class="secs"></span></div>
+<div id="foot"><span>Windows 核心编程</span><span class="tag">ESSENTIALS</span><span class="r"><span class="dots"></span><span class="pg"></span></span></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a968d"/></marker>
+<marker id="ahr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A43829"/></marker>
+<marker id="ahg" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3F6654"/></marker>
+<marker id="ahk" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#242321"/></marker>
+</defs></svg>
+
+<!-- ===================== 1 封面 ===================== -->
+<section class="slide cover" data-sec="0" data-title="封面">
+ <div class="cv">
+  <div class="cv-kicker">12天搞懂 Windows 核心编程　/　WINDOWS SYSTEM PROGRAMMING</div>
+  <div class="cv-grid">
+   <div>
+    <div class="cv-day">01</div>
+    <div class="cv-title">程序员必读</div>
+    <div class="cv-eng">Windows Essentials</div>
+    <p class="cv-tag">每一个 Windows 程序都会碰到的三块地基：<br><mark>出错、字符、句柄</mark>。</p>
+   </div>
+   <div class="cv-art">
+    <svg viewBox="0 0 640 500">
+     <rect x="150" y="20" width="340" height="90" fill="#fff" stroke="#242321" stroke-width="2" class="pop" style="animation-delay:.1s"/>
+     <text x="320" y="58" text-anchor="middle" class="pop" style="animation-delay:.1s">你的程序</text>
+     <text x="320" y="92" text-anchor="middle" font-size="20" font-family="Consolas,monospace" class="pop" style="animation-delay:.1s;font-size:20px">CreateFileW(L"…")</text>
+     <rect x="30" y="250" width="580" height="200" fill="#F0EEE8" class="pop" style="animation-delay:.3s"/>
+     <text x="50" y="284" fill="#696762" font-size="22" class="pop" style="animation-delay:.3s;font-size:22px">Windows 内核</text>
+     <path d="M270,112 L270,306" stroke="#A43829" stroke-width="2.5" fill="none" marker-end="url(#ahr)" class="draw" style="animation-delay:.5s"/>
+     <text x="256" y="200" text-anchor="end" fill="#A43829" class="pop" style="animation-delay:.8s;font-size:22px">① 字符串用 UTF-16</text>
+     <rect x="200" y="310" width="240" height="96" fill="#fff" stroke="#242321" stroke-width="2" class="pop" style="animation-delay:1s"/>
+     <text x="320" y="350" text-anchor="middle" class="pop" style="animation-delay:1s">文件对象</text>
+     <text x="320" y="385" text-anchor="middle" fill="#696762" class="pop" style="animation-delay:1s;font-size:20px">使用计数 1</text>
+     <path d="M370,308 L370,114" stroke="#3F6654" stroke-width="2.5" fill="none" marker-end="url(#ahg)" class="draw" style="animation-delay:1.3s"/>
+     <text x="384" y="200" fill="#3F6654" class="pop" style="animation-delay:1.5s;font-size:22px">③ 返回 HANDLE</text>
+     <text x="320" y="488" text-anchor="middle" fill="#A43829" class="pop" style="animation-delay:1.8s;font-size:22px">② 失败了？问 GetLastError()</text>
+    </svg>
+   </div>
+  </div>
+  <div class="cv-foot"><span>EPISODE 01 / 参考书《Windows核心编程》第 1–3 章 · Windows 10/11 · Visual Studio 2022 · x64</span><span>WCP SERIES</span></div>
+ </div>
+</section>
+
+<!-- ===================== 2 课程地图 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>12 天，我们要走一条什么样的路？</h1>
+ <div class="sub">参考书《Windows核心编程》，按“先懂原理、再看代码”的顺序重新编排</div>
+ <div class="bd"><div class="map" data-map="0"></div><div class="legendline">红色：今天　　灰色：后续课程</div>
+  <div class="note-line" style="margin-top:26px" data-s="1"><span class="lead">准备</span>安装 Visual Studio Community，勾选“使用 C++ 的桌面开发”。每一天都有能直接编译运行的示例代码。</div>
+ </div>
+</section>
+
+<!-- ===================== 2b 第一次运行 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>第一次在 Visual Studio 里运行课件的代码</h1>
+ <div class="sub">今天所有的示例程序，都按这四步来跑</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:1fr 430px;gap:48px;flex:1;min-height:0">
+   <div class="rows" style="margin:0">
+    <div class="row" data-c="0:now;1:" style="grid-template-columns:90px 1fr;padding:16px 4px"><div class="num">01</div><div><h3 style="font-size:29px">新建项目</h3><p style="font-size:23px">“创建新项目” → 选 <b>控制台应用</b>（语言 C++）→ 起个名字 → 创建</p></div></div>
+    <div class="row" data-s="1" data-c="1:now;2:" style="grid-template-columns:90px 1fr;padding:16px 4px"><div class="num">02</div><div><h3 style="font-size:29px">换成课件的代码</h3><p style="font-size:23px">点课件代码框右上角的 <b>复制完整程序</b>；回到 VS，Ctrl+A 全选，Ctrl+V 粘贴，把自动生成的代码整个替换掉</p></div></div>
+    <div class="row" data-s="2" data-c="2:now;3:" style="grid-template-columns:90px 1fr;padding:16px 4px"><div class="num">03</div><div><h3 style="font-size:29px">运行：Ctrl+F5</h3><p style="font-size:23px">“开始执行（不调试）”。弹出一个黑色的控制台窗口，程序的输出就在里面</p></div></div>
+    <div class="row" data-s="3" data-c="3:now;4:" style="grid-template-columns:90px 1fr;padding:16px 4px"><div class="num">04</div><div><h3 style="font-size:29px">单步看过程：F9、F5、F10</h3><p style="font-size:23px">在某一行按 F9 设断点 → F5 调试运行，停在断点 → F10 一行一行往下走</p></div></div>
+   </div>
+   <div class="side">
+    <div class="tabs"><span class="tab">课件里的代码框</span><button class="copy" tabindex="-1" style="pointer-events:none">复制完整程序</button></div>
+    <pre class="code" style="--fs:20px"><div class="cl"><span class="n">1</span><span class="c"><span class="kw">#include</span> &lt;windows.h&gt;</span></div><div class="cl"><span class="n">2</span><span class="c"><span class="kw">#include</span> &lt;cstdio&gt;</span></div><div class="cl"><span class="n">3</span><span class="c">…</span></div></pre>
+    <div class="conlbl" data-s="2">按 Ctrl+F5 以后弹出的窗口</div>
+    <div class="con" data-s="2" style="background:#242321;color:#F3F1EB;border-color:#242321">CreateFileW failed, error = 2
+
+按任意键关闭此窗口. . .</div>
+    <div class="note-line" style="margin-top:auto;font-size:21px" data-s="4"><span class="lead" style="font-size:19px">找不到时</span>每个程序也都在 <b>Day01_code</b> 文件夹里，文件名就写在代码框上方。</div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 3 三个问题 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>写下第一行 Windows 代码，就会撞上三个问题</h1>
+ <div class="sub">今天不写大程序，而是把每一个 Windows 程序都会踩到的三块地基打牢</div>
+ <div class="bd">
+  <div class="bigline"><span class="uline" data-c="3:on">HANDLE hFile</span> = <span class="uline" data-c="1:on;2:">CreateFileW(</span><span class="uline" data-c="1:on;2:on;3:">L"C:\\data.txt"</span><span class="uline" data-c="1:on;2:">, …);</span></div>
+  <div class="rows" style="margin:30px 0 0">
+   <div class="row" data-s="1" data-c="1:now;2:"><div class="num">01</div><div><div class="tag">第一部分 · 出错了怎么办</div><h3>文件不存在，这一行会怎样？</h3></div></div>
+   <div class="row" data-s="2" data-c="2:now;3:"><div class="num">02</div><div><div class="tag">第二部分 · 字符与 Unicode</div><h3>前面那个 L 是什么？中文路径会乱码吗？</h3></div></div>
+   <div class="row" data-s="3" data-c="3:now;4:"><div class="num">03</div><div><div class="tag">第三部分 · 内核对象与句柄</div><h3>拿到的 hFile 到底是什么？用完要做什么？</h3></div></div>
+  </div>
+  <div class="note-line" style="margin-top:18px" data-s="4"><span class="lead g">一句话</span>出错怎么问、字符怎么存、句柄怎么用：后面 11 天的每一行代码都离不开它们。</div>
+ </div>
+</section>
+
+<!-- ===================== 4 打开不存在的文件 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>打开一个不存在的文件，程序会崩溃吗？</h1>
+ <div class="sub">跟着这次调用，从你的程序一路走到内核，再走回来</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:700px 1fr;gap:48px;flex:1;min-height:0">
+   <div class="codecol">
+    <div class="codebox" data-code="openfail" data-hl="0:call;3:if;4:why" style="--fs:21px"></div>
+    <div class="stack">
+     <div class="note-line" data-s="0-0"><span class="lead">参数</span>OPEN_EXISTING：只打开已经存在的文件，不新建。</div>
+     <div class="note-line" data-s="1-1"><span class="lead">往下</span>你的调用先到 kernel32.dll，再交给 Windows 内核去真正打开。</div>
+     <div class="note-line" data-s="2-2"><span class="lead">内核</span>内核到磁盘上找：没有这个文件。</div>
+     <div class="note-line" data-s="3-3"><span class="lead">返回</span>程序<b style="color:var(--accent)">不会崩溃</b>：函数只是返回一个特殊值 INVALID_HANDLE_VALUE，也就是 −1。</div>
+     <div class="note-line" data-s="4-4"><span class="lead">问题</span>−1 只说明“失败了”。为什么失败，返回值里看不出来，要另外去问。</div>
+    </div>
+   </div>
+   <div class="stage">
+    <svg class="wires">
+     <line class="w ink" x1="230" y1="88" x2="230" y2="166" marker-end="url(#ahk)" data-s="1"/>
+     <line class="w ink" x1="230" y1="248" x2="230" y2="326" marker-end="url(#ahk)" data-s="1"/>
+     <line class="w red" x1="420" y1="328" x2="420" y2="252" marker-end="url(#ahr)" data-s="3"/>
+     <line class="w red" x1="420" y1="168" x2="420" y2="92" marker-end="url(#ahr)" data-s="3"/>
+    </svg>
+    <div class="bx" style="left:100px;top:10px;width:440px;height:76px" data-c="0:cur;1:wait;3:cur">你的程序</div>
+    <div class="bx mono" style="left:100px;top:170px;width:440px;height:76px" data-c="1:cur;2:wait;3:">kernel32.dll</div>
+    <div class="zone" style="left:40px;top:330px;width:560px;height:150px" data-c="2:hot">Windows 内核</div>
+    <div class="lbl red" style="left:130px;top:400px" data-s="2">磁盘上没有 C:\nothing.txt</div>
+    <div class="lbl ink" style="left:248px;top:112px" data-s="1-2">调用</div>
+    <div class="lbl red" style="left:438px;top:110px" data-s="3">返回 −1</div>
+    <div class="lbl red wrap" style="left:40px;top:505px;width:600px" data-s="4">不存在？没权限？路径写错？<br>返回值里都只是一个 −1。</div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 5 返回值 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>第一步：怎样从返回值看出“失败了”？</h1>
+ <div class="sub">每个函数失败时返回什么，文档里都写着：用之前先查</div>
+ <div class="bd">
+  <table class="t">
+   <tr><th style="width:20%">返回类型</th><th style="width:46%">失败时返回</th><th>例子</th></tr>
+   <tr><td class="mono">BOOL</td><td><b>0</b>（FALSE）；成功是“非 0”</td><td class="mono">CloseHandle</td></tr>
+   <tr><td class="mono">HANDLE</td><td>大多是 <b>NULL</b>；少数是 <span class="red">INVALID_HANDLE_VALUE（−1）</span></td><td class="mono">CreateEventW / <span class="red">CreateFileW</span></td></tr>
+   <tr><td class="mono">指针</td><td><b>NULL</b></td><td class="mono">VirtualAlloc</td></tr>
+   <tr><td class="mono">DWORD 等整数</td><td>文档写明的特殊值，常见 <b>0</b></td><td class="mono">GetModuleFileNameW</td></tr>
+   <tr><td class="mono">VOID</td><td>不会失败，不用检查</td><td class="mono">Sleep</td></tr>
+  </table>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:26px" data-s="1">
+   <div class="codebox" data-code="badbool" style="--fs:24px"></div>
+   <div class="codebox" data-code="goodbool" style="--fs:24px"></div>
+  </div>
+  <div class="note-line" style="margin-top:14px" data-s="2"><span class="lead">为什么</span>BOOL 的成功值只保证“不是 0”，不保证正好等于 TRUE（1）。HANDLE 尤其要看清：是 NULL 还是 −1。</div>
+ </div>
+</section>
+
+<!-- ===================== 6 错误码放哪 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>失败的原因，被放在了哪里？</h1>
+ <div class="sub">答案：放在当前线程自己的一个“格子”里</div>
+ <div class="bd">
+  <div class="stage">
+   <svg class="wires">
+    <path class="w red" d="M760,80 C640,80 600,190 494,205" marker-end="url(#ahr)" data-s="1"/>
+    <path class="w ink" d="M494,245 C600,260 640,310 756,310" marker-end="url(#ahk)" data-s="2"/>
+   </svg>
+   <div class="bx proc" style="left:40px;top:20px;width:520px;height:330px">线程 1</div>
+   <div class="lbl" style="left:60px;top:66px">正在执行你的 wmain</div>
+   <div class="bx" style="left:110px;top:170px;width:380px;height:90px" data-c="1:cur;3:" data-t='{"0":"最近错误码：0","1":"最近错误码：2"}'></div>
+   <div class="bx mono" style="left:760px;top:40px;width:400px;height:80px">CreateFileW(…)</div>
+   <div class="lbl red" style="left:580px;top:150px" data-s="1">失败时写入 2</div>
+   <div class="bx mono" style="left:760px;top:270px;width:400px;height:80px" data-s="2" data-c="2:cur;3:">GetLastError()</div>
+   <div class="lbl ink" style="left:600px;top:320px" data-s="2">读出来 → 2</div>
+   <div class="bx proc" style="left:1200px;top:20px;width:280px;height:330px" data-s="3">线程 2</div>
+   <div class="bx small" style="left:1225px;top:170px;width:230px;height:90px" data-s="3">错误码：5</div>
+  </div>
+  <div class="stack">
+   <div class="note-line" data-s="0-0"><span class="lead">格子</span>每个线程都有一个“最近错误码”的格子，一开始是 0。</div>
+   <div class="note-line" data-s="1-1"><span class="lead">写入</span>CreateFileW 失败时，把原因编号 2 写进<b style="color:var(--accent)">当前线程</b>的格子。</div>
+   <div class="note-line" data-s="2-2"><span class="lead">读出</span>GetLastError 不做别的，就是把这个格子里的数读出来。</div>
+   <div class="note-line" data-s="3-3"><span class="lead g">各管各的</span>线程 2 的格子里是它自己的 5，和线程 1 互不干扰。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 7 动手 GetLastError ===================== -->
+<section class="slide" data-sec="2">
+ <h1>动手：把错误码拿出来</h1>
+ <div class="sub">一行一行跑：看变量和屏幕输出怎么变</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="lasterr" data-hl="0:inc;1:main;2:call;3:if;4:gle;5:print;6:ret" style="--fs:22px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 1–2 行：<b>#include</b> 把现成的声明拿进来。<br>windows.h：所有 Windows API；<br>cstdio：printf。</div>
+    <div class="nt" data-s="1-1">第 4 行：程序从 <b>wmain</b> 开始执行。<br>w 是 wide，宽字符版的 main，第二部分讲。</div>
+    <div class="nt" data-s="2-2">第 5–6 行：调用 CreateFileW，打开一个不存在的文件。<br>返回值存进 <b>hFile</b>。</div>
+    <div class="nt" data-s="3-3">第 7 行：先看返回值：等于 INVALID_HANDLE_VALUE，<b>确定失败了</b>。</div>
+    <div class="nt" data-s="4-4">第 8 行：失败后<b>第一件事</b>：取错误码。<br>DWORD 是 32 位无符号整数；变量名前的 dw 就在提醒它的类型。</div>
+    <div class="nt" data-s="5-5">第 9 行：把错误码打印出来。<br>%lu：按无符号长整数打印 DWORD。</div>
+    <div class="nt" data-s="6-6">第 10 行：返回 1，告诉外面“程序失败了”。<br><span class="g">成功的话走第 12–13 行：关句柄，返回 0。</span></div>
+   </div>
+   <div class="pk" style="margin-top:auto">变量</div>
+   <table class="wt">
+    <tr><td>hFile</td><td class="v" data-c="2:hot;3:" data-t='{"0":"—","2":"−1（INVALID_HANDLE_VALUE）"}'></td></tr>
+    <tr><td>dwError</td><td class="v" data-c="4:hot;5:" data-t='{"0":"—","4":"2"}'></td></tr>
+   </table>
+   <div class="conlbl">控制台（预期输出）</div>
+   <div class="con" data-t='{"0":"","5":"CreateFileW failed, error = 2"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 8 三条规矩 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>GetLastError 的三条规矩</h1>
+ <div class="sub">顺序永远是：调用 → 看返回值 → 失败了才立刻取错误码</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:1fr 720px;gap:40px;flex:1;min-height:0">
+   <div class="rows" style="margin:0">
+    <div class="row" data-c="0:now;2:" style="grid-template-columns:90px 1fr"><div class="num">01</div><div><h3>失败后<mark>立刻</mark>调用</h3><p>中间再调别的函数，格子可能被改写</p></div></div>
+    <div class="row" data-s="2" data-c="2:now;3:" style="grid-template-columns:90px 1fr"><div class="num">02</div><div><h3><mark>只在失败时</mark>才看</h3><p>成功的函数大多不清零，格子里可能是很久以前的旧值</p></div></div>
+    <div class="row" data-s="3" data-c="3:now;4:" style="grid-template-columns:90px 1fr"><div class="num">03</div><div><h3>格子<mark>每个线程一份</mark></h3><p>线程 A 的失败，线程 B 读不到</p></div></div>
+   </div>
+   <div class="codecol" data-s="1">
+    <div class="codebox" data-code="wrongorder" data-hl="1:bad" style="--fs:20px"></div>
+    <div class="codebox" data-code="rightorder" data-hl="1:early/g" style="--fs:20px"></div>
+   </div>
+  </div>
+  <div class="note-line" style="margin-top:14px" data-s="4"><span class="lead g">记住</span>printf 这种看起来“不会失败”的函数，内部也可能改写格子：所以取错误码要放在最前面。</div>
+ </div>
+</section>
+
+<!-- ===================== 9 WinError.h ===================== -->
+<section class="slide" data-sec="2">
+ <h1>错误码 2 是什么意思？</h1>
+ <div class="sub">所有错误码都定义在头文件 WinError.h 里</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:56px;flex:1;min-height:0">
+   <div class="codecol">
+    <div class="codebox" data-code="winerror" data-hl="1:id,def,txt" style="--fs:23px"></div>
+    <div class="note-line" data-s="1">一个错误码 = <b style="color:var(--accent)">编号</b> 2 + <b style="color:var(--accent)">宏名</b> ERROR_FILE_NOT_FOUND + <b style="color:var(--accent)">一句说明</b></div>
+   </div>
+   <div data-s="2">
+    <table class="t" style="font-size:23px">
+     <tr><th style="width:14%">编号</th><th style="width:56%">宏名</th><th>意思</th></tr>
+     <tr><td class="mono">0</td><td class="mono">ERROR_SUCCESS</td><td>成功</td></tr>
+     <tr><td class="mono red">2</td><td class="mono">ERROR_FILE_NOT_FOUND</td><td>找不到文件</td></tr>
+     <tr><td class="mono">3</td><td class="mono">ERROR_PATH_NOT_FOUND</td><td>找不到路径</td></tr>
+     <tr><td class="mono">5</td><td class="mono">ERROR_ACCESS_DENIED</td><td>拒绝访问</td></tr>
+     <tr><td class="mono">6</td><td class="mono">ERROR_INVALID_HANDLE</td><td>句柄无效</td></tr>
+     <tr><td class="mono">32</td><td class="mono">ERROR_SHARING_VIOLATION</td><td>文件被占用</td></tr>
+     <tr><td class="mono">87</td><td class="mono">ERROR_INVALID_PARAMETER</td><td>参数错误</td></tr>
+     <tr><td class="mono">183</td><td class="mono">ERROR_ALREADY_EXISTS</td><td>已存在</td></tr>
+    </table>
+   </div>
+  </div>
+  <div class="note-line" style="margin-top:14px" data-s="3"><span class="lead g">不用背</span>代码里写宏名而不是数字：<code>if (dwError == ERROR_FILE_NOT_FOUND)</code>，一眼就懂。</div>
+ </div>
+</section>
+
+<!-- ===================== 10 调试器 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>调试时，不写代码也能查</h1>
+ <div class="sub">Visual Studio 的监视窗口，和“错误查找”工具</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:1fr 470px;gap:48px;flex:1;min-height:0">
+   <div class="codecol">
+    <div class="codebox" data-code="dbg" data-hl="0:call;1:if" style="--fs:22px"></div>
+    <div class="vs">
+     <div class="ttl">监视 1</div>
+     <table>
+      <tr><th style="width:24%">名称</th><th>值</th></tr>
+      <tr><td>@err,hr</td><td data-c="1:hot" data-t='{"0":"S_OK 操作成功完成。","1":"ERROR_FILE_NOT_FOUND : 系统找不到指定的文件。"}'></td></tr>
+      <tr><td>hFile</td><td data-c="1:hot" data-t='{"0":"0xcccccccccccccccc","1":"0xffffffffffffffff"}'></td></tr>
+     </table>
+    </div>
+    <div class="stack">
+     <div class="note-line" data-s="0-0"><span class="lead">单步</span>停在调用这一行，还没执行。监视窗口里输入 <code>@err,hr</code>。</div>
+     <div class="note-line" data-s="1-1"><span class="lead">执行后</span>@err 就是当前线程的错误码，“,hr”让它连同文字说明一起显示，单步时实时变化。</div>
+     <div class="note-line" data-s="2-2"><span class="lead">只有编号</span>比如日志里只记了一个 5：打开“工具 → 错误查找”，输入 5 就行。</div>
+     <div class="note-line" data-s="3"><span class="lead g">更快</span>调试器里看 @err,hr，比到处加 printf 快得多。</div>
+    </div>
+   </div>
+   <div data-s="2">
+    <div class="vs">
+     <div class="ttl">错误查找（工具 → 错误查找）</div>
+     <table>
+      <tr><th style="width:30%">值</th><th>错误消息</th></tr>
+      <tr><td class="hot">5</td><td style="font-family:var(--sans)">拒绝访问。</td></tr>
+     </table>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 11 FormatMessageW ===================== -->
+<section class="slide" data-sec="2">
+ <h1>让程序自己把错误码翻译成文字</h1>
+ <div class="sub">FormatMessageW：去系统的说明表里，查出这个编号对应的那句话</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="fmt" data-hl="0:-;1:sys;2:alloc;3:free;4:print" style="--fs:21px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">写一个小函数 <b>PrintError</b>：给它一个错误码，它打印出文字。</div>
+    <div class="nt" data-s="1-1">第 8 行：FROM_SYSTEM，去<b>系统</b>的说明表里查。<br>第 10 行：不处理 %1 这类占位符。</div>
+    <div class="nt" data-s="2-2">第 9 行：缓冲区让<b>系统来分配</b>，把地址写进 psz-Text。<br>所以第 13 行传的是“指针的地址”。</div>
+    <div class="nt" data-s="3-3">第 20 行：系统分配的内存，用完要用 <b>LocalFree</b> 还回去。</div>
+    <div class="nt" data-s="4-4">第 19 行打印。完整程序的 wmain 里打开不存在的文件，把错误码 2 交给它。<br>第 24 行 setlocale：让控制台能显示中文。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出，中文系统）</div>
+   <div class="con" data-t='{"0":"","4":"error 2: 系统找不到指定的文件。"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 12 SetLastError ===================== -->
+<section class="slide" data-sec="2">
+ <h1>自己写的函数，也能用同一套机制报告错误</h1>
+ <div class="sub">返回 FALSE 说“失败了”，SetLastError 说“为什么”</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="mydiv" data-hl="0:-;1:set;2:caller;3:caller" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">一个做除法的函数：除数是 0，或者结果指针 p-Result 是空的，就算失败。</div>
+    <div class="nt" data-s="1-1">第 25 行：把原因 87（参数错误）写进<b>当前线程的格子</b>。<br>第 26 行：用返回值说“失败了”。</div>
+    <div class="nt" data-s="2-2">第 35–36 行：调用方的写法，和调用系统 API <b>一模一样</b>：看返回值，失败了就取错误码。<br>PrintError 就是上一页的函数（第 5–21 行）。</div>
+    <div class="nt" data-s="3-3"><span class="g">你的函数，就能像 Windows API 一样被处理。</span></div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出）</div>
+   <div class="con" data-t='{"0":"","3":"error 87: 参数错误。"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 13 小结 1 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>小结：任何一次 API 调用的标准动作</h1>
+ <div class="sub">返回值回答“成没成”，GetLastError 回答“为什么”，FormatMessageW 把“为什么”变成人话</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:480px">
+   <svg class="wires">
+    <line class="w ink" x1="222" y1="245" x2="296" y2="245" marker-end="url(#ahk)"/>
+    <path class="w green" d="M562,230 L620,230 L620,100 L676,100" marker-end="url(#ahg)"/>
+    <path class="w ink" d="M562,262 L620,262 L620,375 L676,375" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="982" y1="375" x2="1076" y2="375" marker-end="url(#ahk)" data-s="2"/>
+   </svg>
+   <div class="bx" style="left:0;top:200px;width:220px;height:90px">调用 API</div>
+   <div class="bx" style="left:300px;top:190px;width:260px;height:110px">看返回值<small>先查文档</small></div>
+   <div class="lbl green" style="left:632px;top:146px">成功</div>
+   <div class="lbl" style="left:632px;top:290px">失败</div>
+   <div class="bx done" style="left:680px;top:60px;width:300px;height:80px">继续往下做</div>
+   <div class="bx" style="left:680px;top:330px;width:300px;height:90px" data-c="1:cur;3:">立刻<small class="mono">GetLastError()</small></div>
+   <div class="bx" style="left:1080px;top:330px;width:340px;height:90px" data-s="2" data-c="2:cur;3:"><span class="mono">FormatMessageW</span><small>翻译成文字</small></div>
+   <div class="lbl" style="left:1080px;top:438px" data-s="2">调试时：监视窗口 @err,hr</div>
+  </div>
+  <div class="note-line" data-s="3"><span class="lead g">标准动作</span>调用 → 看返回值 → 失败了立刻 GetLastError → 需要时 FormatMessageW。自己的函数用 SetLastError 加入这套机制。</div>
+ </div>
+</section>
+
+<!-- ===================== 14 乱码 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>同样四个字节，为什么一边是“你好”，一边是乱码？</h1>
+ <div class="sub">文件里存的只是字节；怎么读，决定了你看到什么</div>
+ <div class="bd">
+  <div class="stage">
+   <svg class="wires">
+    <path class="w ink" d="M640,220 C760,220 780,110 896,110" marker-end="url(#ahk)" data-s="1"/>
+    <path class="w red" d="M640,262 C760,262 780,390 896,390" marker-end="url(#ahr)" data-s="2"/>
+   </svg>
+   <div class="lbl" style="left:0;top:222px">文件里的字节</div>
+   <div class="bx mono" style="left:160px;top:200px;width:110px;height:80px">C4</div>
+   <div class="bx mono" style="left:280px;top:200px;width:110px;height:80px">E3</div>
+   <div class="bx mono" style="left:400px;top:200px;width:110px;height:80px">BA</div>
+   <div class="bx mono" style="left:520px;top:200px;width:110px;height:80px">C3</div>
+   <div class="lbl ink" style="left:900px;top:22px" data-s="1">按 GBK（代码页 936）读</div>
+   <div class="bx" style="left:900px;top:60px;width:320px;height:100px;font-size:44px" data-s="1" data-c="1:done">你好</div>
+   <div class="bx" style="left:900px;top:340px;width:320px;height:100px;font-size:44px" data-s="2" data-c="2:cur">ÄãºÃ</div>
+   <div class="lbl red" style="left:900px;top:452px" data-s="2">按西欧代码页 1252 读</div>
+  </div>
+  <div class="note-line" data-s="3"><span class="lead g">关键</span><b>文本 = 字节 + 编码</b>。字节本身没有意义，换一种编码去读同一串字节，就是乱码。</div>
+ </div>
+</section>
+
+<!-- ===================== 15 代码页 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>老办法“代码页”：一个字到底占几个字节？</h1>
+ <div class="sub">char s[] = "你好abc";</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:400px">
+   <svg class="wires">
+    <path class="w" d="M104,186 L104,174 L326,174 L326,186"/>
+    <path class="w" d="M344,186 L344,174 L566,174 L566,186"/>
+    <path class="w" d="M584,186 L584,174 L686,174 L686,186"/>
+    <path class="w" d="M704,186 L704,174 L806,174 L806,186"/>
+    <path class="w" d="M824,186 L824,174 L926,174 L926,186"/>
+   </svg>
+   <div class="lbl ink big" style="left:200px;top:128px">你</div>
+   <div class="lbl ink big" style="left:440px;top:128px">好</div>
+   <div class="lbl ink big" style="left:627px;top:128px">a</div>
+   <div class="lbl ink big" style="left:747px;top:128px">b</div>
+   <div class="lbl ink big" style="left:868px;top:128px">c</div>
+   <div class="bx mono" style="left:100px;top:200px;width:110px;height:80px">C4</div>
+   <div class="bx mono" style="left:220px;top:200px;width:110px;height:80px" data-c="3:cur">E3</div>
+   <div class="bx mono" style="left:340px;top:200px;width:110px;height:80px">BA</div>
+   <div class="bx mono" style="left:460px;top:200px;width:110px;height:80px">C3</div>
+   <div class="bx mono" style="left:580px;top:200px;width:110px;height:80px">61</div>
+   <div class="bx mono" style="left:700px;top:200px;width:110px;height:80px">62</div>
+   <div class="bx mono" style="left:820px;top:200px;width:110px;height:80px">63</div>
+   <div class="idx" style="left:100px;top:292px;width:110px">s[0]</div>
+   <div class="idx" style="left:220px;top:292px;width:110px">s[1]</div>
+   <div class="idx" style="left:340px;top:292px;width:110px">s[2]</div>
+   <div class="idx" style="left:460px;top:292px;width:110px">s[3]</div>
+   <div class="idx" style="left:580px;top:292px;width:110px">s[4]</div>
+   <div class="idx" style="left:700px;top:292px;width:110px">s[5]</div>
+   <div class="idx" style="left:820px;top:292px;width:110px">s[6]</div>
+   <div class="lbl ink big mono" style="left:1010px;top:190px" data-s="1">strlen(s) = 7</div>
+   <div class="lbl red big" style="left:1010px;top:240px" data-s="1">但只有 5 个字</div>
+   <div class="lbl red" style="left:150px;top:340px" data-s="3">s[1] 是“你”的后半个字节，不是第 2 个字</div>
+  </div>
+  <div class="note-line" data-s="2"><span class="lead">代码页</span>英文 1 个字节，中文 2 个字节；而且简体中文、繁体中文、日文……每种语言一套规则，一套规则叫一个“代码页”。</div>
+  <div class="note-line" style="margin-top:12px" data-s="4"><span class="lead g">所以</span>宽度不一、各国各一套：取第 n 个字要从头数，文件换台电脑就乱码。于是有了 Unicode。</div>
+ </div>
+</section>
+
+<!-- ===================== 16 Unicode ===================== -->
+<section class="slide" data-sec="3">
+ <h1>Unicode：给世界上每个字一个统一的编号</h1>
+ <div class="sub">编号只有一套；把编号存成字节，有不同的方法</div>
+ <div class="bd">
+  <table class="t">
+   <tr><th style="width:22%">字符</th><th style="width:22%">编号（码点）</th><th style="width:30%">UTF-16 存法</th><th>UTF-8 存法</th></tr>
+   <tr><td>A</td><td class="mono">U+0041</td><td class="mono">41 00</td><td class="mono">41</td></tr>
+   <tr><td>你</td><td class="mono">U+4F60</td><td class="mono">60 4F</td><td class="mono">E4 BD A0</td></tr>
+   <tr><td>好</td><td class="mono">U+597D</td><td class="mono">7D 59</td><td class="mono">E5 A5 BD</td></tr>
+   <tr><td>笑脸表情</td><td class="mono">U+1F600</td><td class="mono">3D D8 00 DE <span style="font-family:var(--sans);font-size:20px;color:var(--muted)">（两个单元）</span></td><td class="mono">F0 9F 98 80</td></tr>
+  </table>
+  <div class="cols2" style="margin-top:30px">
+   <div data-s="1"><div class="big-h">UTF-16</div><p class="big-p">每 2 个字节一个单元，常用字都是 1 个单元。<br><b>Windows 内部用的就是它。</b></p></div>
+   <div data-s="2"><div class="big-h">UTF-8</div><p class="big-p">1 到 4 个字节一个字，英文只占 1 个字节。<br>网页、源代码文件、网络传输常用。</p></div>
+  </div>
+  <div class="note-line" style="margin-top:22px" data-s="3"><span class="lead g">一句话</span>Unicode 规定<b>编号</b>；UTF-16 和 UTF-8 是把编号存成字节的<b>两种方法</b>。</div>
+ </div>
+</section>
+
+<!-- ===================== 17 A/W ===================== -->
+<section class="slide" data-sec="3">
+ <h1>Windows 内部用 UTF-16，那带 A 的函数是怎么回事？</h1>
+ <div class="sub">带字符串参数的 API 都有两个版本：A 版和 W 版</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:470px">
+   <svg class="wires">
+    <line class="w ink" x1="332" y1="100" x2="406" y2="100" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="772" y1="100" x2="846" y2="100" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="1112" y1="100" x2="1196" y2="100" marker-end="url(#ahk)"/>
+    <line class="w green" x1="332" y1="360" x2="1196" y2="360" marker-end="url(#ahg)" data-s="2"/>
+   </svg>
+   <div class="bx mono small" style="left:0;top:60px;width:330px;height:80px">CreateFileA("a.txt")</div>
+   <div class="bx" style="left:410px;top:45px;width:360px;height:110px" data-c="1:cur;2:">转换：代码页 → UTF-16<small>还要申请临时缓冲区</small></div>
+   <div class="bx mono small" style="left:850px;top:60px;width:260px;height:80px">CreateFileW</div>
+   <div class="lbl red" style="left:410px;top:170px" data-s="3">GBK 里没有的字（比如日文）转不过去</div>
+   <div class="bx mono small" style="left:0;top:320px;width:330px;height:80px" data-s="2" data-c="2:done">CreateFileW(L"a.txt")</div>
+   <div class="lbl green" style="left:690px;top:318px" data-s="2">直接进去</div>
+   <div class="zone" style="left:1200px;top:20px;width:280px;height:420px">内核<br><span style="font-weight:400;font-size:20px">只认 UTF-16</span></div>
+  </div>
+  <div class="note-line" data-s="4"><span class="lead g">结论</span>A 版只是在 W 版外面包了一层转换：又慢，还可能丢字。新代码直接用 <b style="color:var(--accent)">W 版</b>。</div>
+ </div>
+</section>
+
+<!-- ===================== 18 wchar_t ===================== -->
+<section class="slide" data-sec="3">
+ <h1>C++ 里怎样写一个 UTF-16 字符串？</h1>
+ <div class="sub">在 Windows 上，一个 wchar_t 就是一个 UTF-16 单元</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:620px 1fr;gap:60px;flex:1;min-height:0">
+   <table class="t" style="align-self:start">
+    <tr><th>老式（代码页）</th><th>UTF-16</th></tr>
+    <tr><td class="mono">char</td><td class="mono"><b>wchar_t</b></td></tr>
+    <tr><td class="mono">"abc"</td><td class="mono"><b>L</b>"abc"</td></tr>
+    <tr><td class="mono">strlen</td><td class="mono">wcslen</td></tr>
+    <tr><td class="mono">printf("%s")</td><td class="mono">wprintf(L"%s")</td></tr>
+    <tr><td class="mono">sizeof(char) = 1</td><td class="mono">sizeof(wchar_t) = 2</td></tr>
+   </table>
+   <div class="col">
+    <div class="codebox" data-code="wstr" style="--fs:28px"></div>
+    <div class="stage" style="margin-top:20px">
+     <div class="bx mono" style="left:0;top:40px;width:160px;height:80px" data-s="1">60 4F</div>
+     <div class="bx mono" style="left:175px;top:40px;width:160px;height:80px" data-s="1">7D 59</div>
+     <div class="bx mono" style="left:350px;top:40px;width:160px;height:80px" data-s="1" data-c="2:cur">00 00</div>
+     <div class="lbl ink" style="left:65px;top:130px" data-s="1">你</div>
+     <div class="lbl ink" style="left:240px;top:130px" data-s="1">好</div>
+     <div class="lbl" style="left:385px;top:130px" data-s="1" data-c="2:red">结束符</div>
+     <div class="lbl ink big mono" style="left:0;top:200px" data-s="3">wcslen(s) = 2　<span style="font-family:var(--sans);font-size:24px;color:var(--muted)">字符</span></div>
+     <div class="lbl ink big mono" style="left:0;top:250px" data-s="3">sizeof(s) = 6　<span style="font-family:var(--sans);font-size:24px;color:var(--muted)">字节</span></div>
+    </div>
+   </div>
+  </div>
+  <div class="note-line" data-s="4"><span class="lead g">结论</span>字符串前面加 L；<b style="color:var(--accent)">字符数</b>和<b style="color:var(--accent)">字节数</b>从此是两个不同的数，下面马上会用到。</div>
+ </div>
+</section>
+
+<!-- ===================== 19 宏 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>为什么文档写 CreateFile，链接的却是 CreateFileW？</h1>
+ <div class="sub">Windows 头文件里有一个宏，替你选了版本</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:56px;flex:1;min-height:0">
+   <div class="codecol">
+    <div class="codebox" data-code="macro" data-hl="1:w/g" style="--fs:26px"></div>
+    <div class="stack">
+     <div class="note-line" data-s="1-1"><span class="lead">默认</span>Visual Studio 新建项目时，默认就定义了 UNICODE。</div>
+     <div class="note-line" data-s="2-3"><span class="lead">老代码</span>还会看到 <code>TCHAR</code>、<code>TEXT("...")</code>、<code>_T("...")</code>、<code>_tcslen</code>：同一个思路，靠一个宏切换 A / W。认得就行。</div>
+    </div>
+   </div>
+   <div class="stage">
+    <svg class="wires">
+     <line class="w ink" x1="282" y1="180" x2="416" y2="90" marker-end="url(#ahk)" data-c="1:w ink red"/>
+     <line class="w dash" x1="282" y1="210" x2="416" y2="300" marker-end="url(#ah)"/>
+    </svg>
+    <div class="bx mono small" style="left:0;top:155px;width:280px;height:80px">CreateFile(…)</div>
+    <div class="bx mono small" style="left:420px;top:50px;width:280px;height:80px" data-c="1:cur">CreateFileW</div>
+    <div class="bx mono small" style="left:420px;top:260px;width:280px;height:80px" data-c="1:ghost">CreateFileA</div>
+    <div class="lbl" style="left:250px;top:90px">有 UNICODE</div>
+    <div class="lbl" style="left:250px;top:280px">没有</div>
+   </div>
+  </div>
+  <div class="note-line" data-s="3"><span class="lead g">推荐</span>直接写带 W 的名字和 L""：含义一眼看清，也不受项目设置影响。本课程的代码都这样写。</div>
+ </div>
+</section>
+
+<!-- ===================== 20 字符数 vs 字节数 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>最常见的 bug：把“字节数”当成“字符数”</h1>
+ <div class="sub">szPath 能装 260 个字符，占 520 个字节</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:960px 1fr;gap:40px;flex:1;min-height:0">
+   <div class="codecol">
+    <div class="codebox" data-code="countof" data-hl="1:bad;2:good/g;3:cpy/g" style="--fs:19px"></div>
+    <div class="note-line" data-s="3"><span class="lead">看参数名</span><code>cch…</code> = count of characters，<b style="color:var(--accent)">字符数</b>；<code>cb…</code> = count of bytes，<b style="color:var(--accent)">字节数</b>。</div>
+   </div>
+   <div class="stage">
+    <div class="lbl" style="left:0;top:10px">szPath 真实大小</div>
+    <div class="bx small" style="left:0;top:48px;width:250px;height:70px">260 个字符</div>
+    <div class="lbl red" style="left:0;top:160px" data-s="1">传 sizeof：函数以为能写 520 个</div>
+    <div class="bx" style="left:0;top:198px;width:250px;height:70px" data-s="1"></div>
+    <div class="bx small cur" style="left:250px;top:198px;width:220px;height:70px" data-s="1">越界写！</div>
+    <div class="lbl green" style="left:0;top:310px" data-s="2">传 _countof：正好 260 个</div>
+    <div class="bx small done" style="left:0;top:348px;width:250px;height:70px" data-s="2">260 个字符</div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 21 转换套路 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>外面来的 UTF-8 文本，怎么变成 UTF-16？</h1>
+ <div class="sub">MultiByteToWideChar：先问需要多大，再分配，再真转换</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:460px">
+   <svg class="wires">
+    <line class="w ink" x1="302" y1="95" x2="416" y2="95" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="842" y1="95" x2="956" y2="95" marker-end="url(#ahk)" data-s="1"/>
+    <path class="w ink" d="M1120,137 L1120,230 L150,230 L150,296" marker-end="url(#ahk)" data-s="2"/>
+    <line class="w ink" x1="302" y1="355" x2="416" y2="355" marker-end="url(#ahk)" data-s="2"/>
+    <line class="w green" x1="842" y1="355" x2="956" y2="355" marker-end="url(#ahg)" data-s="3"/>
+   </svg>
+   <div class="bx mono small" style="left:0;top:40px;width:300px;height:110px">E4 BD A0 E5 A5 BD<small style="font-family:var(--sans)">UTF-8，6 个字节</small></div>
+   <div class="lbl mono" style="left:420px;top:4px;font-size:20px">MultiByteToWideChar</div>
+   <div class="bx small" style="left:420px;top:40px;width:420px;height:110px" data-c="1:cur;2:">第 1 次调用<small>输出给 nullptr、大小给 0</small></div>
+   <div class="bx small" style="left:960px;top:55px;width:320px;height:80px" data-s="1">返回：需要 2 个</div>
+   <div class="bx small" style="left:0;top:300px;width:300px;height:110px" data-s="2">准备 2 个<small class="mono">wchar_t</small></div>
+   <div class="bx small" style="left:420px;top:300px;width:420px;height:110px" data-s="2" data-c="2:cur;3:">第 2 次调用<small>真正转换，写进空间</small></div>
+   <div class="bx mono small" style="left:960px;top:315px;width:320px;height:80px" data-s="3" data-c="3:done">L"你好"</div>
+  </div>
+  <div class="note-line" data-s="4"><span class="lead">反方向</span>用 WideCharToMultiByte，套路一样。第一个参数说明编码：CP_UTF8 是 UTF-8，CP_ACP 是系统当前的代码页。</div>
+ </div>
+</section>
+
+<!-- ===================== 22 动手 UTF-8 → UTF-16 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>动手：UTF-8 转 UTF-16</h1>
+ <div class="sub">一个能直接拿去用的小函数：Utf8ToWide</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="utf8" data-hl="0:in;1:ask;2:alloc;3:conv;4:print" style="--fs:20px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 16 行：准备一段 UTF-8：“你好”，6 个字节。<br>\x 开头的是十六进制写的字节。</div>
+    <div class="nt" data-s="1-1">第 6–7 行：最后两个参数是 nullptr、0，意思是<b>只问长度</b>。<br>返回 2：需要 2 个 wchar_t。</div>
+    <div class="nt" data-s="2-2">第 9 行：按返回的长度，准备好一个 wstring。<br>cch-Wide：cch 是“字符数”。</div>
+    <div class="nt" data-s="3-3">第 10–11 行：同样的参数再调一次，这次<b>真写进去</b>。</div>
+    <div class="nt" data-s="4-4">6 个字节，变成 2 个 UTF-16 单元。<br>第一个字的编号是 U+4F60：“你”。</div>
+   </div>
+   <div class="pk" style="margin-top:auto">变量</div>
+   <table class="wt">
+    <tr><td>utf8.size()</td><td class="v">6</td></tr>
+    <tr><td>cchWide</td><td class="v" data-c="1:hot;2:" data-t='{"0":"—","1":"2"}'></td></tr>
+    <tr><td>wide</td><td class="v" data-c="2:hot;4:" data-t='{"0":"—","2":"L\"\\0\\0\"（2 个空位）","3":"L\"你好\""}'></td></tr>
+   </table>
+   <div class="conlbl">控制台（预期输出）</div>
+   <div class="con" data-t='{"0":"","4":"UTF-8 bytes : 6\nUTF-16 units: 2\nfirst char  : U+4F60"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 23 字符小结 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>小结：程序里的字符，只守住一条边界</h1>
+ <div class="sub">程序内部只用 UTF-16；转换只发生在和外界打交道的地方</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:250px">
+   <svg class="wires">
+    <line class="w ink" x1="342" y1="95" x2="636" y2="95" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="636" y1="150" x2="342" y2="150" marker-end="url(#ahk)"/>
+    <line class="w green" x1="1022" y1="122" x2="1116" y2="122" marker-end="url(#ahg)"/>
+   </svg>
+   <div class="bx" style="left:0;top:60px;width:340px;height:124px">外界<small>UTF-8 文件、网页、网络</small></div>
+   <div class="bx cur" style="left:640px;top:60px;width:380px;height:124px">程序内部<small class="mono">wchar_t / std::wstring</small></div>
+   <div class="zone" style="left:1120px;top:60px;width:360px;height:124px">W 版 API<br><span style="font-weight:400;font-size:20px">内核</span></div>
+   <div class="lbl mono" style="left:370px;top:52px;font-size:20px">MultiByteToWideChar</div>
+   <div class="lbl mono" style="left:370px;top:158px;font-size:20px">WideCharToMultiByte</div>
+   <div class="lbl green mono" style="left:1040px;top:84px">L"…"</div>
+  </div>
+  <div class="cols2">
+   <div><p class="big-p">① 用 <b>W 版</b> API，字符串加 L<br>② 缓冲区大小：cch 用 _countof</p></div>
+   <div><p class="big-p">③ 进来的 UTF-8：一进门就转<br>④ 给别人用的文本：出门再转回 UTF-8</p></div>
+  </div>
+  <div class="note-line" style="margin-top:24px" data-s="1"><span class="lead g">一句话</span>内部统一 UTF-16，边界上转换：乱码和越界这两类 bug 就基本消失了。</div>
+ </div>
+</section>
+
+<!-- ===================== 24 存包处 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>CreateFileW 返回的 HANDLE，到底是什么？</h1>
+ <div class="sub">先想一个生活场景：车站的存包处</div>
+ <div class="bd"><div class="split">
+  <div class="stage">
+   <svg class="wires">
+    <line class="w ink" x1="142" y1="190" x2="296" y2="190" marker-end="url(#ahk)" data-s="1"/>
+    <path class="w ink" d="M462,250 C560,250 580,310 676,310" marker-end="url(#ahk)" data-s="1"/>
+    <line class="w red" x1="296" y1="250" x2="142" y2="250" marker-end="url(#ahr)" data-s="2"/>
+   </svg>
+   <div class="bx" style="left:0;top:160px;width:140px;height:110px" data-c="2:cur;4:">你</div>
+   <div class="bx" style="left:300px;top:130px;width:160px;height:170px">柜台</div>
+   <div class="zone" style="left:620px;top:40px;width:420px;height:420px">仓库（你进不去）</div>
+   <div class="bx small" style="left:680px;top:120px;width:300px;height:60px">15 号</div>
+   <div class="bx small" style="left:680px;top:200px;width:300px;height:60px">16 号</div>
+   <div class="bx small" style="left:680px;top:280px;width:300px;height:60px" data-c="1:cur;2:;3:cur;4:" data-t='{"0":"17 号","1":"17 号：你的包"}'></div>
+   <div class="lbl ink" style="left:170px;top:150px" data-s="1">交包</div>
+   <div class="lbl red" style="left:160px;top:262px" data-s="2">号牌 17</div>
+   <div class="lbl ink wrap" style="left:0;top:360px;width:560px" data-s="3">凭号牌说：“17 号，帮我取出来。”</div>
+  </div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">去车站存包：东西放进仓库，可是仓库<b>你进不去</b>，只能找柜台。</div>
+    <div class="nt" data-s="1-1">你把包交给柜台，柜台把它放进 17 号格子。</div>
+    <div class="nt" data-s="2-2">柜台给你一张<b>号牌：17</b>。<br>号牌不是包，只是一个编号。</div>
+    <div class="nt" data-s="3-3">以后取包、换东西，都只能拿着号牌去柜台办。</div>
+    <div class="nt" data-s="4-4">
+     <table class="t" style="font-size:24px">
+      <tr><td>包</td><td><b>内核对象</b></td></tr>
+      <tr><td>仓库</td><td><b>内核内存</b></td></tr>
+      <tr><td>号牌 17</td><td><b>句柄 HANDLE</b></td></tr>
+      <tr><td>凭号牌办事</td><td>调 API 时<b>传句柄</b></td></tr>
+     </table>
+    </div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 25 内核对象 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>内核对象：内核内存里的一块数据结构</h1>
+ <div class="sub">你的程序看不到它，只能通过 API 去操作它</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:380px">
+   <div class="zone" style="left:0;top:0;width:1480px;height:380px">内核内存：只有系统能读写</div>
+   <div class="kcard" style="left:80px;top:56px;width:400px">
+    <div class="h">文件对象</div>
+    <div class="r" data-c="1:red">使用计数</div>
+    <div class="r sep" data-c="1:red">安全描述符</div>
+    <div class="r m">当前读写位置</div>
+    <div class="r m">文件名、打开方式</div>
+   </div>
+   <div class="kcard" style="left:540px;top:56px;width:400px">
+    <div class="h">进程对象</div>
+    <div class="r" data-c="1:red">使用计数</div>
+    <div class="r sep" data-c="1:red">安全描述符</div>
+    <div class="r m">进程 ID</div>
+    <div class="r m">退出码</div>
+   </div>
+   <div class="kcard" style="left:1000px;top:56px;width:400px">
+    <div class="h">事件对象</div>
+    <div class="r" data-c="1:red">使用计数</div>
+    <div class="r sep" data-c="1:red">安全描述符</div>
+    <div class="r m">有没有信号</div>
+    <div class="r m">手动 / 自动</div>
+   </div>
+  </div>
+  <div class="note-line" style="margin-top:20px" data-s="1"><span class="lead">共同点</span>所有内核对象都有<b style="color:var(--accent)">使用计数</b>和<b style="color:var(--accent)">安全描述符</b>，其余字段因类型而异。</div>
+  <div class="note-line" style="margin-top:10px" data-s="2"><span class="lead">常见种类</span>文件、进程、线程、作业、事件、互斥量、信号量、文件映射、管道……</div>
+  <div class="note-line" style="margin-top:10px" data-s="3"><span class="lead">怎么认</span>创建函数有 SECURITY_ATTRIBUTES* 参数的，就是内核对象。窗口、画刷（HWND、HBRUSH）不是。</div>
+ </div>
+</section>
+
+<!-- ===================== 26 句柄表 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>句柄的值是什么？为什么不能直接传给别的进程？</h1>
+ <div class="sub">每个进程都有自己的一张“句柄表”</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:440px">
+   <svg class="wires">
+    <line class="w ink" x1="362" y1="106" x2="586" y2="102" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="362" y1="166" x2="586" y2="202" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="1098" y1="106" x2="894" y2="302" marker-end="url(#ahk)" data-s="1"/>
+   </svg>
+   <div class="lbl ink" style="left:0;top:0;font-weight:700">进程 A 的句柄表</div>
+   <div class="lbl" style="left:0;top:40px;font-size:19px">句柄值　　　权限</div>
+   <div class="bx mono small" style="left:0;top:80px;width:110px;height:52px">0x4</div>
+   <div class="bx small" style="left:110px;top:80px;width:250px;height:52px">读</div>
+   <div class="bx mono small" style="left:0;top:140px;width:110px;height:52px" data-c="2:cur">0x8</div>
+   <div class="bx small" style="left:110px;top:140px;width:250px;height:52px">全部权限</div>
+   <div class="bx mono small ghost" style="left:0;top:200px;width:110px;height:52px">0xC</div>
+   <div class="bx small ghost" style="left:110px;top:200px;width:250px;height:52px">（空）</div>
+   <div class="zone" style="left:520px;top:20px;width:440px;height:360px">内核</div>
+   <div class="bx small ink" style="left:590px;top:70px;width:300px;height:64px">文件对象</div>
+   <div class="bx small ink" style="left:590px;top:170px;width:300px;height:64px">事件对象</div>
+   <div class="bx small ink" style="left:590px;top:270px;width:300px;height:64px">进程对象</div>
+   <div class="lbl ink" style="left:1100px;top:0;font-weight:700" data-s="1">进程 B 的句柄表</div>
+   <div class="bx mono small" style="left:1100px;top:80px;width:110px;height:52px" data-s="1">0x4</div>
+   <div class="bx small" style="left:1210px;top:80px;width:250px;height:52px" data-s="1">全部权限</div>
+   <div class="bx mono small ghost" style="left:1100px;top:140px;width:110px;height:52px" data-s="1" data-c="2:cur">0x8</div>
+   <div class="bx small ghost" style="left:1210px;top:140px;width:250px;height:52px" data-s="1" data-c="2:cur">（空）</div>
+   <div class="lbl red wrap" style="left:1100px;top:220px;width:380px" data-s="2">B 拿着 A 给的 0x8：<br>表里没这一行<br>→ 错误 6，句柄无效</div>
+  </div>
+  <div class="note-line" data-s="3"><span class="lead g">结论</span>句柄值是<b style="color:var(--accent)">本进程句柄表</b>里的一个位置；同一个数值换个进程，要么指向别的东西，要么什么都不指。</div>
+ </div>
+</section>
+
+<!-- ===================== 27 使用计数 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>对象什么时候被销毁？看使用计数</h1>
+ <div class="sub">CloseHandle 的意思不是“销毁对象”，而是“我不用了”</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:1fr 520px;gap:56px;flex:1;min-height:0">
+   <table class="t" style="align-self:start">
+    <tr><th style="width:10%"></th><th>发生了什么</th><th style="width:22%">使用计数</th></tr>
+    <tr data-c="0:nowr;1:"><td>1</td><td>进程 A 用 CreateEventW 创建对象</td><td><b>1</b></td></tr>
+    <tr data-s="1" data-c="1:nowr;2:"><td>2</td><td>进程 B 打开同一个对象</td><td><b>2</b></td></tr>
+    <tr data-s="2" data-c="2:nowr;3:"><td>3</td><td>进程 A 调用 CloseHandle</td><td><b>1</b></td></tr>
+    <tr data-s="3" data-c="3:nowr;4:"><td>4</td><td>进程 B 调用 CloseHandle</td><td><b>0</b></td></tr>
+   </table>
+   <div class="stage">
+    <div class="zone" style="left:0;top:0;width:520px;height:380px">内核</div>
+    <div class="bx" style="left:100px;top:70px;width:320px;height:230px" data-c="0:ink;3:ghost"
+      data-t='{"0":"事件对象<span style=\"font-size:80px;font-weight:700;display:block;line-height:1.1\">1</span><small>使用计数</small>","1":"事件对象<span style=\"font-size:80px;font-weight:700;display:block;line-height:1.1\">2</span><small>使用计数</small>","2":"事件对象<span style=\"font-size:80px;font-weight:700;display:block;line-height:1.1\">1</span><small>使用计数</small>","3":"事件对象<span style=\"font-size:80px;font-weight:700;display:block;line-height:1.1\">0</span><small>已销毁</small>"}'></div>
+    <div class="lbl red" style="left:0;top:400px" data-s="2-2">A 关了，对象还在：B 还在用</div>
+    <div class="lbl red" style="left:0;top:400px" data-s="3">减到 0：系统才真正销毁对象</div>
+   </div>
+  </div>
+  <div class="note-line" data-s="4"><span class="lead">补充</span>进程结束时，系统会替它把没关的句柄全部关掉；但长时间运行的程序要自己关。</div>
+ </div>
+</section>
+
+<!-- ===================== 28 创建与关闭 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>创建和关闭，代码长什么样？</h1>
+ <div class="sub">一边跑代码，一边看本进程的句柄表</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="create" data-hl="0:-;1:ev;2:fi;3:evchk,fichk;4:cf;5:ce" style="--fs:20px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">创建两个内核对象：一个事件、一个文件。注意每个都要检查失败。</div>
+    <div class="nt" data-s="1-1">第 6 行：第一个参数 nullptr，表示用默认的安全设置。<br>成功：句柄表<b>多了一行</b>。</div>
+    <div class="nt" data-s="2-2">第 11 行：再新建一个文件 log.txt（在项目文件夹里），句柄表又多一行。</div>
+    <div class="nt" data-s="3-3">两种失败值<b>不一样</b>：<br>CreateEventW、CreateMutexW、OpenProcess 失败返回 NULL；<br>CreateFileW 失败返回 <b>−1</b>。<br>第 15 行：失败时别忘了已经拿到的 hEvent。</div>
+    <div class="nt" data-s="4-4">第 19 行：关掉文件，这一行从表里消失。<br>顺手把变量清空，防止以后误用旧号牌。</div>
+    <div class="nt" data-s="5-5">第 20 行：关掉事件。<span class="g">谁打开，谁关闭。</span></div>
+   </div>
+   <div class="pk" style="margin-top:auto">本进程的句柄表</div>
+   <table class="wt">
+    <tr data-s="1-4"><td>0x48</td><td class="v">→ 事件对象</td></tr>
+    <tr data-s="2-3"><td>0x4C</td><td class="v">→ 文件对象</td></tr>
+   </table>
+   <div class="pk">变量</div>
+   <table class="wt">
+    <tr><td>hEvent</td><td class="v" data-c="1:hot;2:;5:hot" data-t='{"0":"—","1":"0x48","5":"nullptr"}'></td></tr>
+    <tr><td>hFile</td><td class="v" data-c="2:hot;3:;4:hot;5:" data-t='{"0":"—","2":"0x4C","4":"nullptr"}'></td></tr>
+   </table>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 29 句柄泄漏 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>忘了 CloseHandle，会怎样？</h1>
+ <div class="sub">句柄泄漏：对象一直被占着，越积越多</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:56px;flex:1;min-height:0">
+   <div class="codecol">
+    <div class="codebox" data-code="leak" data-hl="1:loop;2:wait" style="--fs:21px"></div>
+    <div class="note-line" data-s="3"><span class="lead">为什么</span>平时没感觉：进程一结束，系统会全部关掉。可<b style="color:var(--accent)">服务、长时间运行的程序</b>不会结束：越积越多，直到创建失败。</div>
+   </div>
+   <div>
+    <div class="vs">
+     <div class="ttl">任务管理器 · 详细信息</div>
+     <table>
+      <tr><th>名称</th><th style="width:34%">句柄</th></tr>
+      <tr><td>handle_leak_demo.exe</td><td data-c="2:hot" data-t='{"0":"约 50","1":"增长中……","2":"约 100 050"}'></td></tr>
+     </table>
+    </div>
+    <div class="note-line" style="margin-top:18px;font-size:22px;color:var(--muted)">在“详细信息”页的列标题上右键 → 选择列 → 勾上“句柄”。数字因机器而异。</div>
+   </div>
+  </div>
+  <div class="note-line" style="margin-top:14px" data-s="4"><span class="lead g">规矩</span>只有一条：<b style="color:var(--accent)">谁打开，谁关闭</b>。</div>
+ </div>
+</section>
+
+<!-- ===================== 30 两个进程共享 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>两个进程想用同一个对象，怎么办？</h1>
+ <div class="sub">这种需求很常见</div>
+ <div class="bd">
+  <div class="cols3">
+   <div><div class="big-h">共享一块内存</div><p class="big-p">进程 A 写、进程 B 读<br><span style="color:var(--muted)">文件映射对象</span></p></div>
+   <div><div class="big-h">轮流写同一个文件</div><p class="big-p">同一时间只让一个进程写<br><span style="color:var(--muted)">互斥量对象</span></p></div>
+   <div><div class="big-h">干完活通知对方</div><p class="big-p">A 准备好数据，叫醒 B<br><span style="color:var(--muted)">事件对象</span></p></div>
+  </div>
+  <div class="note-line" style="margin-top:26px" data-s="1"><span class="lead">难点</span>刚学过：句柄值只在自己的进程里有效，不能直接把 0x8 发给对方。</div>
+  <div class="rows" style="margin:24px 0 0" data-s="2">
+   <div class="row" style="padding:14px 4px"><div class="num" style="color:var(--accent);font-size:40px">01</div><div><h3 style="font-size:29px">命名：大家按<mark>名字</mark>找同一个对象</h3></div></div>
+   <div class="row" style="padding:14px 4px"><div class="num" style="color:var(--accent);font-size:40px">02</div><div><h3 style="font-size:29px">继承：子进程创建时<mark>带上</mark>父进程的句柄</h3></div></div>
+   <div class="row" style="padding:14px 4px"><div class="num" style="color:var(--accent);font-size:40px">03</div><div><h3 style="font-size:29px">复制：直接往对方的句柄表里<mark>放一行</mark></h3></div></div>
+  </div>
+  <div class="note-line" style="margin-top:16px" data-s="3"><span class="lead g">本质</span>三种方法都是：让<b style="color:var(--accent)">对方的句柄表</b>里也有一行，指向同一个内核对象。</div>
+ </div>
+</section>
+
+<!-- ===================== 31 命名对象 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>方法一：给对象起个名字</h1>
+ <div class="sub">同一个名字，第一个人创建，后来的人打开</div>
+ <div class="bd"><div class="split">
+  <div class="stage">
+   <svg class="wires">
+    <path class="w ink" d="M422,85 C490,85 500,215 556,222" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="762" y1="232" x2="816" y2="232" marker-end="url(#ahk)"/>
+    <path class="w red" d="M422,385 C490,385 500,255 556,246" marker-end="url(#ahr)" data-s="1"/>
+   </svg>
+   <div class="bx proc" style="left:0;top:30px;width:420px;height:110px">进程 A</div>
+   <div class="lbl mono ink" style="left:20px;top:84px;font-size:19px">CreateMutexW(…, L"Demo.One")</div>
+   <div class="lbl" style="left:446px;top:96px">新建</div>
+   <div class="bx proc" style="left:0;top:330px;width:420px;height:110px" data-s="1">进程 B</div>
+   <div class="lbl mono ink" style="left:20px;top:384px;font-size:19px" data-s="1">CreateMutexW(…, L"Demo.One")</div>
+   <div class="lbl red" style="left:430px;top:320px" data-s="1">已存在 → 打开它</div>
+   <div class="zone" style="left:520px;top:0;width:532px;height:470px">内核</div>
+   <div class="lbl" style="left:560px;top:160px;font-size:19px">名字表</div>
+   <div class="bx mono xs" style="left:560px;top:200px;width:200px;height:64px">"Demo.One"</div>
+   <div class="bx small ink" style="left:820px;top:180px;width:210px;height:104px" data-c="1:cur;2:" data-t='{"0":"互斥量对象<small>计数 1</small>","1":"互斥量对象<small>计数 2</small>"}'></div>
+  </div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">进程 A 用名字 “Demo.One” 创建一个互斥量。内核把名字记进<b>名字表</b>。</div>
+    <div class="nt" data-s="1-1">进程 B 用同一个名字调用 CreateMutexW：名字已经存在，系统<b>直接打开</b>它。计数变成 2。</div>
+    <div class="nt" data-s="2-2">B 的 CreateMutexW <b>成功了</b>，但 GetLastError() 返回 ERROR_ALREADY_EXISTS（183）：<br>“这次没新建，是打开了已有的。”</div>
+    <div class="nt" data-s="3-3">只想打开、不想新建：用 <b>OpenMutexW</b>，不存在就失败。<br>名字和别的类型撞了，也会失败（错误 6）。</div>
+    <div class="nt" data-s="4-4">名字要独特：公司名.程序名，或者 GUID。<br><span class="g">适合两个毫无关系的进程。</span></div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 32 单实例 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>动手：只允许运行一个实例的程序</h1>
+ <div class="sub">把命名对象和 ERROR_ALREADY_EXISTS 用起来</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="single" data-hl="0:-;1:create;2:exists;3:first;4:exists" style="--fs:19px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">目标：同一个程序，同时只能运行一份。</div>
+    <div class="nt" data-s="1-1">第 6–7 行：用一个独特的名字创建互斥量。<br>第 8 行：返回 NULL 才是真的失败。</div>
+    <div class="nt" data-s="2-2">第 9 行：这里是 GetLastError 规矩 2 的<b>例外</b>：函数成功了也要看，因为要区分“新建”还是“打开”。</div>
+    <div class="nt" data-s="3-3">第 1 个窗口：对象是新建的，打印提示，等回车。<br>不按回车，对象就一直在。</div>
+    <div class="nt" data-s="4-4">第 2 个窗口：名字已存在，打印一句，马上退出。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">第 1 个窗口（预期输出）</div>
+   <div class="con" data-t='{"0":"","3":"First instance. Press Enter to quit..."}'></div>
+   <div class="conlbl">第 2 个窗口（预期输出）</div>
+   <div class="con" data-t='{"0":"","4":"Already running. Bye."}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 33 继承 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>方法二：子进程继承父进程的句柄</h1>
+ <div class="sub">两个开关都打开，可继承的那一行才会原样复制进子进程的句柄表</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:290px">
+   <svg class="wires">
+    <line class="w ink" x1="392" y1="76" x2="596" y2="100" marker-end="url(#ahk)"/>
+    <line class="w dash" x1="392" y1="141" x2="596" y2="210" marker-end="url(#ah)"/>
+    <line class="w ink" x1="1078" y1="76" x2="884" y2="100" marker-end="url(#ahk)" data-s="2"/>
+   </svg>
+   <div class="lbl ink" style="left:0;top:0;font-weight:700">父进程的句柄表</div>
+   <div class="bx mono small" style="left:0;top:50px;width:100px;height:52px">0x4</div>
+   <div class="bx small" style="left:100px;top:50px;width:290px;height:52px" data-c="1:cur;3:">事件 · 可继承</div>
+   <div class="bx mono small" style="left:0;top:115px;width:100px;height:52px">0x8</div>
+   <div class="bx small wait" style="left:100px;top:115px;width:290px;height:52px">文件 · 不可继承</div>
+   <div class="zone" style="left:560px;top:0;width:360px;height:280px">内核</div>
+   <div class="bx small ink" style="left:600px;top:50px;width:280px;height:96px" data-t='{"0":"事件对象<small>计数 1</small>","2":"事件对象<small>计数 2</small>"}'></div>
+   <div class="bx xs" style="left:600px;top:180px;width:280px;height:64px">文件对象</div>
+   <div class="lbl ink" style="left:1080px;top:0;font-weight:700" data-s="2">子进程的句柄表</div>
+   <div class="bx mono small" style="left:1080px;top:50px;width:100px;height:52px" data-s="2" data-c="2:cur;3:">0x4</div>
+   <div class="bx small" style="left:1180px;top:50px;width:290px;height:52px" data-s="2">事件</div>
+   <div class="bx mono small ghost" style="left:1080px;top:115px;width:100px;height:52px" data-s="2">0x8</div>
+   <div class="bx small ghost" style="left:1180px;top:115px;width:290px;height:52px" data-s="2">（空）</div>
+  </div>
+  <div style="display:grid;grid-template-columns:840px 1fr;gap:48px;flex:1;min-height:0;margin-top:10px">
+   <div class="codebox" data-code="inherit" data-s="1" data-hl="1:sw1;2:sw2" style="--fs:19px"></div>
+   <div class="stack">
+    <div class="note-line" data-s="0-0"><span class="lead">开始</span>父进程有两个句柄：一个事件、一个文件。</div>
+    <div class="note-line" data-s="1-1"><span class="lead">开关 1</span>创建对象时，SECURITY_ATTRIBUTES 里的 bInheritHandle 设成 TRUE：这一行标记为“可继承”。</div>
+    <div class="note-line" data-s="2-2"><span class="lead">开关 2</span>CreateProcessW 的 bInheritHandles 传 TRUE。子进程表里出现同一行，<b style="color:var(--accent)">值不变</b>，还是 0x4。</div>
+    <div class="note-line" data-s="3"><span class="lead">但是</span>子进程不知道自己继承了什么：父进程要用命令行把 0x4 告诉它。CreateProcessW 明天细讲。</div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 34 DuplicateHandle ===================== -->
+<section class="slide" data-sec="4">
+ <h1>方法三：DuplicateHandle，往对方的句柄表里放一行</h1>
+ <div class="sub">最灵活：能给任意进程，还能顺手降低权限</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:230px">
+   <svg class="wires">
+    <line class="w ink" x1="392" y1="106" x2="596" y2="110" marker-end="url(#ahk)"/>
+    <line class="w ink" x1="1078" y1="106" x2="884" y2="110" marker-end="url(#ahk)" data-s="1"/>
+   </svg>
+   <div class="lbl ink" style="left:0;top:20px;font-weight:700">我的进程</div>
+   <div class="bx mono small" style="left:0;top:80px;width:100px;height:52px">0x4</div>
+   <div class="bx small" style="left:100px;top:80px;width:290px;height:52px">文件映射 · 读写</div>
+   <div class="zone" style="left:560px;top:0;width:360px;height:220px">内核</div>
+   <div class="bx small ink" style="left:600px;top:62px;width:280px;height:96px" data-t='{"0":"文件映射对象<small>计数 1</small>","1":"文件映射对象<small>计数 2</small>"}'></div>
+   <div class="lbl ink" style="left:1080px;top:20px;font-weight:700" data-s="1">目标进程 T</div>
+   <div class="bx mono small" style="left:1080px;top:80px;width:100px;height:52px" data-s="1" data-c="1:cur;2:;3:cur">0x1C</div>
+   <div class="bx small" style="left:1180px;top:80px;width:290px;height:52px" data-s="1">文件映射 · <b>只读</b></div>
+  </div>
+  <div style="display:grid;grid-template-columns:840px 1fr;gap:48px;flex:1;min-height:0;margin-top:16px">
+   <div class="codebox" data-code="dup" data-hl="1:src,dst,acc;2:src,dst;3:out" style="--fs:22px"></div>
+   <div class="stack">
+    <div class="note-line" data-s="0-0"><span class="lead">开始</span>我有一个文件映射对象，句柄 0x4，可读可写。想让进程 T 也能读它。</div>
+    <div class="note-line" data-s="1-1"><span class="lead">复制</span>DuplicateHandle 让系统直接在 T 的句柄表里放一行，而且第 17 行只给<b style="color:var(--accent)">只读</b>权限。</div>
+    <div class="note-line" data-s="2-2"><span class="lead">源和目标</span>第 15 行 GetCurrentProcess()：代表“我自己”。第 16 行 h-Process-T：真实场景用 OpenProcess 打开 T；完整程序里为了单独运行，目标就是自己。</div>
+    <div class="note-line" data-s="3"><span class="lead">注意</span>hInT = 0x1C 是 <b style="color:var(--accent)">T 的</b>句柄值：我自己不能用它，还得想办法把它告诉 T。</div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 35 怎么选 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>三种方法，怎么选？</h1>
+ <div class="sub">不管哪种方法，拿到句柄的每个进程用完都要 CloseHandle，计数才能归零</div>
+ <div class="bd">
+  <table class="t" style="font-size:25px">
+   <tr><th style="width:17%">方法</th><th style="width:20%">适合谁和谁</th><th style="width:28%">对方怎么拿到</th><th>要注意</th></tr>
+   <tr><td class="red">命名对象</td><td>任意两个进程</td><td>用同一个名字 Create / Open</td><td>名字要独特；可能被别人抢先创建</td></tr>
+   <tr data-s="1"><td class="red">继承</td><td>父进程 → 子进程</td><td>创建子进程时自动带过去</td><td>两个开关；句柄值要另外告诉子进程</td></tr>
+   <tr data-s="2"><td class="red">DuplicateHandle</td><td>任意两个进程</td><td>系统直接写进对方的句柄表</td><td>要能打开对方进程；新值要另外告诉对方；可以降权</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:30px" data-s="3"><span class="lead g">经验</span>没有亲缘关系的进程，首选<b>命名</b>；自己启动的子进程，用<b>继承</b>；要精确控制权限，用<b>复制</b>。</div>
+ </div>
+</section>
+
+<!-- ===================== 36 总图 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>一张图串起今天：一次 CreateFileW 的完整经过</h1>
+ <div class="sub">字符、出错、句柄，三块地基都在这一次调用里</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:500px">
+   <svg class="wires">
+    <line class="w red" x1="345" y1="122" x2="345" y2="388" marker-end="url(#ahr)" data-s="1"/>
+    <line class="w ink" x1="472" y1="422" x2="596" y2="422" marker-end="url(#ahk)" data-s="1"/>
+    <line class="w ink" x1="512" y1="80" x2="596" y2="80" marker-end="url(#ahk)" data-s="2"/>
+    <path class="w red" d="M822,66 L868,66 L868,35 L916,35" marker-end="url(#ahr)" data-s="2"/>
+    <line class="w ink" x1="1182" y1="35" x2="1236" y2="35" marker-end="url(#ahk)" data-s="2"/>
+    <path class="w green" d="M822,94 L868,94 L868,185 L916,185" marker-end="url(#ahg)" data-s="3"/>
+    <line class="w ink" x1="1182" y1="185" x2="1236" y2="185" marker-end="url(#ahk)" data-s="4"/>
+    <line class="w dash" x1="1360" y1="222" x2="1360" y2="373" marker-end="url(#ah)" data-s="4"/>
+    <line class="w dash" x1="842" y1="422" x2="1236" y2="422" marker-end="url(#ah)" data-s="4"/>
+   </svg>
+   <div class="lbl ink" style="left:0;top:62px;font-weight:700">你的代码</div>
+   <div class="zone" style="left:160px;top:330px;width:1320px;height:170px">内核</div>
+   <div class="bx mono small" style="left:180px;top:40px;width:330px;height:80px" data-c="0:cur;1:">CreateFileW(L"…")</div>
+   <div class="lbl red" style="left:360px;top:230px" data-s="1">UTF-16 路径</div>
+   <div class="bx mono small" style="left:220px;top:390px;width:250px;height:64px" data-s="1">句柄表 0x48</div>
+   <div class="bx small ink" style="left:600px;top:375px;width:240px;height:96px" data-s="1" data-c="4:ghost" data-t='{"1":"文件对象<small>计数 1</small>","4":"文件对象<small>计数 0</small>"}'></div>
+   <div class="bx small" style="left:600px;top:40px;width:220px;height:80px" data-s="2">看返回值</div>
+   <div class="lbl red" style="left:872px;top:-2px;font-size:19px" data-s="2">失败</div>
+   <div class="bx mono xs" style="left:920px;top:0;width:260px;height:70px" data-s="2" data-c="2:cur;3:">GetLastError</div>
+   <div class="bx mono xs wait" style="left:1240px;top:0;width:240px;height:70px" data-s="2">FormatMessageW</div>
+   <div class="lbl green" style="left:880px;top:200px;font-size:19px" data-s="3">成功</div>
+   <div class="bx xs" style="left:920px;top:150px;width:260px;height:70px" data-s="3" data-c="3:done;4:">用 hFile 读写</div>
+   <div class="bx mono xs" style="left:1240px;top:150px;width:240px;height:70px" data-s="4" data-c="4:cur">CloseHandle</div>
+   <div class="bx xs ghost" style="left:1240px;top:375px;width:240px;height:96px" data-s="4">计数 0<small>销毁</small></div>
+  </div>
+  <div class="note-line" data-s="5"><span class="lead g">一句话</span>字符串用 UTF-16 递进去；返回值看成败，GetLastError 问原因；拿到的 HANDLE 是号牌，用完 CloseHandle。</div>
+ </div>
+</section>
+
+<!-- ===================== 37 小测 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>三个现场问题，你来判断</h1>
+ <div class="sub">先暂停想一想，再看答案</div>
+ <div class="bd">
+  <div class="rows" style="margin:0">
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">01</div><div><h3 style="font-size:29px"><code>CreateEventW</code> 之后写 <code>if (hEvent == INVALID_HANDLE_VALUE)</code> 判断失败，能发现错误吗？</h3><p data-s="1"><mark>不能。</mark>CreateEventW 失败返回 NULL；只有 CreateFileW 这一类返回 INVALID_HANDLE_VALUE。</p></div></div>
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">02</div><div><h3 style="font-size:29px"><code>wchar_t szDir[100]; GetCurrentDirectoryW(sizeof(szDir), szDir);</code> 有什么问题？</h3><p data-s="2">传进去的是 <mark>200（字节）</mark>，函数以为能写 200 个字符，可能越界。应该传 _countof(szDir)。</p></div></div>
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">03</div><div><h3 style="font-size:29px">进程 A 把句柄值 0x48 写进文件，进程 B 读出来直接 <code>SetEvent((HANDLE)0x48)</code>，会怎样？</h3><p data-s="3">句柄值只在 <mark>A 的句柄表</mark>里有效。B 里要么错误 6，要么误操作了 B 自己的别的对象。应该用命名、继承或 DuplicateHandle。</p></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 38 预告 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>下一天：Day 02 进程</h1>
+ <div class="sub">参考书第 4 章</div>
+ <div class="bd">
+  <div class="rows">
+   <div class="row"><div class="num" style="color:var(--accent)">01</div><div><h3>双击一个 EXE，到程序结束，Windows 到底做了什么？</h3><p>进程、虚拟地址空间、进程内核对象</p></div></div>
+   <div class="row"><div class="num" style="color:var(--accent)">02</div><div><h3>怎样在自己的程序里启动另一个程序，等它结束，拿到它的退出码？</h3><p>CreateProcessW：今天讲的“继承”就靠它</p></div></div>
+  </div>
+ </div>
+</section>
+
+
+<script>
+/* 每行末尾的 ¦标签 用来标记“这一行属于哪一部分”，翻页时按标签高亮；标签不会显示出来。
+   file：代码框上方显示的文件名 / 标题。 */
+const CODE={
+/* file：代码框上方的标题；full：复制按钮复制的完整程序（Day01_code 里的文件）；
+   start：第一行的行号（只显示完整程序中的一段时，行号和完整文件对齐）；
+   单独一行 @N：中间省略，下一行从第 N 行接着显示。 */
+openfail:{file:'片段',full:'last_error_demo.cpp',cpp:String.raw`
+HANDLE hFile = CreateFileW(L"C:\\nothing.txt",¦call
+    GENERIC_READ, 0, nullptr,¦call
+    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);¦call
+
+if (hFile == INVALID_HANDLE_VALUE) {¦if
+    // 失败了。可是，为什么失败？¦why
+}¦if`},
+
+badbool:{file:'别这样写',cls:'bad',cpp:String.raw`
+if (CloseHandle(h) == TRUE) { ... }`},
+goodbool:{file:'这样写',cls:'good',cpp:String.raw`
+if (!CloseHandle(h)) { /* 失败 */ }`},
+
+lasterr:{file:'last_error_demo.cpp',full:'last_error_demo.cpp',cpp:String.raw`
+#include <windows.h>¦inc
+#include <cstdio>¦inc
+
+int wmain() {¦main
+    HANDLE hFile = CreateFileW(L"C:\\nothing.txt", GENERIC_READ, 0,¦call
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);¦call
+    if (hFile == INVALID_HANDLE_VALUE) {¦if
+        DWORD dwError = GetLastError();      // 失败后立刻取¦gle
+        printf("CreateFileW failed, error = %lu\n", dwError);¦print
+        return 1;¦ret
+    }
+    CloseHandle(hFile);¦ok
+    return 0;¦ok
+}`},
+
+wrongorder:{file:'错误顺序',cls:'bad',cpp:String.raw`
+if (hFile == INVALID_HANDLE_VALUE) {
+    printf("failed!\n");             // 可能改写格子¦bad
+    DWORD dwError = GetLastError();  // 可能已不是 2¦bad
+}`},
+rightorder:{file:'正确顺序',cls:'good',cpp:String.raw`
+if (hFile == INVALID_HANDLE_VALUE) {
+    DWORD dwError = GetLastError();  // 第一件事¦early
+    printf("failed: %lu\n", dwError);
+}`},
+
+winerror:{file:'WinError.h（节选，系统自带，不用自己写）',cpp:String.raw`
+//
+// MessageId: ERROR_FILE_NOT_FOUND¦id
+//
+// MessageText:
+//
+// The system cannot find the file specified.¦txt
+//
+#define ERROR_FILE_NOT_FOUND    2L¦def`},
+
+dbg:{file:'last_error_demo.cpp · 单步调试中',full:'last_error_demo.cpp',start:5,cpp:String.raw`
+    HANDLE hFile = CreateFileW(L"C:\\nothing.txt", GENERIC_READ, 0,¦call
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);¦call
+    if (hFile == INVALID_HANDLE_VALUE) {¦if`},
+
+fmt:{file:'format_message_demo.cpp · 第 5–21 行',full:'format_message_demo.cpp',start:5,cpp:String.raw`
+void PrintError(DWORD dwError) {
+    LPWSTR pszText = nullptr;          // 由系统分配，用完要还¦alloc
+    DWORD cchText = FormatMessageW(
+        FORMAT_MESSAGE_FROM_SYSTEM |       // 去系统的说明表里查¦sys
+        FORMAT_MESSAGE_ALLOCATE_BUFFER |   // 缓冲区让系统来分配¦alloc
+        FORMAT_MESSAGE_IGNORE_INSERTS,     // 不处理 %1 这类占位符¦sys
+        nullptr, dwError,
+        MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+        (LPWSTR)&pszText,                  // 传的是指针的地址¦alloc
+        0, nullptr);
+    if (cchText == 0) {
+        wprintf(L"error %lu: (no description)\n", dwError);
+        return;
+    }
+    wprintf(L"error %lu: %s", dwError, pszText);¦print
+    LocalFree(pszText);                // 第 6 行要的内存，在这里还¦free
+}`},
+
+mydiv:{file:'my_divide_demo.cpp · 第 23–41 行',full:'my_divide_demo.cpp',start:23,cpp:String.raw`
+BOOL MyDivide(int a, int b, int* pResult) {
+    if (b == 0 || pResult == nullptr) {
+        SetLastError(ERROR_INVALID_PARAMETER);  // 87¦set
+        return FALSE;¦set
+    }
+    *pResult = a / b;
+    return TRUE;
+}
+
+int wmain() {
+    setlocale(LC_ALL, "");             // 让控制台能正确显示中文
+    int result = 0;
+    if (!MyDivide(10, 0, &result)) {   // 和调用系统 API 一模一样¦caller
+        PrintError(GetLastError());¦caller
+        return 1;¦caller
+    }
+    printf("result = %d\n", result);
+    return 0;
+}`},
+
+wstr:{file:'wchar_demo.cpp · 第 6 行',full:'wchar_demo.cpp',start:6,cpp:String.raw`
+    wchar_t s[] = L"你好";`},
+
+macro:{file:'Windows 头文件（简化，系统自带）',cpp:String.raw`
+#ifdef UNICODE
+#define CreateFile  CreateFileW¦w
+#else
+#define CreateFile  CreateFileA
+#endif`},
+
+countof:{file:'countof_demo.cpp · 第 8–21 行',full:'countof_demo.cpp',start:8,cpp:String.raw`
+    wchar_t szPath[MAX_PATH];          // MAX_PATH = 260 个字符
+    printf("sizeof(szPath)   = %zu\n", sizeof(szPath));    // 520（字节）¦size
+    printf("_countof(szPath) = %zu\n", _countof(szPath));  // 260（个）¦size
+
+    // 错：sizeof 得到的是 520（字节），函数会以为能写 520 个字符¦bad
+    // GetModuleFileNameW(nullptr, szPath, sizeof(szPath));¦bad
+
+    // 对：_countof 得到的是 260（元素个数）¦good
+    GetModuleFileNameW(nullptr, szPath, _countof(szPath));¦good
+    wprintf(L"exe : %s\n", szPath);¦good
+
+    // 安全版字符串函数，同样要“字符数”¦cpy
+    wcscpy_s(szPath, _countof(szPath), L"C:\\Temp");¦cpy
+    wprintf(L"copy: %s\n", szPath);¦cpy`},
+
+utf8:{file:'utf8_convert_demo.cpp · 第 5–21 行',full:'utf8_convert_demo.cpp',start:5,cpp:String.raw`
+std::wstring Utf8ToWide(const std::string& utf8) {
+    int cchWide = MultiByteToWideChar(CP_UTF8, 0,  // 第 1 次：问长度¦ask
+        utf8.data(), (int)utf8.size(), nullptr, 0);¦ask
+    if (cchWide == 0) return L"";
+    std::wstring wide(cchWide, L'\0');             // 准备空间¦alloc
+    MultiByteToWideChar(CP_UTF8, 0,                 // 第 2 次：真转换¦conv
+        utf8.data(), (int)utf8.size(), &wide[0], cchWide);¦conv
+    return wide;
+}
+
+int wmain() {
+    std::string utf8 = "\xE4\xBD\xA0\xE5\xA5\xBD";  // “你好”的 UTF-8¦in
+    std::wstring wide = Utf8ToWide(utf8);
+    printf("UTF-8 bytes : %zu\n", utf8.size());¦print
+    printf("UTF-16 units: %zu\n", wide.size());¦print
+    printf("first char  : U+%04X\n", (unsigned)wide[0]);¦print
+}`},
+
+create:{file:'create_close_demo.cpp · 第 5–21 行',full:'create_close_demo.cpp',start:5,cpp:String.raw`
+    // 创建一个事件对象（一种内核对象）
+    HANDLE hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);¦ev
+    if (hEvent == nullptr) {                    // 失败返回 NULL¦evchk
+        printf("CreateEventW failed, error = %lu\n", GetLastError());¦evchk
+        return 1;¦evchk
+    }¦evchk
+    HANDLE hFile = CreateFileW(L"log.txt", GENERIC_WRITE, 0,¦fi
+        nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);¦fi
+    if (hFile == INVALID_HANDLE_VALUE) {        // 失败返回 -1¦fichk
+        printf("CreateFileW failed, error = %lu\n", GetLastError());¦fichk
+        CloseHandle(hEvent);                    // 别忘了已经拿到的¦fichk
+        return 1;¦fichk
+    }¦fichk
+    printf("hEvent = %p, hFile = %p\n", hEvent, hFile);
+    CloseHandle(hFile);   hFile  = nullptr;     // 关掉，并把变量清空¦cf
+    CloseHandle(hEvent);  hEvent = nullptr;¦ce
+    printf("closed.\n");¦ce`},
+
+leak:{file:'handle_leak_demo.cpp',full:'handle_leak_demo.cpp',cpp:String.raw`
+#include <windows.h>
+#include <cstdio>
+
+int wmain() {
+    for (int i = 0; i < 100000; ++i) {¦loop
+        HANDLE hEvent = CreateEventW(nullptr,¦loop
+            FALSE, FALSE, nullptr);¦loop
+        // 忘了 CloseHandle(hEvent);¦loop
+    }¦loop
+    printf("Look at Task Manager...\n");¦wait
+    getchar();¦wait
+    return 0;
+}`},
+
+single:{file:'single_instance.cpp',full:'single_instance.cpp',cpp:String.raw`
+#include <windows.h>
+#include <cstdio>
+
+int wmain() {
+    // 名字要独特：公司名.程序名，或者干脆用 GUID
+    HANDLE hMutex = CreateMutexW(nullptr, FALSE,¦create
+        L"WcpCourse.Day01.SingleInstance");¦create
+    if (hMutex == nullptr) return 1;               // 创建失败¦create
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {  // 对象早就在¦exists
+        printf("Already running. Bye.\n");¦exists
+        CloseHandle(hMutex);¦exists
+        return 0;¦exists
+    }
+    printf("First instance. Press Enter to quit...\n");¦first
+    getchar();                   // 不按回车，对象就一直在¦first
+    CloseHandle(hMutex);
+    return 0;
+}`},
+
+inherit:{file:'inherit_demo.cpp · 节选',full:'inherit_demo.cpp',start:16,cpp:String.raw`
+    SECURITY_ATTRIBUTES sa = { sizeof(sa) };
+    sa.bInheritHandle = TRUE;     // 开关 1：允许继承¦sw1
+    HANDLE hEvent = CreateEventW(&sa, TRUE, FALSE, nullptr);¦sw1
+@30
+    if (!CreateProcessW(nullptr, szCmd, nullptr, nullptr,¦sw2
+            TRUE,                 // 开关 2：bInheritHandles¦sw2
+            0, nullptr, nullptr, &si, &pi)) {¦sw2`},
+
+dup:{file:'duplicate_demo.cpp · 第 12–18 行',full:'duplicate_demo.cpp',start:12,cpp:String.raw`
+    HANDLE hProcessT = GetCurrentProcess();¦dst
+    HANDLE hInT = nullptr;           // 复制之后的句柄值¦out
+    DuplicateHandle(
+        GetCurrentProcess(), hMapping,  // 源：我自己的句柄¦src
+        hProcessT, &hInT,               // 目标：进程 T¦dst
+        FILE_MAP_READ,                  // 只给读权限¦acc
+        FALSE, 0);`}
+};
+/*FULL-BEGIN*/const FULL={
+"countof_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n#include \u003ccstdlib\u003e\n#include \u003cclocale\u003e\n\nint wmain() {\n    setlocale(LC_ALL, \"\");             // 让控制台能正确显示中文\n    wchar_t szPath[MAX_PATH];          // MAX_PATH = 260 个字符\n    printf(\"sizeof(szPath)   = %zu\\n\", sizeof(szPath));    // 520（字节）\n    printf(\"_countof(szPath) = %zu\\n\", _countof(szPath));  // 260（个）\n\n    // 错：sizeof 得到的是 520（字节），函数会以为能写 520 个字符\n    // GetModuleFileNameW(nullptr, szPath, sizeof(szPath));\n\n    // 对：_countof 得到的是 260（元素个数）\n    GetModuleFileNameW(nullptr, szPath, _countof(szPath));\n    wprintf(L\"exe : %s\\n\", szPath);\n\n    // 安全版字符串函数，同样要“字符数”\n    wcscpy_s(szPath, _countof(szPath), L\"C:\\\\Temp\");\n    wprintf(L\"copy: %s\\n\", szPath);\n    return 0;\n}\n",
+"create_close_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n\nint wmain() {\n    // 创建一个事件对象（一种内核对象）\n    HANDLE hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);\n    if (hEvent == nullptr) {                    // 失败返回 NULL\n        printf(\"CreateEventW failed, error = %lu\\n\", GetLastError());\n        return 1;\n    }\n    HANDLE hFile = CreateFileW(L\"log.txt\", GENERIC_WRITE, 0,\n        nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);\n    if (hFile == INVALID_HANDLE_VALUE) {        // 失败返回 -1\n        printf(\"CreateFileW failed, error = %lu\\n\", GetLastError());\n        CloseHandle(hEvent);                    // 别忘了已经拿到的\n        return 1;\n    }\n    printf(\"hEvent = %p, hFile = %p\\n\", hEvent, hFile);\n    CloseHandle(hFile);   hFile  = nullptr;     // 关掉，并把变量清空\n    CloseHandle(hEvent);  hEvent = nullptr;\n    printf(\"closed.\\n\");\n    return 0;\n}\n",
+"duplicate_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n\nint wmain() {\n    // 一块 4096 字节的共享内存（文件映射对象），可读可写\n    HANDLE hMapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr,\n        PAGE_READWRITE, 0, 4096, nullptr);\n    if (hMapping == nullptr) return 1;\n\n    // 真实场景里，目标是另一个进程 T（用 OpenProcess 打开）；\n    // 为了让程序能单独运行，这里的“目标进程”就用自己\n    HANDLE hProcessT = GetCurrentProcess();\n    HANDLE hInT = nullptr;           // 复制之后的句柄值\n    DuplicateHandle(\n        GetCurrentProcess(), hMapping,  // 源：我自己的句柄\n        hProcessT, \u0026hInT,               // 目标：进程 T\n        FILE_MAP_READ,                  // 只给读权限\n        FALSE, 0);\n    printf(\"hMapping = %p, hInT = %p\\n\", hMapping, hInT);\n\n    // 用只读的句柄去要“写”：失败，错误 5（拒绝访问）\n    void* p = MapViewOfFile(hInT, FILE_MAP_WRITE, 0, 0, 0);\n    if (p == nullptr)\n        printf(\"write view failed, error = %lu\\n\", GetLastError());\n    // 只要“读”：成功\n    p = MapViewOfFile(hInT, FILE_MAP_READ, 0, 0, 0);\n    printf(\"read  view: %s\\n\", p ? \"OK\" : \"failed\");\n    if (p) UnmapViewOfFile(p);\n\n    CloseHandle(hInT);\n    CloseHandle(hMapping);\n    return 0;\n}\n",
+"format_message_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n#include \u003cclocale\u003e\n\nvoid PrintError(DWORD dwError) {\n    LPWSTR pszText = nullptr;          // 由系统分配，用完要还\n    DWORD cchText = FormatMessageW(\n        FORMAT_MESSAGE_FROM_SYSTEM |       // 去系统的说明表里查\n        FORMAT_MESSAGE_ALLOCATE_BUFFER |   // 缓冲区让系统来分配\n        FORMAT_MESSAGE_IGNORE_INSERTS,     // 不处理 %1 这类占位符\n        nullptr, dwError,\n        MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),\n        (LPWSTR)\u0026pszText,                  // 传的是指针的地址\n        0, nullptr);\n    if (cchText == 0) {\n        wprintf(L\"error %lu: (no description)\\n\", dwError);\n        return;\n    }\n    wprintf(L\"error %lu: %s\", dwError, pszText);\n    LocalFree(pszText);                // 第 6 行要的内存，在这里还\n}\n\nint wmain() {\n    setlocale(LC_ALL, \"\");             // 让控制台能正确显示中文\n    HANDLE hFile = CreateFileW(L\"C:\\\\nothing.txt\", GENERIC_READ, 0,\n        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);\n    if (hFile == INVALID_HANDLE_VALUE) {\n        PrintError(GetLastError());    // 把错误码交给 PrintError\n        return 1;\n    }\n    CloseHandle(hFile);\n    return 0;\n}\n",
+"handle_leak_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n\nint wmain() {\n    for (int i = 0; i \u003c 100000; ++i) {\n        HANDLE hEvent = CreateEventW(nullptr,\n            FALSE, FALSE, nullptr);\n        // 忘了 CloseHandle(hEvent);\n    }\n    printf(\"Look at Task Manager...\\n\");\n    getchar();\n    return 0;\n}\n",
+"inherit_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n#include \u003ccstdlib\u003e\n\nint wmain(int argc, wchar_t* argv[]) {\n    if (argc == 2) {   // 子进程：命令行里带着父进程告诉它的句柄值\n        HANDLE hEvent = (HANDLE)(ULONG_PTR)wcstoull(argv[1], nullptr, 16);\n        printf(\"child : got handle %p\\n\", hEvent);\n        if (!SetEvent(hEvent))\n            printf(\"child : SetEvent failed, error = %lu\\n\", GetLastError());\n        CloseHandle(hEvent);\n        return 0;\n    }\n\n    // 父进程\n    SECURITY_ATTRIBUTES sa = { sizeof(sa) };\n    sa.bInheritHandle = TRUE;     // 开关 1：允许继承\n    HANDLE hEvent = CreateEventW(\u0026sa, TRUE, FALSE, nullptr);\n    if (hEvent == nullptr) return 1;\n\n    // 用命令行把句柄值告诉子进程（子进程就是本程序自己）\n    wchar_t szExe[MAX_PATH];\n    GetModuleFileNameW(nullptr, szExe, _countof(szExe));\n    wchar_t szCmd[MAX_PATH + 64];\n    swprintf_s(szCmd, _countof(szCmd), L\"\\\"%s\\\" %llx\",\n        szExe, (unsigned long long)(ULONG_PTR)hEvent);\n\n    STARTUPINFOW si = { sizeof(si) };\n    PROCESS_INFORMATION pi = {};\n    if (!CreateProcessW(nullptr, szCmd, nullptr, nullptr,\n            TRUE,                 // 开关 2：bInheritHandles\n            0, nullptr, nullptr, \u0026si, \u0026pi)) {\n        printf(\"CreateProcessW failed, error = %lu\\n\", GetLastError());\n        CloseHandle(hEvent);\n        return 1;\n    }\n    printf(\"parent: started child, handle = %p\\n\", hEvent);\n    if (WaitForSingleObject(hEvent, 5000) == WAIT_OBJECT_0)\n        printf(\"parent: child set the event!\\n\");\n    else\n        printf(\"parent: timeout\\n\");\n    CloseHandle(pi.hThread);\n    CloseHandle(pi.hProcess);\n    CloseHandle(hEvent);\n    return 0;\n}\n",
+"last_error_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n\nint wmain() {\n    HANDLE hFile = CreateFileW(L\"C:\\\\nothing.txt\", GENERIC_READ, 0,\n        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);\n    if (hFile == INVALID_HANDLE_VALUE) {\n        DWORD dwError = GetLastError();      // 失败后立刻取\n        printf(\"CreateFileW failed, error = %lu\\n\", dwError);\n        return 1;\n    }\n    CloseHandle(hFile);\n    return 0;\n}\n",
+"my_divide_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n#include \u003cclocale\u003e\n\nvoid PrintError(DWORD dwError) {\n    LPWSTR pszText = nullptr;          // 由系统分配，用完要还\n    DWORD cchText = FormatMessageW(\n        FORMAT_MESSAGE_FROM_SYSTEM |       // 去系统的说明表里查\n        FORMAT_MESSAGE_ALLOCATE_BUFFER |   // 缓冲区让系统来分配\n        FORMAT_MESSAGE_IGNORE_INSERTS,     // 不处理 %1 这类占位符\n        nullptr, dwError,\n        MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),\n        (LPWSTR)\u0026pszText,                  // 传的是指针的地址\n        0, nullptr);\n    if (cchText == 0) {\n        wprintf(L\"error %lu: (no description)\\n\", dwError);\n        return;\n    }\n    wprintf(L\"error %lu: %s\", dwError, pszText);\n    LocalFree(pszText);                // 第 6 行要的内存，在这里还\n}\n\nBOOL MyDivide(int a, int b, int* pResult) {\n    if (b == 0 || pResult == nullptr) {\n        SetLastError(ERROR_INVALID_PARAMETER);  // 87\n        return FALSE;\n    }\n    *pResult = a / b;\n    return TRUE;\n}\n\nint wmain() {\n    setlocale(LC_ALL, \"\");             // 让控制台能正确显示中文\n    int result = 0;\n    if (!MyDivide(10, 0, \u0026result)) {   // 和调用系统 API 一模一样\n        PrintError(GetLastError());\n        return 1;\n    }\n    printf(\"result = %d\\n\", result);\n    return 0;\n}\n",
+"single_instance.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n\nint wmain() {\n    // 名字要独特：公司名.程序名，或者干脆用 GUID\n    HANDLE hMutex = CreateMutexW(nullptr, FALSE,\n        L\"WcpCourse.Day01.SingleInstance\");\n    if (hMutex == nullptr) return 1;               // 创建失败\n    if (GetLastError() == ERROR_ALREADY_EXISTS) {  // 对象早就在\n        printf(\"Already running. Bye.\\n\");\n        CloseHandle(hMutex);\n        return 0;\n    }\n    printf(\"First instance. Press Enter to quit...\\n\");\n    getchar();                   // 不按回车，对象就一直在\n    CloseHandle(hMutex);\n    return 0;\n}\n",
+"utf8_convert_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n#include \u003cstring\u003e\n\nstd::wstring Utf8ToWide(const std::string\u0026 utf8) {\n    int cchWide = MultiByteToWideChar(CP_UTF8, 0,  // 第 1 次：问长度\n        utf8.data(), (int)utf8.size(), nullptr, 0);\n    if (cchWide == 0) return L\"\";\n    std::wstring wide(cchWide, L\u0027\\0\u0027);             // 准备空间\n    MultiByteToWideChar(CP_UTF8, 0,                 // 第 2 次：真转换\n        utf8.data(), (int)utf8.size(), \u0026wide[0], cchWide);\n    return wide;\n}\n\nint wmain() {\n    std::string utf8 = \"\\xE4\\xBD\\xA0\\xE5\\xA5\\xBD\";  // “你好”的 UTF-8\n    std::wstring wide = Utf8ToWide(utf8);\n    printf(\"UTF-8 bytes : %zu\\n\", utf8.size());\n    printf(\"UTF-16 units: %zu\\n\", wide.size());\n    printf(\"first char  : U+%04X\\n\", (unsigned)wide[0]);\n}\n",
+"wchar_demo.cpp":"#include \u003ccstdio\u003e\n#include \u003ccstring\u003e\n#include \u003ccwchar\u003e\n\nint wmain() {\n    wchar_t s[] = L\"你好\";\n    printf(\"wcslen(s) = %zu\\n\", wcslen(s));   // 字符数\n    printf(\"sizeof(s) = %zu\\n\", sizeof(s));   // 字节数\n\n    char a[] = \"你好abc\";                      // 老式写法，对比一下\n    printf(\"strlen(a) = %zu\\n\", strlen(a));\n    return 0;\n}\n"
+};/*FULL-END*/
+</script>
+
+
+<div class="overlay" id="ov"><h2>全部页面（点击跳转，按 O 或 Esc 关闭）</h2><div class="ovgrid"></div></div>
+<div class="overlay" id="help"><h2>演示快捷键</h2><div class="keys">
+<kbd>→ / 空格 / PageDown / 单击</kbd><span>下一步（翻页笔的“下一页”也可以）</span>
+<kbd>← / PageUp</kbd><span>上一步</span>
+<kbd>R</kbd><span>本页动画从头重播</span>
+<kbd>O</kbd><span>页面总览，点击跳转</span>
+<kbd>F</kbd><span>全屏 / 退出全屏</span>
+<kbd>B 或 .</kbd><span>黑屏（再按一次恢复）</span>
+<kbd>Home / End</kbd><span>第一页 / 最后一页</span>
+<kbd>H 或 ?</kbd><span>打开 / 关闭这张说明</span>
+</div><p style="font-size:22px;color:#77736b;margin-top:30px">底部的短横线表示本页还剩几步动画；刷新页面会停在原来的位置。代码都是 C++，可在 Visual Studio 中直接编译（示例在 Day01_code 文件夹）。</p></div>
+<div id="black"></div>
+</main></div>
+<script>
+(function(){
+const deck=document.getElementById('deck');
+const slides=[...deck.querySelectorAll('.slide')];
+const SECS=['这个系列','出错了怎么办','字符与 Unicode','内核对象与句柄','总结'];
+let page=0, step=0;
+
+/* ---------- course map ---------- */
+const MAP=[
+ [['阶段一','地基与进程',['程序员必读','进程','作业与线程'],1],
+  ['阶段二','让线程配合',['线程调度与用户方式同步','用内核对象同步','线程池、纤程、内存结构'],4],
+  ['阶段三','内存',['虚拟内存','线程栈与内存映射文件','堆与 DLL'],7],
+  ['阶段四','进阶与收尾',['TLS 与 DLL 注入','结构化异常处理','窗口与全系列总结'],10]]];
+const TODAY=1;
+deck.querySelectorAll('[data-map]').forEach(m=>{
+  m.innerHTML=MAP[+m.dataset.map].map(([si,h,ls,start])=>`<div class="stg"><div class="si">${si}</div><h2>${h}</h2>${
+    ls.map((t,i)=>{const no=start+i;const c=no<TODAY?'past':no===TODAY?'today':'';const st=no<TODAY?'已学':no===TODAY?'今天':'';
+      return `<div class="les ${c}"><span class="no">${String(no).padStart(2,'0')}</span><span>${t}</span><span class="st">${st}</span></div>`}).join('')}</div>`).join('');
+});
+
+/* ---------- code highlighting (C++) ---------- */
+const KW=new Set('return if else while for const auto using namespace class public private struct new this nullptr true false sizeof void int unsigned char long bool double'.split(' '));
+const TY=new Set('HANDLE DWORD BOOL LPWSTR wchar_t size_t std string wstring SECURITY_ATTRIBUTES'.split(' '));
+const MACRO=/^(TRUE|FALSE|NULL|INVALID_HANDLE_VALUE|[A-Z][A-Z0-9]*_[A-Z0-9_]+)$/;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src){
+  let out='',i=0;const n=src.length;let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if(rest.startsWith('//')){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(rest.startsWith('/*')){const j=rest.indexOf('*/');const k=j<0?rest.length:j+2;out+=`<span class="cm">${esc(rest.slice(0,k))}</span>`;i+=k;continue}
+    if((m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+[xX]?[0-9A-Fa-f]*L?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0];
+      if((w==='L')&&(src[i+1]==='"'||src[i+1]==="'")){let q=src[i+1],j=i+2;while(j<n&&src[j]!==q){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+      let cls='';if(KW.has(w))cls='kw';else if(TY.has(w))cls='ty';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+function buildCode(box){
+  const src=CODE[box.dataset.code];
+  if(!src){box.textContent='missing code: '+box.dataset.code;return}
+  const tabs=document.createElement('div');tabs.className='tabs';
+  tabs.innerHTML=`<span class="tab ${src.cls||''}">${src.file||'C++'}</span>`+
+    (src.full?`<button class="copy" data-full="${src.full}" title="复制 ${src.full} 的完整代码，粘贴进 Visual Studio 即可运行">复制完整程序</button>`:'');
+  box.append(tabs);
+  const pre=document.createElement('pre');pre.className='code';
+  const lines=src.cpp.replace(/^\n+/,'').replace(/\s+$/,'').split('\n');
+  if(lines.length===1&&!src.start)pre.classList.add('nonum');
+  let no=(src.start||1)-1;
+  pre.innerHTML=lines.map(ln=>{
+    const g=ln.match(/^@(\d+)\s*$/);
+    if(g){no=+g[1]-1;return `<div class="cl gap" data-tags=""><span class="n">⋮</span><span class="c"> </span></div>`}
+    no++;
+    const p=ln.indexOf('¦');const tags=p>=0?ln.slice(p+1).trim():'';const code=(p>=0?ln.slice(0,p):ln).replace(/\s+$/,'');
+    return `<div class="cl" data-tags="${tags}"><span class="n">${no}</span><span class="c">${hilite(code)||' '}</span></div>`}).join('');
+  box.append(pre);
+}
+function copyText(s){
+  const fallback=()=>{const ta=document.createElement('textarea');ta.value=s;ta.style.cssText='position:fixed;left:-9999px';document.body.append(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove()};
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).catch(fallback);return}}catch(e){}
+  fallback();
+}
+deck.addEventListener('click',e=>{
+  const b=e.target.closest('button.copy');if(!b)return;
+  e.stopPropagation();const s=FULL[b.dataset.full];
+  if(s){copyText(s.replace(/\n/g,'\r\n'));b.textContent='已复制：'+b.dataset.full;b.classList.add('done');
+    setTimeout(()=>{b.textContent='复制完整程序';b.classList.remove('done')},2200)}
+  b.blur();
+},true);
+
+/* ---------- step machinery ---------- */
+function parseMap(s){return s.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf(':');return [parseInt(x.slice(0,i),10),x.slice(i+1).trim()]}).sort((a,b)=>a[0]-b[0])}
+function pick(list,st){let v=null;for(const [k,val] of list){if(k<=st)v=val;else break}return v}
+function parseRange(s){const i=s.indexOf('-');if(i<0)return [+s,Infinity];const a=s.slice(0,i),b=s.slice(i+1);return [a===''?0:+a,b===''?Infinity:+b]}
+function countSteps(sl){
+  if(sl.dataset.steps)return +sl.dataset.steps;
+  let mx=0;
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);mx=Math.max(mx,a,isFinite(b)?b:0)});
+  sl.querySelectorAll('[data-c],[data-hl]').forEach(e=>{for(const at of ['c','hl']){if(e.dataset[at])parseMap(e.dataset[at]).forEach(([k])=>mx=Math.max(mx,k))}});
+  sl.querySelectorAll('[data-t]').forEach(e=>Object.keys(JSON.parse(e.dataset.t)).forEach(k=>mx=Math.max(mx,+k)));
+  return mx;
+}
+function applyCode(box,st){
+  const v=box.dataset.hl?pick(parseMap(box.dataset.hl),st):null;
+  let tags=[],col='';
+  if(v&&v!=='-'){const parts=v.split('/');tags=parts[0].split(',').map(s=>s.trim());col=parts[1]||''}
+  box.querySelectorAll('pre.code').forEach(pre=>{
+    let any=false;
+    pre.querySelectorAll('.cl').forEach(cl=>{const ts=cl.dataset.tags.split(',');const on=tags.length>0&&tags.some(t=>ts.includes(t));
+      cl.className='cl'+(on?' hl'+(col?' '+col:''):'');if(on)any=true});
+    pre.classList.toggle('focus',any);
+  });
+}
+function setCls(e,m,st){
+  /* SVG 元素的 className 是对象，用 classList 处理 */
+  m.forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&e.classList.remove(c)));
+  if(e.dataset.base)e.dataset.base.split(/\s+/).forEach(c=>c&&e.classList.add(c));
+  const v=pick(m,st);if(v)v.split(/\s+/).forEach(c=>c&&e.classList.add(c));
+}
+function apply(sl,st){
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);e.classList.toggle('off',!(st>=a&&st<=b))});
+  sl.querySelectorAll('[data-c]').forEach(e=>setCls(e,parseMap(e.dataset.c),st));
+  sl.querySelectorAll('[data-t]').forEach(e=>{const o=JSON.parse(e.dataset.t);let v=null;Object.keys(o).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k<=st)v=o[k]});if(v!==null&&e.innerHTML!==v)e.innerHTML=v});
+  sl.querySelectorAll('[data-code]').forEach(b=>applyCode(b,st));
+}
+
+/* ---------- init ---------- */
+deck.querySelectorAll('[data-code]').forEach(buildCode);
+/* 记住元素原本的 class，data-c 里出现过的 class 才会被切换 */
+deck.querySelectorAll('[data-c]').forEach(e=>{const used=new Set();parseMap(e.dataset.c).forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&used.add(c)));
+  e.dataset.base=[...e.classList].filter(c=>used.has(c)).join(' ')});
+const steps=slides.map(countSteps);
+const secBox=deck.querySelector('#top .secs');
+secBox.innerHTML=SECS.map((s,i)=>`<span class="sec" data-i="${i+1}">${s}</span>`).join('');
+const dotsBox=deck.querySelector('#foot .dots'),pgBox=deck.querySelector('#foot .pg');
+const ov=document.getElementById('ov'),help=document.getElementById('help'),black=document.getElementById('black');
+ov.querySelector('.ovgrid').innerHTML=slides.map((s,i)=>{const h=s.querySelector('h1');const t=s.dataset.title||(h?h.textContent:'');return `<button data-go="${i}"><b>${String(i+1).padStart(2,'0')}</b>${t}</button>`}).join('');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');e.stopPropagation();if(b){ov.classList.remove('show');show(+b.dataset.go,0,false)}});
+help.addEventListener('click',e=>{e.stopPropagation();help.classList.remove('show')});
+
+function show(p,s,animate){
+  const changed=p!==page;
+  page=Math.max(0,Math.min(slides.length-1,p));
+  step=Math.max(0,Math.min(steps[page],s));
+  const instant=!animate||changed;
+  if(instant)deck.classList.add('instant');
+  slides.forEach((x,i)=>x.classList.toggle('active',i===page));
+  apply(slides[page],step);
+  const sl=slides[page],sec=+(sl.dataset.sec||0);
+  deck.classList.toggle('is-cover',sl.classList.contains('cover'));
+  secBox.querySelectorAll('.sec').forEach(x=>{const i=+x.dataset.i;x.classList.toggle('on',i===sec)});
+  dotsBox.innerHTML=Array.from({length:steps[page]},(_,i)=>`<span class="dot${i<step?' on':''}"></span>`).join('');
+  pgBox.textContent=`${page+1} / ${slides.length}`;
+  ov.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===page));
+  try{history.replaceState(null,'',`#${page+1}.${step}`)}catch(e){}
+  if(instant){void deck.offsetWidth;requestAnimationFrame(()=>requestAnimationFrame(()=>deck.classList.remove('instant')))}
+}
+function next(){if(step<steps[page])show(page,step+1,true);else if(page<slides.length-1)show(page+1,0,false)}
+function prev(){if(step>0)show(page,step-1,true);else if(page>0)show(page-1,steps[page-1],false)}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){}}
+function resize(){deck.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key;
+  if(ov.classList.contains('show')||help.classList.contains('show')){if(['Escape','o','O','h','H','?'].includes(k)){ov.classList.remove('show');help.classList.remove('show')}return}
+  if(black.classList.contains('show')&&!['b','B','.'].includes(k)){black.classList.remove('show');return}
+  if([' ','ArrowRight','ArrowDown','PageDown','Enter'].includes(k)){e.preventDefault();next()}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();prev()}
+  else if(k==='Home'){e.preventDefault();show(0,0,false)}
+  else if(k==='End'){e.preventDefault();show(slides.length-1,0,false)}
+  else if(k==='f'||k==='F'){full()}
+  else if(k==='r'||k==='R'){show(page,0,false)}
+  else if(k==='o'||k==='O'){ov.classList.add('show')}
+  else if(k==='b'||k==='B'||k==='.'){black.classList.toggle('show')}
+  else if(k==='h'||k==='H'||k==='?'){help.classList.add('show')}
+});
+deck.addEventListener('click',e=>{if(e.target.closest('.overlay,a,button'))return;next()});
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);
+resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={show,steps,slides};
+})();
+</script>
+</body>
+</html>

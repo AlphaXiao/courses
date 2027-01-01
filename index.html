@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>编程课件库 · 筱可爱233</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#242729;--line:#deded7;--gold:#ffd567}
+body{margin:0;color:var(--ink);background:#faf9f5;font:16px/1.55 "Microsoft YaHei","PingFang SC",sans-serif}
+main{width:min(1080px,90%);margin:0 auto 50px}
+header{display:flex;align-items:center;justify-content:space-between;padding:38px 3% 30px 1%}
+.author{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px}
+.author svg{width:30px}
+h1{font-size:clamp(42px,5vw,62px);letter-spacing:.025em;line-height:1.2;margin:15px 0}
+h1 span{background:linear-gradient(transparent 75%,var(--gold) 75%,var(--gold) 94%,transparent 94%)}
+.summary{color:#656663;display:flex;gap:12px;align-items:center;font-size:16px}
+.summary b{font:700 19px Consolas,monospace;color:var(--ink)}
+.summary i{width:4px;height:4px;border-radius:50%;background:#979792}
+.art{width:min(42%,390px)}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+a{color:inherit;text-decoration:none}
+nav a{display:flex;align-items:center;justify-content:center;gap:12px;background:white;border:1px solid #d7d7d0;border-radius:14px;padding:20px 0;font-size:clamp(16px,1.75vw,20px);font-weight:bold}
+nav a[aria-current]{background:var(--ink);border-color:var(--ink);color:white}
+nav svg{width:32px;height:32px;stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+nav a:hover,.lessons a:hover{border-color:var(--ink)}
+a:focus-visible{outline:3px solid #1975bc;outline-offset:3px}
+.heading{display:flex;align-items:baseline;justify-content:space-between;margin:34px 0 16px}
+h2{font-size:21px;margin:0}
+.heading span{color:#646660;font-size:14px}
+.lessons{display:grid;grid-template-columns:repeat(2,1fr);gap:12px 16px;list-style:none;padding:0;margin:0}
+.lessons a{display:flex;align-items:center;gap:14px;padding:17px 20px;height:100%;border:1px solid var(--line);border-radius:12px;background:white;font-weight:600}
+.lessons a:hover{background:#fffdf5;box-shadow:0 2px 0 var(--ink);transform:translateY(-1px)}
+.day{color:#666862;font:600 14px Consolas,monospace;white-space:nowrap;letter-spacing:.02em;border-right:1px solid var(--line);padding-right:15px}
+.kind{margin-left:auto;border-radius:5px;padding:3px 7px;color:#22634f;background:#e3f5ec;font:600 12px/1.45 "Microsoft YaHei",sans-serif;white-space:nowrap}
+.pdf{color:#994932;background:#ffede5;font-family:Consolas,monospace}
+.lessons svg{width:17px;height:17px;flex:none}
+@media(max-width:840px){
+.lessons{grid-template-columns:1fr}
+nav a{gap:6px;font-size:16px}
+nav svg{width:27px}
+}
+@media(max-width:650px){
+main{width:92%}
+header{padding:32px 0 25px}
+h1{font-size:8vw;margin:11px 0}
+.author{font-size:13px;gap:5px}
+.author svg{width:23px}
+.summary{font-size:13px;gap:7px}
+.summary b{font-size:15px}
+.art{width:49%}
+nav{gap:6px}
+nav a{flex-direction:column;font-size:clamp(11px,3.1vw,16px);padding:12px 0;border-radius:10px;gap:5px}
+.heading{margin:24px 0 12px}
+h2{font-size:18px}
+.heading span{font-size:12px}
+.lessons{gap:9px}
+.lessons a{gap:8px;padding:15px 11px;font-size:14px}
+.day{padding-right:8px;font-size:12px}
+.kind{font-size:11px;padding:2px 5px}
+.lessons svg{width:14px;height:14px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<div class="author"><svg viewBox="0 0 32 28" fill="none" stroke="#242729" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="28" height="20" rx="5" fill="#ffd567"/><path d="M10 1l4 5m8-5-4 5M10 14v4m12-4v4"/></svg>筱可爱233</div>
+<h1>编程<span>课件库</span></h1>
+<div class="summary"><span><b>3</b> 门课程</span><i></i><span><b>35</b> 份课件</span></div>
+</div>
+<svg class="art" viewBox="0 0 400 215" fill="none" stroke="#25282a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<defs>
+<pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse"><path d="M0 17V0H17" stroke="#deded5" stroke-width="1.3"/></pattern>
+<pattern id="keys" width="14" height="9" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="10" height="5" rx="1" fill="#25282a" stroke="none"/></pattern>
+</defs>
+<rect x="13" y="25" width="371" height="162" fill="url(#grid)" stroke="none"/>
+<path d="M19 187h362m-351 0H7m381 0h7"/>
+<path d="M254 151q55-18 57 5t43 4q15-10 11 12"/>
+<rect x="125" y="50" width="159" height="123" rx="11" fill="#ffd567"/>
+<path d="M264 71h10m-10 8h10m-10 8h10m-10 8h10"/>
+<rect x="114" y="50" width="141" height="123" rx="11" fill="#ffebaa"/>
+<rect x="126" y="62" width="117" height="83" rx="12" fill="#30383a"/>
+<path d="M137 82q0-10 10-10h19" stroke="#65716e"/>
+<path d="m167 92-14 12 14 12m35-24 14 12-14 12m-13-29-10 34" stroke="#94e6c5" stroke-width="5"/>
+<circle cx="134" cy="158" r="4" fill="#88ddbd"/>
+<path d="M188 157h50" stroke-width="5"/>
+<path d="M130 50Q130 28 144 12l21 14q16-5 32 0l20-15q10 21 6 39Z" fill="#fffdf5"/>
+<path d="m144 27 2-6 7 5m52 0 8-6 1 8" fill="#ffb38c" stroke-width="1.6"/>
+<path d="M162 36v3m33-3v3m-23 1q3 6 7 0 4 6 7 0"/>
+<path d="M145 49c-2-9 19-9 17 1v4c0 8-17 8-17 0Zm54 0c-2-9 19-9 17 1v4c0 8-17 8-17 0Z" fill="#fffdf5"/>
+<path d="M110 177h145l15 22v7H95v-7Z" fill="#efe9da"/>
+<path d="M95 199h175" stroke-width="2"/>
+<path d="M114 180h135l10 15H104Z" fill="url(#keys)" stroke="none"/>
+<rect x="156" y="189" width="53" height="6" rx="2" fill="#ffd567" stroke-width="1.8"/>
+<path d="M29 171h59q6 0 6 8t-6 8H29Z" fill="#8cceb6"/>
+<path d="M91 155H39q-7 0-7 8t7 8h52Z" fill="#fffdf5"/>
+<path d="M90 155H39q-7 0-7 8t7 8h51" stroke="#25282a" stroke-width="4"/>
+<path d="M45 163h35m-43 16h40" stroke-width="2"/>
+<path d="M46 121h33v22q0 12-12 12h-9q-12 0-12-12Zm33 5h6q13 0 7 11-3 5-13 5" fill="#ffc581"/>
+<path d="M55 112c-6-7 7-9 0-17m13 17c-6-7 7-9 0-17" stroke-width="2.5"/>
+<path d="M343 187q-1-16 19-16 17 0 17 16Z" fill="#ffebaa"/>
+<path d="m354 181 3-7M79 48l4 11 10 4-10 4-4 11-4-11-10-4 10-4Zm241 41 5 12 11 4-11 5-5 12-5-12-11-5 11-4Z" fill="#ffd567" stroke-width="2.5"/>
+<path d="m283 31 8-14m1 24 17-6M100 90h7m-3-4v8m239-48v12m-6-6h12"/>
+</svg>
+</header>
+<nav aria-label="课程选择">
+<a href="#algorithms"><svg viewBox="0 0 32 32" fill="#ffd567" aria-hidden="true"><path d="M16 9v7M6 23v-7h20v7" stroke="#bc963e"/><circle cx="16" cy="7" r="5"/><circle cx="6" cy="25" r="5"/><circle cx="26" cy="25" r="5"/></svg>25天算法必修课</a>
+<a href="#assembly"><svg viewBox="0 0 32 32" fill="#95ddbf" aria-hidden="true"><path d="M10 2v28m6-28v28m6-28v28M2 10h28M2 16h28M2 22h28" stroke="#68b29a"/><rect x="6" y="6" width="20" height="20" rx="3"/><rect x="11" y="11" width="10" height="10" rx="1"/></svg>汇编语言</a>
+<a href="#windows"><svg viewBox="0 0 32 32" fill="#a9cffc" aria-hidden="true"><path d="M2 5l12-2v11H2zM17 3l13-2v13H17zM2 17h12v11L2 26zM17 17h13v14l-13-2z"/></svg>Windows 核心编程</a>
+</nav>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="go" viewBox="0 0 18 18"><path d="M4 14 14 4M4 4h10v10" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+<section id="algorithms-list" aria-label="25天算法必修课"><div class="heading"><h2>25天算法必修课</h2><span>已更新 18 / 25 天</span></div><ol class="lessons">
+<li><a href="algorithms-01.pdf" target="_blank" rel="noopener"><span class="day">DAY 01</span>线性表与数组<span class="kind pdf">PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-02.pdf" target="_blank" rel="noopener"><span class="day">DAY 02</span>链表<span class="kind pdf">PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-03.pdf" target="_blank" rel="noopener"><span class="day">DAY 03</span>栈<span class="kind pdf">PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-04.pdf" target="_blank" rel="noopener"><span class="day">DAY 04</span>队列<span class="kind pdf">PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-05.pdf" target="_blank" rel="noopener"><span class="day">DAY 05</span>字符串<span class="kind pdf">PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-06.pdf" target="_blank" rel="noopener"><span class="day">DAY 06</span>哈希表<span class="kind pdf">PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-07.pdf" target="_blank" rel="noopener"><span class="day">DAY 07</span>查找算法<span class="kind pdf">PDF</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-08.html" target="_blank" rel="noopener"><span class="day">DAY 08</span>排序算法<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-09.html" target="_blank" rel="noopener"><span class="day">DAY 09</span>递归与分治<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-10.html" target="_blank" rel="noopener"><span class="day">DAY 10</span>树与二叉树<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-11.html" target="_blank" rel="noopener"><span class="day">DAY 11</span>搜索树<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-12.html" target="_blank" rel="noopener"><span class="day">DAY 12</span>堆<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-13.html" target="_blank" rel="noopener"><span class="day">DAY 13</span>字典树<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-14.html" target="_blank" rel="noopener"><span class="day">DAY 14</span>图<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-15.html" target="_blank" rel="noopener"><span class="day">DAY 15</span>双指针<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-16.html" target="_blank" rel="noopener"><span class="day">DAY 16</span>滑动窗口<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-17.html" target="_blank" rel="noopener"><span class="day">DAY 17</span>前缀和与差分<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="algorithms-18.html" target="_blank" rel="noopener"><span class="day">DAY 18</span>回溯算法<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+</ol></section>
+<section id="assembly-list" aria-label="汇编语言"><div class="heading"><h2>汇编语言</h2><span>已更新 5 / 12 天</span></div><ol class="lessons">
+<li><a href="assembly-01.html" target="_blank" rel="noopener"><span class="day">DAY 01</span>CPU 与寄存器<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="assembly-02.html" target="_blank" rel="noopener"><span class="day">DAY 02</span>数据表示与传输<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="assembly-03.html" target="_blank" rel="noopener"><span class="day">DAY 03</span>内存与寻址<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="assembly-04.html" target="_blank" rel="noopener"><span class="day">DAY 04</span>算术与位运算<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="assembly-05.html" target="_blank" rel="noopener"><span class="day">DAY 05</span>标志位与判断<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+</ol></section>
+<section id="windows-list" aria-label="Windows 核心编程"><div class="heading"><h2>Windows 核心编程</h2><span>全 12 天 · 已完结</span></div><ol class="lessons">
+<li><a href="windows-01.html" target="_blank" rel="noopener"><span class="day">DAY 01</span>程序员必读<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-02.html" target="_blank" rel="noopener"><span class="day">DAY 02</span>进程<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-03.html" target="_blank" rel="noopener"><span class="day">DAY 03</span>作业与线程<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-04.html" target="_blank" rel="noopener"><span class="day">DAY 04</span>线程调度与用户方式同步<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-05.html" target="_blank" rel="noopener"><span class="day">DAY 05</span>用内核对象同步线程<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-06.html" target="_blank" rel="noopener"><span class="day">DAY 06</span>线程池、纤程与内存结构<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-07.html" target="_blank" rel="noopener"><span class="day">DAY 07</span>虚拟内存<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-08.html" target="_blank" rel="noopener"><span class="day">DAY 08</span>线程栈与内存映射文件<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-09.html" target="_blank" rel="noopener"><span class="day">DAY 09</span>堆与 DLL<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-10.html" target="_blank" rel="noopener"><span class="day">DAY 10</span>线程局部存储与 DLL 注入<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-11.html" target="_blank" rel="noopener"><span class="day">DAY 11</span>结构化异常处理<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+<li><a href="windows-12.html" target="_blank" rel="noopener"><span class="day">DAY 12</span>窗口与全系列总结<span class="kind">网页</span><svg aria-hidden="true"><use href="#go"/></svg></a></li>
+</ol></section>
+</main>
+<script>
+const tabs = document.querySelectorAll('nav a');
+function showCourse(){
+  const current = Array.from(tabs).find(a => a.hash === location.hash) || tabs[0];
+  for (const tab of tabs) {
+    document.getElementById(tab.hash.slice(1)+'-list').hidden = tab !== current;
+    if (tab === current) tab.setAttribute('aria-current','page');
+    else tab.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('hashchange',showCourse);
+showCourse();
+</script>
+</body>
+</html>

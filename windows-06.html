@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天搞懂 Windows 核心编程 · Day 06 · 线程池、纤程与内存结构</title>
+<style>
+*{box-sizing:border-box;caret-color:transparent}
+:root{--red:#8b3343;--green:#11624c;--ink:#292d31;--dim:#656970;--sans:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Cascadia Mono","Liberation Mono",monospace}
+body{margin:0;background:#202020;color:var(--ink);font-family:var(--sans);overflow:hidden;user-select:none}
+#viewport{position:fixed;inset:0;display:grid;place-items:center;grid-template:100%/100%}
+#deck{width:1600px;height:900px;position:relative;background:white;overflow:hidden;flex:none;transform-origin:center center}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:hover{color:var(--red)}button:focus-visible{outline:3px solid #286da0}
+#top,#foot,#author-credit{position:absolute;z-index:8}
+#top{left:30px;right:30px;height:75px;padding:9px 0 10px;display:flex;align-items:flex-end;gap:9px;border-bottom:1px solid #e6e6e6}
+.sec{display:grid;gap:9px;min-width:166px}
+.navlabel{display:flex;align-items:center;justify-content:center;gap:6px;font-size:22px;line-height:1.15;font-weight:500;white-space:nowrap;height:28px;color:#787878}
+.on .navlabel{color:#303030;font-weight:800}
+.navlabel:before{content:"";width:10px;height:10px;border-radius:2px;background:var(--nav-color)}
+.navtrack{height:12px;display:flex;border-radius:2px;gap:2px}
+.navcell{flex:1;min-width:0;background:var(--nav-pale);transition:background .28s}
+.navcell.done{background:var(--nav-color)}
+.navcell.here,.navcell:hover{background:var(--nav-deep)}
+.nav-a{--nav-pale:#E3F5FF;--nav-color:#B4E3FF;--nav-deep:#286DA0}
+.nav-b{--nav-pale:#FFE8F0;--nav-color:#FFC7DB;--nav-deep:#8b3343}
+.nav-c{--nav-pale:#F1EBFF;--nav-color:#E1D4FF;--nav-deep:#7452A4}
+.nav-d{--nav-pale:#FFF7D6;--nav-color:#FFEAA6;--nav-deep:#765719}
+.nav-e{--nav-pale:#FFF0E5;--nav-color:#FFD6BC;--nav-deep:#9C582C}
+#author-credit{left:30px;top:84px;color:#ff0000;font:700 24px/1.25 var(--sans);pointer-events:none}
+#foot{left:30px;right:30px;bottom:0;height:46px;border-top:1px solid #e6e6e6;font-size:22px;color:#666;display:flex;align-items:center;justify-content:space-between}
+#foot>div,.dots{display:flex;align-items:center;gap:18px}.dots{gap:6px}
+.dots button{background:#e2e2e2;width:10px;height:10px;border-radius:50%}.dots .lit,.dots button:hover{background:var(--red)}
+.controls{position:absolute;left:50%;transform:translateX(-50%);font-size:19px;color:#888}
+.is-cover #top,.is-cover #foot{display:none}.is-cover #author-credit,#deck.open #author-credit{top:26px}
+#slide{position:absolute;inset:0;text-align:center}
+h1{font-size:52px;line-height:64px;margin:94px auto 6px;white-space:nowrap;max-width:1030px;width:fit-content}
+.sub{font-size:32px;line-height:44px;color:#666;white-space:nowrap}
+#stage{position:absolute;left:50px;top:228px;width:1500px;height:520px}
+svg{display:block;overflow:visible;width:100%;height:100%;font-family:var(--sans)}
+svg text{text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+#cap{font-size:33px;line-height:1.4;position:absolute;left:45px;right:45px;top:754px;height:84px;display:grid;place-items:center}
+#cap b{color:var(--red)}em{font-style:normal;font-weight:700;color:var(--green)}
+#cover{position:absolute;inset:0;display:none;text-align:center;padding-top:100px}
+.is-cover #cover{display:block}.is-cover #slide{display:none}
+.kicker{font-size:27px;letter-spacing:9px;color:#6e6e6e}
+.title{font-size:94px;line-height:1.17;font-weight:700;letter-spacing:3px;margin:28px 0 10px}
+.en{font-size:38px;color:#6e6e6e}.en:after{content:"";display:block;width:124px;height:5px;border-radius:3px;background:#e3f5ff;margin:25px auto}
+#art{height:325px;width:1320px;margin:0 auto 16px}
+.coverline{font-size:32px;color:#666}.series{font-size:23px;color:#666;position:absolute;bottom:37px;width:100%}
+#menu,#shade{position:absolute;display:none;inset:0;background:white;z-index:11;text-align:center;padding:62px 46px 30px}
+#deck.open #menu,#shade.on{display:block}#deck.open #author-credit{z-index:13}#shade{background:black;z-index:15}
+#menu h2{font-size:38px;margin:0 0 25px}.exit{position:absolute;top:30px;right:48px;color:#666;font-size:23px}
+.toc{display:grid;grid-template-columns:repeat(3,1fr);gap:5px 22px;text-align:left}.toc button{text-align:left;font-size:23px;padding:12px 10px;border-radius:7px;white-space:nowrap}.toc button:hover,.toc button.sel{background:var(--nav-pale)}.toc i{color:var(--nav-deep);font:22px var(--mono);margin-right:15px}
+.help{display:grid;grid-template-columns:repeat(2,1fr);width:1250px;margin:60px auto;text-align:left;gap:32px 70px;font-size:30px}.help b{display:inline-block;width:280px;color:#286da0}
+.map{display:grid;grid-template-columns:repeat(2,1fr);gap:52px 94px;margin:16px 66px;text-align:left}
+.phase{display:grid;grid-template-columns:170px 1fr;align-items:center;gap:30px}.phase small{font-size:22px;color:#777;display:block;margin-bottom:7px}.phase strong{font-size:30px}
+.lesson{display:flex;align-items:center;gap:14px;font-size:26px;min-height:65px;border-bottom:1px solid #eee}.lesson span{font:22px var(--mono);color:#a69b87}.lesson i{width:22px;height:22px;border-radius:4px;margin-left:auto}.lesson.today{font-weight:700;color:#286da0}
+.lab{height:524px;display:grid;grid-template-columns:950px 1fr;gap:33px;text-align:left;align-items:center}
+.file{display:flex;align-items:center;justify-content:space-between;background:#E3F5FF;border-radius:10px;height:55px;font:700 25px var(--mono);padding:0 21px}
+.file button{font:500 21px var(--sans);color:#225d85}
+pre{margin:14px 0 0;font:26px/1.47 var(--mono);tab-size:4}
+.line{height:1.47em;display:flex;align-items:center;white-space:pre;border-radius:6px;transition:background .3s}
+.line .num{width:63px;flex:none;text-align:right;padding-right:22px;color:#a4a5ae;font-size:.78em}.line.focus{background:#ffebf1}.line.focus .num{color:#8b3343;font-weight:700}
+.kw{color:#734394}.ty{color:#206894}.st{color:#10684c}.nu{color:#a35120}.cm{color:#7d8792}
+.labright{text-align:center}.labright h3{margin:0 0 22px;color:#555;font-size:28px;font-weight:500}.labright svg{height:350px}
+#sheet{display:none;position:absolute;inset:100px 100px 60px;background:#fff;z-index:30;padding:25px;box-shadow:0 0 0 1000px #0005;border-radius:16px}
+#sheet textarea{width:100%;height:610px;font:20px/1.5 var(--mono);border:0;padding:12px;background:#fafafa;user-select:text}
+#sheet button{float:right;font-size:25px;margin:12px}body.idle,body.idle *{cursor:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head>
+<body><div id="viewport"><main id="deck" class="is-cover">
+<div id="author-credit">B站up主筱可爱233制作</div><nav id="top"></nav>
+<div id="cover"><div class="kicker">WINDOWS SYSTEM PROGRAMMING</div><div class="title">线程池、纤程与内存结构</div><div class="en">Thread Pools, Fibers &amp; Memory Layout</div><div id="art"></div><div class="coverline">批量生成缩略图 · 定时更新进度 · 追踪内存地址</div><div class="series">12天搞懂 Windows 核心编程 · Day 06 · 第 11–13 章 · Windows 10 / 11 · x64</div></div>
+<section id="slide"><h1></h1><div class="sub"></div><div id="stage"></div><div id="cap"></div></section>
+<div id="foot"><button data-act="toc">12天搞懂 Windows 核心编程 · Day 06</button><div class="controls"><button data-act="prev">‹ 上一步</button><button data-act="next">下一步 ›</button><button data-act="reset">重演</button><button data-act="toc">目录</button><button data-act="full">全屏</button></div><div><div class="dots"></div><span class="pg"></span></div></div>
+<section id="menu"></section><div id="shade"></div><div id="sheet"><textarea readonly></textarea><button data-act="close">关闭</button></div>
+<noscript>请在 Chrome 或 Edge 中打开，启用 JavaScript 播放动画。</noscript></main></div>
+<script>
+(()=>{'use strict';
+const FULL={"fiber_demo.cpp": "#include <windows.h>\n#include <cstdio>\n\nLPVOID g_mainFiber;                         // 主纤程\nLPVOID g_workFiber;                         // 干活的纤程\n\nVOID WINAPI FiberFunc(LPVOID) {\n    for (int i = 1; i <= 3; i++) {\n        printf(\"  fiber: step %d\\n\", i);\n        SwitchToFiber(g_mainFiber);         // 自己让出来，切回主纤程\n    }\n    for (;;) SwitchToFiber(g_mainFiber);    // 防止误切回后入口函数返回\n}\n\nint wmain() {\n    g_mainFiber = ConvertThreadToFiber(nullptr); if (!g_mainFiber) return 1;\n    g_workFiber = CreateFiber(0, FiberFunc, nullptr);\n    if (!g_workFiber) { ConvertFiberToThread(); return 1; }\n    for (int i = 1; i <= 3; i++) {\n        printf(\"main: switch to fiber (%d)\\n\", i);\n        SwitchToFiber(g_workFiber);         // 切过去；它切回来，才继续\n    }\n    DeleteFiber(g_workFiber);\n    ConvertFiberToThread();\n    return 0;\n}\n", "mem_layout.cpp": "#include <windows.h>\n#include <cstdio>\n#include <cstdlib>\n\nint g_global = 1;                           // 全局变量\n\nint wmain() {\n    SYSTEM_INFO si;\n    GetSystemInfo(&si);\n    printf(\"page   : %lu\\n\", si.dwPageSize);\n    printf(\"gran.  : %lu\\n\", si.dwAllocationGranularity);\n    printf(\"low    : %p\\n\", si.lpMinimumApplicationAddress);\n    printf(\"high   : %p\\n\", si.lpMaximumApplicationAddress);\n\n    MEMORYSTATUSEX ms = { sizeof(ms) };\n    if (!GlobalMemoryStatusEx(&ms)) return 1;\n    printf(\"RAM (MB) : %llu\\n\", ms.ullTotalPhys >> 20);\n    printf(\"VA (GB)  : %llu\\n\", ms.ullTotalVirtual >> 30);\n\n    int  local = 2;                         // 局部变量：在栈上\n    int* heap = (int*)malloc(sizeof(int));\n    if (!heap) return 1;\n    printf(\"code    : %p\\n\", (void*)wmain);\n    printf(\"global  : %p\\n\", (void*)&g_global);\n    printf(\"heap    : %p\\n\", (void*)heap);\n    printf(\"stack   : %p\\n\", (void*)&local);\n    printf(\"API     : %p\\n\", (void*)GetTickCount64);\n    free(heap);\n    return 0;\n}\n", "pool_timer.cpp": "#include <windows.h>\n#include <cstdio>\n\nULONGLONG g_t0;                             // 开始的时刻\n\nVOID CALLBACK Tick(PTP_CALLBACK_INSTANCE, PVOID, PTP_TIMER) {\n    printf(\"tick at %4llu ms, thread %lu\\n\",\n           GetTickCount64() - g_t0, GetCurrentThreadId());\n}\n\nint wmain() {\n    PTP_TIMER timer = CreateThreadpoolTimer(Tick, nullptr, nullptr);\n    if (timer == nullptr) return 1;\n    g_t0 = GetTickCount64();\n\n    ULARGE_INTEGER t;\n    t.QuadPart = (ULONGLONG)(-500LL * 10000);    // 负数：从现在算起 500 毫秒\n    FILETIME due;\n    due.dwLowDateTime  = t.LowPart;\n    due.dwHighDateTime = t.HighPart;\n    SetThreadpoolTimer(timer, &due, 300, 0);     // 之后每 300 毫秒一次\n\n    Sleep(1600);                                 // 主线程干自己的事\n    SetThreadpoolTimer(timer, nullptr, 0, 0);    // 停下计时器\n    WaitForThreadpoolTimerCallbacks(timer, TRUE);\n    CloseThreadpoolTimer(timer);\n    return 0;\n}\n", "pool_work.cpp": "#include <windows.h>\n#include <cstdio>\n\nvolatile LONG g_n = 0;                      // 这是第几个任务\n\n// 线程池回调：系统会从池子里找一个线程来执行它\nVOID CALLBACK Job(PTP_CALLBACK_INSTANCE, PVOID, PTP_WORK) {\n    LONG id = InterlockedIncrement(&g_n);\n    printf(\"job %2ld on thread %5lu\\n\", id, GetCurrentThreadId());\n    Sleep(100);                             // 假装干了 100 毫秒的活\n}\n\nint wmain() {\n    // 把“要干的活”包成一个工作项\n    PTP_WORK work = CreateThreadpoolWork(Job, nullptr, nullptr);\n    if (work == nullptr) return 1;\n    for (int i = 0; i < 10; i++)\n        SubmitThreadpoolWork(work);         // 交 10 次，就执行 10 次\n    WaitForThreadpoolWorkCallbacks(work, FALSE);   // 等这 10 次全部干完\n    CloseThreadpoolWork(work);\n    printf(\"main is thread %lu\\n\", GetCurrentThreadId());\n    return 0;\n}\n"};
+const KW=new Set('return if else while for const auto using namespace class public private struct new this nullptr true false sizeof void int unsigned char long bool double'.split(' '));
+const TY=new Set('HANDLE DWORD BOOL LPWSTR wchar_t size_t std string wstring SECURITY_ATTRIBUTES'.split(' '));
+const MACRO=/^(TRUE|FALSE|NULL|INVALID_HANDLE_VALUE|[A-Z][A-Z0-9]*_[A-Z0-9_]+)$/;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src){
+  let out='',i=0;const n=src.length;let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if(rest.startsWith('//')){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(rest.startsWith('/*')){const j=rest.indexOf('*/');const k=j<0?rest.length:j+2;out+=`<span class="cm">${esc(rest.slice(0,k))}</span>`;i+=k;continue}
+    if((m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+[xX]?[0-9A-Fa-f]*L?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0];
+      if((w==='L')&&(src[i+1]==='"'||src[i+1]==="'")){let q=src[i+1],j=i+2;while(j<n&&src[j]!==q){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+      let cls='';if(KW.has(w))cls='kw';else if(TY.has(w))cls='ty';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+
+const $=s=>document.querySelector(s),deck=$('#deck'),stage=$('#stage'),slides=[],secs=['线程池','定时器','纤程','虚拟地址与内存','回顾与练习'];
+const I='#292d31',M='#606673',R='#922f44',G='#08674d',B='#286da0',V='#73519e',D='#f4f5f7',X='#e3f5ff',Y='#fff3bf',P='#ffe8f0',L='#f1ebff',O='#fff0e5',A='#def5eb',W='#fff';
+const pad=n=>String(n).padStart(2,'0'),rep=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+const t=(x,y,s,z=34,c=I,w=600,a='middle')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${c}" font-weight="${w}" style="text-anchor:${a}">${esc(String(s))}</text>`;
+const rect=(x,y,w,h,f=D,r=13)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" rx="${r}"/>`;
+const box=(x,y,w,h,s,f=D,z=34,c=I)=>rect(x,y,w,h,f)+t(x+w/2,y+h/2,s,z,c);
+const dot=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+const path=(d,c=M,w=4)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const line=(x,y,u,v,c=M,w=4)=>path(`M${x} ${y} L${u} ${v}`,c,w);
+function ar(x,y,u,v,c=R,w=5){let a=Math.atan2(v-y,u-x),b=Math.cos(a)*16,d=Math.sin(a)*16;return line(x,y,u,v,c,w)+path(`M${u-b+d*.8} ${v-d-b*.8} L${u} ${v} L${u-b-d*.8} ${v-d+b*.8}`,c,w)}
+const mv=(id,x,y,s)=>`<g data-key="${id}" style="transform:translate(${x}px,${y}px)">${s}</g>`;
+const svg=(s,w=1500,h=520)=>`<svg viewBox="0 0 ${w} ${h}" role="img">${s}</svg>`;
+const card=(x,y,w,h,a,b,f=X,c=I)=>rect(x,y,w,h,f)+t(x+w/2,y+h*.36,a,34,c)+t(x+w/2,y+h*.71,b,26,M,500);
+function photo(i,x,y,done=false,scale=1){
+let c=[B,V,'#ae7432',G,'#ae4b66','#58778f'][i%6],f=[X,L,Y,A,P,'#e5eef5'][i%6];
+return mv('img'+i,x,y,`<g transform="scale(${scale})">`+rect(-65,-50,130,100,f,12)+dot(32,-23,11,c)+`<path d="M-56 33L-21 -11L10 20L28 2L56 33Z" fill="${c}" opacity=".72"/>`+t(-43,-29,i+1,25,c)+(done?dot(50,-39,21,G)+path('M40 -39l7 8 13 -15',W,4):'')+'</g>')}
+function add(sec,title,sub,caps,draw,kind='fig'){slides.push({sec,title,sub,caps,draw,kind})}
+function rows(a,s){return a.map(([h,b],i)=>{let y=24+i*164,f=[X,P,L,Y][i];return rect(42,y,1416,138,s===i?f:'#fafafa')+rect(42,y,140,138,f)+t(112,y+69,pad(i+1),44,[B,R,V][i])+t(225,y+43,h,36,I,700,'start')+t(225,y+97,b,29,M,500,'start')}).join('')}
+function list(sec,title,sub,data,caps){add(sec,title,sub,caps,s=>rows(data,s))}
+$('#art').innerHTML=svg(rep(3,i=>photo(i,135+i*157,85,false,.94)+photo(i+3,135+i*157,230,false,.94))+ar(559,88,730,88,R)+ar(559,230,730,230,G)+box(770,30,250,115,'工作线程 A',X,34)+box(770,173,250,115,'工作线程 B',L,34)+ar(1053,88,1150,88,G)+ar(1053,230,1150,230,G)+photo(0,1250,88,true,.88)+photo(3,1250,230,true,.88),1380,321);
+add(0,'封面','',[''],()=>'', 'cover');
+const days=[['地基与进程','程序员必读','进程','作业与线程'],['线程协作','线程调度与用户方式同步','用内核对象同步','线程池、纤程与内存结构'],['内存管理','虚拟内存','线程栈与内存映射文件','堆与 DLL'],['进阶与收尾','TLS 与 DLL 注入','结构化异常处理','窗口与全系列总结']];
+add(1,'课程目录　01—12','从上一课的等待操作，走到下一课的虚拟内存。',['<b>第 6 天</b>　先看谁在执行任务，再看任务用的数据放在哪里。'],()=>'<div class="map">'+days.map(([h,...a],k)=>`<div class="phase"><div><small>阶段${'一二三四'[k]}</small><strong>${h}</strong></div><div>`+a.map((v,j)=>{let n=k*3+j+1;return `<div class="lesson ${n===6?'today':''}"><span>${pad(n)}</span>${v}<i style="background:${n===6?'#b4e3ff':n<6?Y:D}"></i></div>`}).join('')+'</div></div>').join('')+'</div>','html');
+list(1,'打开相册，先看三件事','一次导入 1,000 张照片，相册要为每张照片生成一张缩略图。',[
+['谁来缩图？','每张照片都要处理一次。要是来一张就新建一个线程，会发生什么？'],
+['谁来更新进度？','缩图还在继续，后台每隔 300 毫秒统计一次完成数量。'],
+['缩好的图放在哪里？','程序拿到一个地址，沿着这个地址，怎么找到图片里的像素？']
+],['一张照片对应一个<b>任务</b>。线程负责执行任务。','同一个相册里，有的任务<b>提交就能做</b>，有的要等到<b>时间到了</b>才做。','先跟着一张照片走，再跟着一个地址走。']);
+
+
+add(1,'1. 来一张照片，就建一个线程？','先拿出 6 张照片。每个线程只负责一张，处理完就退出。',[
+'如果一张图只要几毫秒，除了缩图，我们还做了哪些事？','每次创建都要准备线程资源，包括线程栈。','现在才开始缩图。<b>6 个线程</b>能否同时运行，还取决于可用的处理器。','照片处理完了，这 6 个线程也都退出了。','放大到 1,000 张图，就要创建 1,000 次。<em>能不能留下线程，接着做下一张？</em>'
+],s=>rep(6,i=>{let x=315+i*196;return photo(i,x,70,s>=3,.89)+rep(3,j=>box(x-87,153+j*101,174,80,[`建线程 ${i+1}`,'缩图','退出'][j],s>j?[P,X,P][j]:D,28,s>j?I:'#aeb4be'))})+['照片','准备','处理','清理'].map((v,i)=>t(113,[70,193,294,395][i],v,30,M)).join('')+mv('p',175,[70,193,294,395,193][s],ar(0,0,38,0))+t(750,490,['6 张照片','创建 6 次','处理 6 张','创建 6 次，退出 6 次','1,000 张照片 × 每张创建 1 次'][s],34,s>2?R:I));
+add(1,'2. 留下两个线程，继续接活','为了看清复用，图中只画两个工作线程。实际数量由 Windows 线程池调节。',[
+'6 张照片都在等。先看队列最左边的 1 号和 2 号。','两个工作线程各接一张，3 到 6 号留在队列里。','1 号先完成。<em>线程 A 空出来了</em>，2 号还在做。','线程 A 接着做 3 号。看清楚，换的是照片，<b>线程 ID 没变</b>。','2 号完成，线程 B 接手 4 号。两个线程可以各做各的。','3、4 号完成。队列空了，<b>还有两张正在处理</b>。','等最后两张也完成，6 个任务才全部结束。两个线程都能继续接活。'
+],s=>{
+let jobs=['------','ab----','+b----','+ba---','++ab--','++++ab','++++++'][s],q=0,d=0;
+let h=t(250,34,'等待队列',31,M)+t(746,34,'线程池',31,M)+t(1250,34,'已完成',31,G);
+h+=rect(25,86,443,311,'#f8f9fb')+rect(1028,86,443,311,'#f5fbf8')+rep(2,i=>{let a=jobs.includes('ab'[i]);return rect(553,86+i*164,390,147,i?L:X)+t(663,132+i*164,'线程 '+'AB'[i],33)+t(663,187+i*164,'ID '+[15872,9120][i],25,M)+(!a?t(841,160+i*164,'空闲',30,G):'')})+rep(2,i=>ar(480,159+i*164,538,159+i*164,R)+ar(955,159+i*164,1012,159+i*164,G));
+h+=rep(6,i=>{let j=jobs[i],k=j==='-'?q++:j==='+'?d++:0;return j==='-'||j==='+'?photo(i,(j==='-'?106:1109)+(k%3)*140,161+Math.floor(k/3)*158,j==='+',.87):photo(i,843,j==='a'?159:323,false,1.04)});
+return h+t(247,470,'排队　'+q,33)+t(748,470,'执行中　'+(6-d-q),33,R)+t(1250,470,'完成　'+d+' / 6',33,G)
+});
+add(1,'3. 谁来调用缩图函数？','把处理一张照片的步骤写进 Job。线程池安排工作线程来调用它。',[
+'先写好函数 Job，再把函数交给线程池，得到工作项 work。','每调用一次 SubmitThreadpoolWork，就提交一次执行请求。','线程 A 得到一次执行机会，进入 Job。这个由线程池调起的函数叫<b>回调</b>。','线程 B 也能进入同一个 Job。<b>两个线程可以同时执行同一段代码。</b>','主线程等这批回调全部结束，再关闭工作项。'
+],s=>{let h=box(45,36,270,82,'主线程',L)+box(383,36,300,82,'创建 work',X)+ar(328,77,368,77)+ar(695,77,758,77)+box(772,36,280,82,'提交两次',s?P:D)+ar(1064,77,1125,77)+box(1140,36,310,82,s===4?'等待结束，关闭':'等待回调完成',s===4?A:D,30);
+h+=t(235,216,'同一份函数代码',29,M)+box(48,260,370,135,'Job ( … )',Y,41)+rep(2,i=>box(725,201+i*152,648,130,'',i?L:X)+t(857,266+i*152,'线程 '+'AB'[i],32)+path(`M418 326 H550 V${266+i*152} H702`,s>=2+i?G:'#dfe4eb',4));
+return h+rep(2,i=>s?mv('job'+i,s>=2+i?1157:850+i*153,s>=2+i?266+i*152:157,box(-72,-30,144,60,s===4?'完成':s>=2+i?'Job()':'请求 '+(i+1),s===4?A:Y,27,s===4?G:I)):'')});
+list(1,'4. 在回调里，线程是借来的','线程池负责安排人手。写 Job 时，先考虑另外两张照片还在排队。',[
+['线程迟迟不归还','线程 A 在回调里一直等，后面的任务就少了一个可用的工作线程。'],
+['同一个函数，下次可能换人','这次 Job 在 15872 上执行，下次可能在 9120 上执行。按任务传入所需的数据。'],
+['两个线程同时领号','如果都读到计数器是 0，再各自写回 1，明明做了两次，计数却只增加了一次。']
+],['尽量让回调尽快返回。耗时工作需要单独规划。','别依赖上次回调留在线程局部存储里的数据。','接上 Day 04，用 <b>InterlockedIncrement</b> 把加一和取新值合成一次原子操作。']);
+function lab(sec,title,sub,name,lines,marks,caps,label,draw){
+ const raw=FULL[name].split('\n'),nums=lines.flatMap(v=>Array.isArray(v)?Array.from({length:v[1]-v[0]+1},(_,k)=>k+v[0]):[v]).filter(n=>raw[n-1]?.trim());
+ let code=nums.map(n=>raw[n-1].split('//')[0].trimEnd()),base=Math.min(...code.map(v=>v.search(/\S/)));
+ let shown=nums;
+ if(name==="pool_timer.cpp"&&nums[0]===6){
+  shown=[6,7,8,9,12,13,14];code=shown.map(n=>raw[n-1].trimEnd());
+ }
+ function excerpt(s){
+ if(name==="pool_timer.cpp"&&nums[0]===6&&s>0)return [14,16,17,18,19,20,21];
+ return shown}
+ function block(s){
+ let printed=[];
+ for(const n of excerpt(s)){
+ let v=raw[n-1].split('//')[0].trimEnd().slice(base),cut=-1;
+ if(v.length>55){
+  if(v.includes(' = CreateThreadpool'))cut=v.indexOf(' = ')+2;
+  else if(v.includes('CALLBACK'))cut=v.indexOf('(')+1;
+  else if(v.includes('printf('))cut=v.indexOf('",')+2;
+ }
+ if(cut>0){printed.push([n,v.slice(0,cut),n]);printed.push(['','        '+v.slice(cut).trimStart(),n])}
+ else printed.push([n,v,n])
+ }
+ const fs=Math.min(27,Math.floor(442/printed.length/1.47),Math.floor(880/(Math.max(...printed.map(v=>v[1].length))*.606)));
+ return `<pre style="font-size:${fs}px">`+printed.map(([n,v,src])=>`<div class="line ${marks[s].includes(src)?'focus':''}"><span class="num">${n}</span><span>${hilite(v)}</span></div>`).join('')
+ }
+ add(sec,title,sub,caps,s=>`<div class="lab"><div><div class="file">${name}<button data-copy="${name}">复制完整 C++</button></div>`+block(s)+`</pre></div><div class="labright"><h3>${label}</h3>`+svg(draw(s),510,350)+'</div></div>','lab')
+}
+lab(1,'5. 在 Job 里给任务编号','先用 Sleep(100) 模拟一段耗时工作。只观察编号和线程 ID。','pool_work.cpp',[4,[7,11]],[[4,7],[8],[9],[10],[8,9]],[
+'回调按 Windows 规定的签名来写。三个参数这次都用不到，所以省略了参数名。','线程 A 原子地把 g_n 从 0 加到 1，返回的新值就是它拿到的编号。','左边的 id 是任务编号，右边的 GetCurrentThreadId() 是线程 ID。','A 在休眠时仍占着这次回调。这里用休眠模拟耗时，实际缩图要执行图像处理代码。','B 领到 2 号。这个号表示<b>领号先后</b>，提交、打印和完成顺序都可能不同。'
+],'两次回调共用一个计数器',s=>box(76,5,358,75,'g_n = '+[0,1,1,1,2][s],Y,35)+rep(2,i=>{let active=i?s===4:s>0;return box(5,119+i*119,500,96,'',i?L:X)+t(112,167+i*119,'线程 '+'AB'[i],28)+t(322,167+i*119,i?(active?'job 2  /  9120':'等待'):['等待','id = 1','job 1  /  15872','休眠 100 ms','休眠中'][s],27,active?G:M)}));
+lab(1,'6. 同一个工作项，提交十次','Create 记录做什么，Submit 决定做几次。下面假设创建成功。','pool_work.cpp',[13,[15,23]],[[15,16],[17,18],[19],[19],[20,21]],[
+'创建 work 之后，Job 还没有被调用。','循环提交 10 次。只创建一个工作项，也能请求执行 10 次。','FALSE 表示保留还没开始的请求。主线程会等这一批回调都结束。','最后一个回调返回，等待函数才返回。','关闭的是工作项。线程仍由线程池管理，主线程接着打印自己的 ID。'
+],'一次可能的执行过程',s=>rep(10,i=>box(7+i%5*101,15+Math.floor(i/5)*92,90,78,s?i+1:'·',!s?D:s>=3||s===2&&i<7?A:s===2&&i<9?X:Y,30))+t(255,239,['尚未提交','已提交 10 次','完成 7 次，执行 2 次，排队 1 次','全部完成','工作项已关闭'][s],27)+box(5,283,500,65,['主线程创建','主线程提交','主线程等待','主线程继续','main  ID  6704'][s],s>=3?A:L,27));
+add(1,'7. 十行输出里，有几个线程？','这是一组示例输出。先按任务编号看，再沿着相同的线程 ID 看。',[
+'每个格子对应一次 Job。下面的数字是打印出来的线程 ID。','标出 15872。它先后执行了 4 次 Job，说明线程可以复用。','再找 9120。它也执行了 3 次，和 15872 调用的是同一个函数。','剩下 3 次由 6408 执行。<em>这次看到 3 个工作线程</em>，下次运行数量可以变化。'
+],s=>{let a=[0,1,2,0,2,1,0,1,2,0];return rep(10,i=>{let j=a[i],m=s>j;return mv('id'+i,85+i*147,m?173+j*115:173,box(-67,-43,134,86,[15872,9120,6408][j],m?[X,Y,L][j]:D,30,m?[B,'#805d10',V][j]:I))+t(85+i*147,66,'Job '+(i+1),27,M)})+rep(s,j=>t(280+j*456,489,[15872,9120,6408][j]+'　× '+[4,3,3][j],32,[B,'#805d10',V][j]))});
+add(2,'8. 什么事件会触发回调？','同样是让线程池执行回调，区别在于什么时候可以开始。',[
+'刚才用的是 Work。提交一次，就有一次执行请求。','相册要定期统计进度，触发条件换成了<b>时间到</b>。','Wait 可以等一个可等待对象发出信号，也可以设置超时。','I/O 用来接收异步读写完成通知。接下来用 Timer 做一次定时统计。'
+],s=>[['提交任务','生成一张缩略图','CreateThreadpoolWork'],['计时到点','统计缩图进度','CreateThreadpoolTimer'],['对象有信号或超时','等待停止事件','CreateThreadpoolWait'],['异步 I/O 完成','读取照片数据后继续','CreateThreadpoolIo']].map(([a,b,c],i)=>{let y=12+i*128;return box(33,y,396,97,b,s===i?X:D,31)+ar(450,y+49,524,y+49,i===s?R:'#d4d7db')+box(544,y,334,97,a,s===i?P:D,29)+ar(898,y+49,972,y+49,s===i?G:'#d4d7db')+box(993,y,487,97,c,i===s?Y:D,30)}).join(''));
+const times=[0,500,800,1100,1400,1600];
+add(2,'9. 第一次等 500 ms，之后呢？','主线程休眠约 1,600 ms。把计时器的计划到期时刻画到同一条时间轴上。',[
+'主线程设置好计时器后进入休眠。此时还没有触发 Tick。','经过 500 ms，第一次到期。线程池安排工作线程执行 Tick。','第二次只需要再等 300 ms，所以是 500 + 300 = 800 ms。','第三次到期是 1,100 ms。即使主线程还在睡，工作线程也能执行回调。','第四次到期是 1,400 ms。下一次原本应该在 1,700 ms。','假设主线程在 1,600 ms 停表。这里共到期 4 次，实际回调开始时间可能稍晚。'
+],s=>{let x=n=>175+n*.755;return t(80,98,'主线程',29,M)+rect(175,67,1208,62,L)+rect(175,67,times[s]*.755,62,'#ded1fd')+t(781,98,'Sleep(1600)',30,V)+line(175,242,1476,242,'#bac4cb',5)+rep(6,i=>{let n=times[i],p=x(n);return dot(p,242,10,i<=s?R:'#bcc5ce')+t(p,281,n,29,i<=s?I:M)+(i>0&&i<5?(s>=i?ar(p,317,p,376,G)+box(p-84,391,168,73,'Tick '+i,A,29,G):box(p-84,391,168,73,'待触发',D,27,M))+t((x(times[i-1])+p)/2,196,i===1?'+500':'+300',28,s>=i?B:'#a8afb6'):'')})+t(78,241,'毫秒',28,M)+t(79,427,'线程池',28,M)+mv('now',x(times[s]),0,ar(0,148,0,222,R))+ (s===5?box(1308,389,161,76,'停表',P,30,R):'')});
+lab(2,'10. 两个时间，单位却不同','首次到期用 FILETIME 表示，重复周期直接用毫秒。','pool_timer.cpp',[[6,9],[12,14],[16,21]],[[6,7,8,9,12,13],[14,16,17],[18,19,20],[21]],[
+'创建定时器时指定回调 Tick。它会打印经过的时间和当前线程 ID。','1 ms 等于 10,000 个 100 ns。负号表示从现在开始算，500 ms 就写成 −5,000,000。','把这个 64 位值拆成低 32 位和高 32 位，填进 FILETIME。','把 &due 和 300 传入 SetThreadpoolTimer。最后的 0 表示不额外指定合并等待窗口。'
+],'首次到期和后续周期',s=>box(2,4,506,70,'Tick 记录经过的毫秒数',X,28)+box(2,103,506,70,s?'−500 × 10,000':'首次等 500 ms',s?P:D,31)+rep(2,i=>box(2+i*258,192,248,65,s>=2?['LowPart','HighPart'][i]:['低 32 位','高 32 位'][i],s>=2?Y:D,27))+box(2,284,506,65,s===3?'500 → 800 → 1,100 ms':'周期 300 ms',s===3?A:D,28));
+lab(2,'11. 停表以后，为什么还要等？','假设停表时，一次回调还在运行，另一次已经排队。','pool_timer.cpp',[[23,28]],[[23],[24],[25],[25],[26]],[
+'这里故意让回调很慢，方便分清正在运行和还在排队的两种情况。','传入 nullptr，阻止后续到期。已经发出的回调仍需处理。','TRUE 取消尚未开始的那一次。已经开始的回调仍会继续执行。','等正在运行的回调自己返回，等待操作才结束。','最后关闭定时器。顺序是<em>先停表，再等回调结束，最后关闭</em>。'
+],'慢回调示例',s=>rep(3,i=>box(0,12+i*115,510,96,'',i===0?(s?D:X):i===1?(s>=3?A:Y):(s>=2?D:P))+t(96,60+i*115,['计时器','回调 A','回调 B'][i],28)+t(330,60+i*115,[s===4?'已关闭':s?'已停表':'计时中',s>=3?'已返回':'正在执行',s>=2?'已取消':'排队中'][i],30,i===1&&s>=3?G:I)));
+
+
+add(2,'12. 定时器响了，谁来干活？','同样在 500 ms 到期。对比 Day 05 的等待写法和今天的回调写法。',[
+'上面，自己的线程调用 WaitForSingleObject。下面，主线程设置好定时器就能继续。','到期时，上面的等待可以结束。下面则由线程池安排 Tick。','上面由等到信号的线程处理，下面由池里的工作线程处理。'
+],s=>{let p=[340,927,1206][s];return rep(2,i=>{let y=125+i*265;return t(150,y-25,i?'线程池定时器':'可等待计时器',32)+t(150,y+25,i?'回调方式':'等待方式',26,M)+line(332,y,1448,y,'#dce3e9',6)+box(339,y-39,507,78,i?'调用方继续运行':'自己的线程等待',i?L:X,29)+box(986,y-39,452,78,i?'工作线程调用 Tick':'原线程处理',s===2?A:D,30,s===2?G:M)+mv('tick'+i,p,y-92,ar(0,0,0,39,R))})+line(920,84,920,445,R,3)+t(920,486,'500 ms 到期',28,R)});
+add(3,'13. 只有一个线程，怎么轮流做？','换个实验。主流程每次交出执行权，缩图流程只做一步，再主动交回来。',[
+'先想象只有一支笔。哪段流程拿到笔，哪段才能继续写。','给主流程和缩图流程各留一张书签，记住它们分别停在哪儿。','主流程交出执行权，缩图流程从第一步开始。','缩图流程主动交回去，主流程接着往下走。','再切过去，缩图流程从上次停下的地方继续。每个<b>纤程</b>保留自己的栈和执行现场。'
+],s=>{let right=s===2||s===4;return box(464,8,572,71,'同一个线程　ID 6704',Y,32)+rep(2,i=>{let q=i?918:68,k=i?(s===4?1:0):(s>=3?1:0),active=Boolean(i)===right;return t(q+258,133,i?'缩图流程':'主流程',34,i?V:B)+rep(3,j=>box(q,182+j*99,514,80,(i?['读取像素','缩小尺寸','保存图片']:['交出第 1 次','交出第 2 次','交出第 3 次'])[j],k===j&&active?(i?L:X):j<k?A:D,30,j<k?G:I))+(s?mv('mark'+i,q+466,182+k*99,`<path d="M-13 0h26v48l-13 -9 -13 9Z" fill="${i?V:B}"/>`):'')})+mv('runner',right?842:658,222+(s>=3?99:0),dot(0,0,31,R)+path('M-12 10L6 -12L13 -5L-5 15L-15 17Z',W,3))+t(750,452,right?'缩图在跑':'主流程在跑',28,R)});
+add(3,'14. 一次切换，保存了什么？','同一个线程，两份栈。红箭头指向正在执行的一边，另一边保留上次的进度。',[
+'ConvertThreadToFiber 让当前线程进入主纤程。此刻只有主纤程能运行。','CreateFiber 为工作纤程准备栈。只创建它，入口函数还不会执行。','主纤程调用 SwitchToFiber，自己的现场被保存，工作纤程第一次进入 FiberFunc。','工作纤程切回来，主纤程刚才那次 SwitchToFiber 调用才返回。','第二次切过去，工作纤程从上次切换点之后继续，循环变量从 1 走到 2。','Windows 仍然调度承载它们的线程。线程一旦被抢占，当前纤程也得暂停。'
+],s=>{let side=s===2||s>=4;return rep(2,i=>{let x=75+i*820,active=Boolean(i)===side,init=!i||s>=1;return t(x+260,65,i?'工作纤程的栈':'主纤程的栈',35,i?V:B)+rect(x,126,520,298,'#f7f8fa')+(init?box(x+18,327,484,77,i?'FiberFunc':'wmain',i?L:X,33)+box(x+18,234,484,78,i&&s<2?'尚未进入循环':'局部变量 i = '+(i?s>=4?2:1:s>=3?2:1),Y,30)+box(x+18,144,484,75,active?(s===5?'随线程暂停':'执行中'):i&&s===1?'等待第一次切入':'已保存切换点',active?P:D,30,active?R:M):t(x+260,273,'尚未创建',30,M))})+mv('run',side?791:709,182,side?ar(-70,0,70,0):ar(70,0,-70,0))+t(750,302,'线程数',27,M)+t(750,365,'1',50)+t(750,475,['g_mainFiber = ConvertThreadToFiber(nullptr);','g_workFiber = CreateFiber(0, FiberFunc, nullptr);','SwitchToFiber(g_workFiber);','SwitchToFiber(g_mainFiber);','SwitchToFiber(g_workFiber);','线程暂停，两边都不能跑'][s],31,s===5?R:M)});
+lab(3,'15. 对照代码，走完三轮切换','每一行输出都来自同一个线程。粉色高亮标出本步执行的位置。','fiber_demo.cpp',[[7,11],[19,24]],[[19,20,21],[7,8,9,10],[19,20,21],[8,9,10],[19,20,21],[8,9,10],[23,24]],[
+'主纤程打印第 1 轮，切到工作纤程。主循环先停在第 21 行。','工作纤程打印 step 1，在第 10 行切回去。','第 21 行返回，主循环进入第 2 轮，再切过去。','第 10 行的切换调用返回，工作循环进入第 2 轮。它没有从函数开头重新跑。','主循环走到第 3 轮，最后一次交出执行权。','打印 step 3，工作纤程再次切回主纤程。此时它仍暂停在第 10 行。','主纤程删除已挂起的工作纤程，再转回普通线程。纤程入口若直接返回，所在的线程会退出。'
+],'控制台输出顺序',s=>rep(6,i=>box(i%2?128:4,3+i*58,378,52,s>=i?(i%2?'fiber: step '+(i+1)/2:'main: switch to fiber ('+(1+i/2)+')'):'',s>=i?(i%2?L:X):D,25,s===i?R:I))+(s===6?mv('end',0,0,rep(3,i=>dot(472,29+i*116,9,G))):''));
+list(3,'16. 选线程池，还是用纤程？','先看任务之间能不能独立进行，再看是否需要自己指定切换位置。',[
+['1,000 张图，彼此独立','把任务提交给线程池。几个工作线程可以并行处理不同照片。'],
+['一个线程，两段流程轮流走','需要自己保存和恢复执行现场时，可以用纤程。切换要由程序主动发起。'],
+['一个纤程卡在同步读文件','如果这个线程被阻塞，同一线程上的另一段流程也跑不了。切换本身不会增加并行度。']
+],['普通的后台小任务，优先考虑线程池。','移植已有的协作式调度程序时，可能遇到纤程。现代 C++ 也可以用协程表达暂停和恢复。','刚才看到每个纤程都有栈。接下来看，<b>这些栈和图片数据到底放在哪儿？</b>']);
+add(4,'17. 指针里装的是哪一个地址？','假设相册在堆上申请了一块像素缓冲区。这里只追踪它的第一个字节。',[
+'函数里有个局部指针 p，先在图上找到存放 p 的位置。','分配成功后，p 里装着缓冲区的起始地址 0x20000。','写入 *p = 100。沿着 p 指向的位置，改变的是堆里第一个字节。','读取 &p 得到指针变量自己的地址。读取 p 得到它指向的地址。<b>两个地址都属于当前进程。</b>'
+],s=>t(750,38,'相册进程的虚拟地址空间',32,M)+rect(45,103,542,305,X)+rect(907,103,546,305,L)+t(314,151,'线程栈',32,B)+t(1180,151,'堆上的缓冲区',32,V)+box(106,202,417,92,s?'p = 0x20000':'p = nullptr',W,37)+t(314,355,'&p = 0x8F020',30,s===3?R:M)+rep(4,i=>box(947+i*123,202,105,92,i===0&&s>1?100:'?',i===0&&s>1?A:W,34,i===0&&s>1?G:M))+t(1000,353,'0x20000',26,V)+(s?ar(541,247,931,247,R)+t(738,199,'p 指向这里',29,R):'')+t(750,477,['先看变量 p','p = 0x20000','*p = 100','&p ≠ p'][s],37,s===3?R:I));
+function mapping(s,shared=false){
+let h=t(212,40,'进程里的虚拟地址',32,M)+t(723,40,'各自的页表映射',32,M)+t(1252,40,'物理内存',32,M);
+let vals=shared?[s===0?100:77,s===0?100:77]:[s>=1?(s>=3?77:100):'—',s>=2?99:'—'];
+h+=rep(2,i=>{let y=112+i*202,f=i?L:X,a=s>=i+1||shared,high=shared?s===1&&!i:s===i+1||s===3&&!i;
+return card(22,y,383,147,'进程 '+'AB'[i],'0x20000',f,i?V:B)+box(562,y+14,312,120,a?'映射到页框 '+(shared?7:i?3:7):'待观察',a?f:D,30)+ar(420,y+74,541,y+74,high?R:'#c7cdd3')+(a?ar(891,y+74,1092,shared?185:y+74,high?R:i?V:B):'')});
+h+=rep(2,i=>{let y=112+i*202;return box(1106,y,324,147,'',i&&shared?D:i?L:X)+t(1268,y+37,'页框 '+(i?3:7),27,M)+t(1268,y+98,i&&shared?'未使用':(shared?s===1&&!i:s===i+1||s===3&&!i)?'':vals[i],39,i&&shared?M:G)});
+if((shared&&s===1)||(!shared&&s>0)){
+ const j=!shared&&s===2?1:0,yy=112+j*202;
+ h+=mv("write"+s,1268,yy+98,dot(0,0,34,Y)+t(0,0,vals[j],37,G))}
+ return h+(shared?box(472,469,555,50,s?'共享页　·　两条映射汇合':'两个进程都读到 100',A,27,G):s===3?t(750,490,'私有页　·　两条映射分开',30,G):'')}
+add(4,'18. 两个进程，同一个地址？','相册 A 和编辑器 B 都有可读写的私有页。假设它们恰好使用同一个虚拟地址。',[
+'只说 0x20000 还不够。先确定是哪个进程，再看这个进程的映射。','A 把 100 写到 0x20000。这里映射到物理内存里的第 7 个页框。','B 在自己的 0x20000 写入 99。它走的是另一条路，落在页框 3。','现在 A 把 100 改成 77。B 仍读到 99，因为它们用的是<em>不同的私有页</em>。'
+],s=>mapping(s));
+add(4,'19. 如果两边共享同一页呢？','只改一个条件。两个进程都显式映射同一块可读写的共享内存。',[
+'两条线这次指向同一页的同一字节，所以两边都能读到 100。','A 写入 77。同步完成后，B 再读取，也会看到 77。','判断数据是否共享，关键是<b>映射到了哪里</b>。共享同一页时，两边的虚拟地址也可以不同。'
+],s=>mapping(s,true)+(s===2?mv('same',1471,185,ar(0,0,-31,0,G)):''));
+add(4,'20. 128 TB 和 16 GB，矛盾吗？','以常见的 Windows 10 / 11 x64 大地址感知进程为例。下图只放大其中 6 个虚拟页。',[
+'约 128 TB 描述的是进程可用的虚拟地址范围。16 GB 是这台示例电脑安装的物理内存容量。','写入第 1 个已提交的私有页，系统为它安排物理页框。','再写第 2 页。两页的虚拟地址相邻，对应的物理页框可以离得很远。','第 3 页只做了保留，不能直接读写。它没有占用存放数据的物理页框。','第 5 页的内容暂时在页面文件中。再次访问时，系统可以把内容调回物理内存。','调回后的物理页框可以变化，程序继续使用原来的虚拟地址。'
+],s=>{let h=t(156,111,'虚拟页',33)+t(156,160,'约 128 TB',26,M)+t(156,407,'物理页框',31)+t(156,454,'16 GB',26,M);
+h+=rep(6,i=>box(287+i*162,79,147,109,'页 '+(i+1),i===0&&s>=1?X:i===1&&s>=2?L:i===2&&s>=3?Y:i===4&&s>=4?P:D,30));
+h+=rep(8,i=>box(267+i*123,377,111,105,'#'+i,i===7&&s?X:i===3&&s>=2?L:i===5&&s>=5?P:D,29));
+if(s>=1)h+=ar(360,197,1183,364,B);if(s>=2)h+=ar(522,197,691,364,V);if(s>=3)h+=t(686,39,'仅保留',26,'#885c10');
+h+=box(1282,189,206,135,'页面文件',s===4?P:D,29)+t(1385,358,'磁盘',25,M);
+if(s>=4)h+=s===4?ar(1102,135,1267,239,R):ar(1009,198,938,364,R);
+if(s>=4)h+=mv('disk',s===4?1386:939,s===4?206:382,dot(0,0,12,R));return h});
+add(4,'21. 从地址 0 往上走','按地址从低到高排列。各段长度不按比例，用户区边界用 GetSystemInfo 查询。',[
+'先定位最低一段。Windows 在常见配置下保留低 64 KB，让接近 0 的非法访问容易暴露。','最低可用地址通常是 0x10000。落进用户地址范围，也要先有有效映射和相应权限才能访问。','程序代码、DLL、堆和线程栈都位于用户地址空间。','上方还有用户代码不能直接访问的区域。内核地址在高地址端，中间的跨度已省略。'
+],s=>{let a=['低 64 KB　不可用','用户地址范围','代码、DLL、堆、栈','内核空间'],ys=[411,298,187,36];return ar(197,487,197,27,M)+t(107,47,'高地址',27,M)+t(107,467,'低地址',27,M)+box(265,404,730,84,a[0],P,31,R)+rect(265,155,730,237,s>=1?X:D)+t(630,325,a[1],34,s>=1?B:M)+(s>=2?rep(4,i=>box(290+i*172,193,157,77,['代码','DLL','堆','栈'][i],W,30)):'')+t(630,135,'···',32,M)+box(265,12,730,94,a[3],s===3?L:D,32,s===3?V:M)+t(1218,455,'0x0 – 0xFFFF',29,M)+t(1218,383,'0x10000',29,B)+t(1218,169,'0x7FFFFFFEFFFF',29,B)+t(1218,85,'用户态不可直接访问',26,M)+mv('addr',220,ys[s]+22,ar(0,0,35,0))});
+
+
+add(4,'22. 4 KB 和 64 KB 各管什么？','以本机参数为 4 KB 和 64 KB 为例。把一段 64 KB 的地址放大来看。',[
+'先按 64 KB 看起点。用 VirtualAlloc 在新区域保留地址时，系统按照分配粒度对齐。','放大中间这一段，64 KB 里正好有 16 个 4 KB 的页。','假设这段已经保留。只提交从 0x20000 开始的 1 字节所在的页，就涉及第 1 页。','同样从页首开始，改成 4,097 字节。最后 1 字节跨过边界，需要第 2 页。','换个起点。从第 1 页最后一个字节开始，只要 2 字节也会跨页。'
+],s=>{let h=rep(3,i=>box(80+i*449,68,441,90,'64 KB',i===1?Y:D,32)+t(80+i*449,31,'0x'+(i+1)+'0000',25,M))+t(1427,31,'0x40000',25,M);
+if(!s)return h+ar(529,320,529,178,R)+t(750,380,'保留区起点　0x20000',41,R)+t(750,452,'分配粒度　65,536 字节',30,M);
+h+=path('M529 166 L86 260 M970 166 L1414 260','#d8bc64',3)+t(750,223,'16 页 × 4 KB',32,'#856015')+rep(16,i=>box(81+i*84,281,77,91,i+1,i<(s===2?1:s>2?2:0)?X:D,27));
+if(s>=2)h+=mv('bytes',s===4?155:82,389,rect(0,0,s===2?8:s===3?88:18,14,R,5))+mv('tip',s===2?86:167,462,ar(0,0,0,-47,R));
+return h+t(820,459,['','每页 4,096 字节','1 字节，占 1 页','4,096 + 1 字节，跨 2 页','第 4,096 和 4,097 字节，跨 2 页'][s],33,s>=2?R:I)});
+add(4,'23. 留了地址，能直接写吗？','在 0x20000 开始的 64 KB 里，只追踪前 6 页。先看状态，再看保护属性。',[
+'空闲 Free。这个范围还没有分配给程序，不能直接访问。','保留 Reserve。先把这段地址留出来，仍然不能读写。','提交 Commit。只提交第 2、3 页，设为可读写。系统记下提交额度，物理页可以按需分配。','第一次写第 2 页，系统按需为它提供物理页框。第 3 页仍可以暂时不驻留。','把第 2 页改成只读。页面依然已提交，但现在不能再写。','再尝试写入 77 会引发访问违规。原值仍是 100，未处理的异常通常会终止程序。'
+],s=>{let h=rep(6,i=>{let done=(i===1||i===2)&&s>=2,read=i===1&&s>=4,x=76+i*226;return t(x+109,59,'第 '+(i+1)+' 页',27,M)+box(x,102,216,97,!s?'空闲':done?'已提交':'已保留',!s?D:done?X:Y,31)+box(x,217,216,76,done?read?'只读':'可读写':'不可访问',done?read?P:A:D,27,done?read?R:G:M)});
+if(s<3)return h+t(750,409,['Free','MEM_RESERVE','MEM_COMMIT  +  PAGE_READWRITE'][s],38,s===2?B:M);
+return h+ar(410,304,410,376,G)+box(236,389,348,92,'物理页框　100',A,32,G)+t(994,428,s===3?'写入 100　成功':s===4?'PAGE_READONLY':'写入 77　访问违规',36,s===3?G:R)+(s===5?path('M478 319l40 40 M518 319l-40 40',R,7):'')});
+lab(4,'24. 用代码查系统参数','GetSystemInfo 填入系统信息。右侧是 x64 示例值，以你的机器输出为准。','mem_layout.cpp',[[8,13]],[[8,9],[10],[11],[12,13]],[
+'把结构体地址 &si 交给系统。调用返回后，直接读里面的字段。','dwPageSize 是页大小。4,096 字节，就是 4 KB。','dwAllocationGranularity 是分配粒度。65,536 字节，就是 64 KB。','%p 用来输出地址。把最低地址和最高地址对回刚才那张图。'
+],'SYSTEM_INFO　示例值',s=>rep(4,i=>box(0,i*88,510,76,'',s>=[1,2,3,3][i]?[X,Y,L,L][i]:D)+t(96,38+i*88,['页大小','分配粒度','最低地址','最高地址'][i],26,M)+t(332,38+i*88,s>=[1,2,3,3][i]?['4,096 B','65,536 B','0x10000','0x7FFFFFFEFFFF'][i]:'—',26)));
+lab(4,'25. 物理内存和地址空间分开查','同一个 MEMORYSTATUSEX 结构体里，两个字段回答两个不同的问题。','mem_layout.cpp',[[15,18]],[[15,16],[17],[18]],[
+'先设置结构体的长度。GlobalMemoryStatusEx 成功后，读取这台机器的内存信息。','ullTotalPhys 给出系统可用的物理内存总量。示例机器装了 16 GB，实际报告值可能略小。','ullTotalVirtual 给出当前进程用户态虚拟地址空间的总大小。右移 30 位，把字节数换算成整 GB。'
+],'示例机器 · 取近似值',s=>card(5,14,500,140,'ullTotalPhys',s>=1?'约 16 GB · 物理内存':'物理内存总量',s>=1?X:D)+card(5,196,500,140,'ullTotalVirtual',s>=2?'约 128 TB · 虚拟地址':'进程地址空间',s>=2?Y:D));
+lab(4,'26. 把五个地址放回图里','用 %p 打印地址。右边按一次可能的地址顺序排列，只显示前几位。','mem_layout.cpp',[5,20,21,[23,28]],[[5,23,24],[21,25],[20,26],[27],[28]],[
+'程序入口和全局变量都可以位于 exe 映像里，一个在代码段，一个在数据段。','malloc 返回堆块的首地址，所以打印 heap 就能看到堆块在哪儿。','打印 &local，观察这个局部变量在本次运行中的栈地址。','再看系统函数入口。实际地址可能指向 DLL 或跳转桩，单靠地址前缀不能认定模块。','free(heap) 归还堆块。ASLR 等因素会影响布局，地址和排列顺序都可能变化。'
+],'这一次的地址　上高下低',s=>rep(5,i=>{let on=s>=[3,0,0,1,2][i],active=on&&!(s===4&&i===3);return box(0,3+i*70,510,63,'',active?[L,X,X,Y,A][i]:D)+t(118,35+i*70,['系统函数','入口代码','全局变量','堆块','局部变量'][i],26,M)+t(346,35+i*70,active?['00007FFE…','00007FF6…','00007FF6…','000001D2…','000000C8…'][i]:on?'已归还':'—',28,active?I:M)}));
+add(5,'27. 回到相册，把三件事连起来','从导入一批照片，到改动一个像素。',[
+'多个独立任务交给线程池。线程可以复用，任务数和线程数可以不同。','定期统计进度用定时器。要在一个线程里指定两段流程的切换位置，才考虑纤程。','程序访问的是虚拟地址。先看进程和映射，再看页面状态和权限。'
+],s=>{let data=[['提交 6 张图','线程池调度','工作线程执行 Job'],['500 ms 到期','线程池调度','工作线程执行 Tick'],['写入一个像素','虚拟地址 0x20000','对应物理页框']];return data.map((row,i)=>{let y=22+169*i,f=[X,L,Y][i],on=s>=i;return rep(3,j=>box(54+497*j,y,398,112,row[j],on?f:D,31,on?I:'#abb0b6')+(j<2?ar(472+497*j,y+56,531+497*j,y+56,on?j?G:R:'#e4e6eb'):''))}).join('')});
+const quiz=[['队列已经空了，能释放这批任务用的缓冲区吗？','还得确认所有使用它的回调都已结束，才能释放。','排队 0','执行 2','完成 4'],['主纤程创建了工作纤程，却从没切过去。会输出 step 1 吗？','不会。CreateFiber 准备执行环境，切到它以后才开始执行。','创建完成','没有切换','没有输出'],['两个进程都用 0x20000，写入会互相影响吗？','只看地址无法判断。私有页各自独立，共享映射则可能相互影响。','同一地址','检查映射','私有或共享'],['执行 int* p = nullptr; 再写 *p = 5，会怎样？','向地址 0 写入会触及低地址禁区。在 Windows 上实际执行该写入通常会引发访问违规。','空指针','地址 0','访问违规'],['页面已提交，为什么写入还是触发访问违规？','还要检查页面权限。PAGE_READONLY 允许读，禁止写。','已提交','只读','写入失败']];
+add(5,'28. 换个条件，你来判断','每次先看题目，想好以后再揭晓答案。',quiz.flatMap(q=>['想一想，判断这件事还需要哪个条件？',q[1]]),s=>{let k=s>>1,q=quiz[k];return rep(5,i=>box(332+i*172,34,147,67,'第 '+(i+1)+' 题',i===k?Y:i<k?A:D,27))+t(750,208,q[0],38)+((s%2)?rep(3,i=>box(105+i*470,337,350,94,q[2+i],[X,L,k>=3?P:A][i],33)+(i<2?ar(480+i*470,384,550+i*470,384,i?G:R):'')):t(750,384,'？',76,R))});
+add(5,'29. 下一课，亲手管理虚拟内存','Day 07 · 《Windows 核心编程》第 14、15 章',[
+'从今天这段空闲地址开始，先用 VirtualAlloc 保留地址。','再提交其中两页。用 VirtualQuery 查一查相邻页，看看状态哪里不同。','最后用 VirtualProtect 把其中一页改成只读，验证另一个页面还能不能写。'
+],s=>{return t(750,62,['VirtualAlloc　保留一段地址','VirtualQuery　查询每一页的状态','VirtualProtect　修改一页的保护属性'][s],37)+rep(8,i=>{let x=65+i*172,j=s>0&&(i===2||i===3),ro=i===2&&s===2;return box(x,197,162,119,j?'提交':'保留',j?ro?P:X:Y,32)+t(x+81,369,j?ro?'只读':'可读写':'不可访问',25,j?ro?R:G:M)})+mv('loc',146+[0,516,344][s],0,ar(0,121,0,178,R))+t(750,475,'地址范围　·　页面状态　·　访问权限',31,M)});
+
+
+const steps=slides.map(a=>a.caps.length-1);
+let page=-1,step=0;
+const nav=$('#top'),menu=$('#menu'),sheet=$('#sheet'),shade=$('#shade');
+nav.innerHTML=secs.map((v,i)=>{let r=slides.map((a,k)=>a.sec===i+1?k:0).filter(Boolean);
+return `<div class="sec nav-${'abcde'[i]}" style="flex:${r.length}"><button class="navlabel" data-page="${r[0]}">${v}</button><div class="navtrack">`+r.map(k=>`<button class="navcell" data-page="${k}" aria-label="${slides[k].title}" title="${slides[k].title}"></button>`).join('')+'</div></div>'}).join('');
+function close(){deck.classList.remove('open');sheet.style.display='none';shade.classList.remove('on')}
+function overlay(help=false){
+close();deck.classList.add('open');menu.innerHTML=`<button class="exit" data-act="close">返回课件　×</button><h2>${help?'演示快捷键':'第 6 天　页面目录'}</h2>`+(help?'<div class="help">'+[['空格 / → / ↓','下一步'],['← / ↑ / 退格','上一步'],['R','重演本页'],['F','切换全屏'],['O','页面目录'],['B','黑屏 / 恢复'],['Home / End','首页 / 末页'],['H / ?','快捷键'],['点击进度条','跳转页面'],['点击底部圆点','跳到指定步骤']].map(([k,v])=>`<div><b>${k}</b>${v}</div>`).join('')+'</div><div style="font-size:24px;color:#666">示例环境　Visual Studio 2022 · x64 · 控制台项目　　每个 .cpp 文件单独编译</div>':'<div class="toc">'+slides.map((a,i)=>`<button class="nav-${'abcde'[Math.max(0,a.sec-1)]} ${i===page?'sel':''}" data-page="${i}"><i>${pad(i+1)}</i>${a.title.replace(/^\d+\. /,'')}</button>`).join('')+'</div>');
+for(let b of menu.querySelectorAll('.toc button'))while(b.scrollWidth>b.clientWidth&&parseFloat(getComputedStyle(b).fontSize)>17)b.style.fontSize=(parseFloat(getComputedStyle(b).fontSize)-1)+'px'
+}
+function fit(el,max,size){el.style.fontSize=size+'px';if(el.scrollWidth>max)el.style.fontSize=Math.floor(size*max/el.scrollWidth)+'px'}
+function show(p,s=0,anim=true){
+close();p=Math.min(slides.length-1,Math.max(0,p));s=Math.min(steps[p],Math.max(0,s));let same=p===page,oldS=step;
+let motion=anim&&same&&!matchMedia('(prefers-reduced-motion:reduce)').matches,old={};
+if(motion)stage.querySelectorAll('[data-key]').forEach(e=>old[e.dataset.key]=e.style.transform);
+page=p;step=s;const a=slides[p];deck.classList.toggle('is-cover',!p);
+if(!same){
+$('h1').textContent=a.title;$('.sub').textContent=a.sub;
+if(p){fit($('h1'),1010,52);fit($('.sub'),1520,32)}
+nav.querySelectorAll('.sec').forEach((e,i)=>e.classList.toggle('on',a.sec===i+1));
+nav.querySelectorAll('.navcell').forEach(e=>{let i=+e.dataset.page;e.className='navcell'+(i<p?' done':p===i?' here':'')});
+$('.pg').textContent=(p+1)+' / '+slides.length;
+$('.dots').innerHTML=rep(steps[p]+1,i=>`<button aria-label="第 ${i+1} 步" data-step="${i}"></button>`)}
+$('.dots').querySelectorAll('button').forEach((e,i)=>e.classList.toggle('lit',i<=s));
+stage.innerHTML=a.kind==='fig'?svg(a.draw(s)):a.draw(s);
+$('#cap').innerHTML='<span>'+a.caps[s]+'</span>';
+if(motion){
+ for(let e of stage.querySelectorAll('[data-key]')){
+ let before=old[e.dataset.key],after=e.style.transform;
+ if(before&&before!==after)e.animate([{transform:before},{transform:after}],{duration:550,easing:'cubic-bezier(.24,.74,.25,1)'});
+ else if(e.dataset.key.startsWith('write')&&step>oldS){
+ let dy=-24;
+ e.animate([{transform:after+' translate(-1020px,'+dy+'px)',opacity:0,offset:0},{transform:after+' translate(-857px,'+dy+'px)',opacity:1,offset:.14},{transform:after+' translate(-384px,'+dy+'px)',opacity:1,offset:.63},{transform:after,opacity:1,offset:1}],{duration:770,easing:'ease-in-out'})
+ }
+ else if(!before)e.animate([{opacity:0},{opacity:1}],{duration:400})}
+ if(a.kind==='fig'){
+ const geo=stage.querySelector('svg');
+ if(!Object.keys(old).length||![...stage.querySelectorAll('[data-key]')].some(x=>old[x.dataset.key]!==x.style.transform)){
+ const prev=document.createElement('div');prev.innerHTML=svg(a.draw(oldS));let last=new Set([...prev.querySelectorAll('svg>*')].map(n=>n.outerHTML));
+ for(let n of geo.children)if(!last.has(n.outerHTML)){
+ if(n.tagName==='path'){let len=n.getTotalLength();n.animate([{strokeDasharray:len+' '+len,strokeDashoffset:len},{strokeDasharray:len+' '+len,strokeDashoffset:0}],{duration:360,easing:'ease-out'})}
+ else n.animate([{opacity:.2},{opacity:1}],{duration:340})}
+ }}
+ stage.querySelectorAll('.focus,.labright svg').forEach(e=>e.animate([{opacity:.48},{opacity:1}],{duration:320}));
+ $('#cap').animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:280})
+}
+try{history.replaceState(null,'','#'+(p+1)+'.'+s)}catch{}
+}
+function next(){if(step<steps[page])show(page,step+1);else if(page<slides.length-1)show(page+1)}
+function prev(){if(step)show(page,step-1);else if(page)show(page-1,steps[page-1])}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{overlay(true)}}
+async function copy(b){let data=FULL[b.dataset.copy],ok=false;try{await navigator.clipboard.writeText(data);ok=true}catch{sheet.style.display='block';let ta=sheet.querySelector('textarea');ta.value=data;ta.focus();ta.select();try{ok=document.execCommand('copy')}catch{}if(ok)close()}
+if(ok){b.innerText='已复制完整代码';setTimeout(()=>b.innerText='复制完整 C++',1500)}}
+const acts={next,prev,reset:()=>show(page,0,false),toc:()=>overlay(),full,close};
+deck.onclick=e=>{let b=e.target.closest('button');if(b){b.blur();if(b.dataset.act)acts[b.dataset.act]();else if(b.dataset.page!=null)show(+b.dataset.page,0,false);else if(b.dataset.step!=null)show(page,+b.dataset.step);else if(b.dataset.copy)copy(b);return}
+if(shade.classList.contains('on'))return close();if(!e.target.closest('#top,#foot,#menu,#sheet')&&!deck.classList.contains('open')&&sheet.style.display!=='block')next()};
+addEventListener('keydown',e=>{if(e.altKey||e.metaKey||e.ctrlKey)return;
+let k=e.key.toLowerCase();if(deck.classList.contains('open')||sheet.style.display==='block'||shade.classList.contains('on')){
+if(['escape','h','?','o'].includes(k)||shade.classList.contains('on')){e.preventDefault();close()}else if(k==='enter'&&document.activeElement.matches('button')){e.preventDefault();document.activeElement.click()};return}
+if(k==='enter'&&document.activeElement.matches('button'))return;
+let fn={' ':next,arrowright:next,arrowdown:next,pagedown:next,enter:next,arrowleft:prev,arrowup:prev,pageup:prev,backspace:prev,r:acts.reset,home:()=>show(0),end:()=>show(slides.length-1),o:acts.toc,h:()=>overlay(true),'?':()=>overlay(true),f:full,b:()=>shade.classList.add('on'),'.':()=>shade.classList.add('on')}[k];
+if(fn){e.preventDefault();if(!e.repeat)fn()}});
+function resize(){deck.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'}
+let idle;function wake(){document.body.classList.remove('idle');clearTimeout(idle);idle=setTimeout(()=>document.body.classList.add('idle'),2200)}
+addEventListener('mousemove',wake);wake();addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={slides,steps,show,next,prev,get state(){return {page,step}}}
+})();
+</script></body></html>

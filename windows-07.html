@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天搞懂 Windows 核心编程 · Day 07 · 虚拟内存</title>
+<style>
+*{box-sizing:border-box;caret-color:transparent}
+:root{--red:#8b3343;--green:#11624c;--ink:#292d31;--dim:#656970;--sans:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Cascadia Mono","Liberation Mono",monospace}
+body{margin:0;background:#202020;color:var(--ink);font-family:var(--sans);overflow:hidden;user-select:none}
+#viewport{position:fixed;inset:0;display:grid;place-items:center;grid-template:100%/100%}
+#deck{width:1600px;height:900px;position:relative;background:white;overflow:hidden;flex:none;transform-origin:center center}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:hover{color:var(--red)}button:focus-visible{outline:3px solid #286da0}
+#top,#foot,#author-credit{position:absolute;z-index:8}
+#top{left:30px;right:30px;height:75px;padding:9px 0 10px;display:flex;align-items:flex-end;gap:9px;border-bottom:1px solid #e6e6e6}
+.sec{display:grid;gap:9px;min-width:166px}
+.navlabel{display:flex;align-items:center;justify-content:center;gap:6px;font-size:22px;line-height:1.15;font-weight:500;white-space:nowrap;height:28px;color:#787878}
+.on .navlabel{color:#303030;font-weight:800}
+.navlabel:before{content:"";width:10px;height:10px;border-radius:2px;background:var(--nav-color)}
+.navtrack{height:12px;display:flex;border-radius:2px;gap:2px}
+.navcell{flex:1;min-width:0;background:var(--nav-pale);transition:background .28s}
+.navcell.done{background:var(--nav-color)}
+.navcell.here,.navcell:hover{background:var(--nav-deep)}
+.nav-a{--nav-pale:#E3F5FF;--nav-color:#B4E3FF;--nav-deep:#286DA0}
+.nav-b{--nav-pale:#FFE8F0;--nav-color:#FFC7DB;--nav-deep:#8b3343}
+.nav-c{--nav-pale:#F1EBFF;--nav-color:#E1D4FF;--nav-deep:#7452A4}
+.nav-d{--nav-pale:#FFF7D6;--nav-color:#FFEAA6;--nav-deep:#765719}
+.nav-e{--nav-pale:#FFF0E5;--nav-color:#FFD6BC;--nav-deep:#9C582C}
+#author-credit{left:30px;top:84px;color:#ff0000;font:700 24px/1.25 var(--sans);pointer-events:none}
+#foot{left:30px;right:30px;bottom:0;height:46px;border-top:1px solid #e6e6e6;font-size:22px;color:#666;display:flex;align-items:center;justify-content:space-between}
+#foot>div,.dots{display:flex;align-items:center;gap:18px}.dots{gap:6px}
+.dots button{background:#e2e2e2;width:10px;height:10px;border-radius:50%}.dots .lit,.dots button:hover{background:var(--red)}
+.controls{position:absolute;left:50%;transform:translateX(-50%);font-size:19px;color:#888}
+.is-cover #top,.is-cover #foot{display:none}.is-cover #author-credit,#deck.open #author-credit{top:26px}
+#slide{position:absolute;inset:0;text-align:center}
+h1{font-size:52px;line-height:64px;margin:94px auto 6px;white-space:nowrap;max-width:1030px;width:fit-content}
+.sub{font-size:32px;line-height:44px;color:#666;white-space:nowrap}
+#stage{position:absolute;left:50px;top:228px;width:1500px;height:520px}
+svg{display:block;overflow:visible;width:100%;height:100%;font-family:var(--sans)}
+svg text{text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+#cap{font-size:33px;line-height:1.4;position:absolute;left:45px;right:45px;top:754px;height:84px;display:grid;place-items:center}
+#cap b{color:var(--red)}em{font-style:normal;font-weight:700;color:var(--green)}
+#cover{position:absolute;inset:0;display:none;text-align:center;padding-top:100px}
+.is-cover #cover{display:block}.is-cover #slide{display:none}
+.kicker{font-size:27px;letter-spacing:9px;color:#6e6e6e}
+.title{font-size:94px;line-height:1.17;font-weight:700;letter-spacing:3px;margin:28px 0 10px}
+.en{font-size:38px;color:#6e6e6e}.en:after{content:"";display:block;width:124px;height:5px;border-radius:3px;background:#e3f5ff;margin:25px auto}
+#art{height:325px;width:1320px;margin:0 auto 16px}
+.coverline{font-size:32px;color:#666}.series{font-size:23px;color:#666;position:absolute;bottom:37px;width:100%}
+#menu,#shade{position:absolute;display:none;inset:0;background:white;z-index:11;text-align:center;padding:62px 46px 30px}
+#deck.open #menu,#shade.on{display:block}#deck.open #author-credit{z-index:13}#shade{background:black;z-index:15}
+#menu h2{font-size:38px;margin:0 0 25px}.exit{position:absolute;top:30px;right:48px;color:#666;font-size:23px}
+.toc{display:grid;grid-template-columns:repeat(3,1fr);gap:5px 22px;text-align:left}.toc button{text-align:left;font-size:23px;padding:12px 10px;border-radius:7px;white-space:nowrap}.toc button:hover,.toc button.sel{background:var(--nav-pale)}.toc i{color:var(--nav-deep);font:22px var(--mono);margin-right:15px}
+.help{display:grid;grid-template-columns:repeat(2,1fr);width:1250px;margin:60px auto;text-align:left;gap:32px 70px;font-size:30px}.help b{display:inline-block;width:280px;color:#286da0}
+.map{display:grid;grid-template-columns:repeat(2,1fr);gap:52px 94px;margin:16px 66px;text-align:left}
+.phase{display:grid;grid-template-columns:170px 1fr;align-items:center;gap:30px}.phase small{font-size:22px;color:#777;display:block;margin-bottom:7px}.phase strong{font-size:30px}
+.lesson{display:flex;align-items:center;gap:14px;font-size:26px;min-height:65px;border-bottom:1px solid #eee}.lesson span{font:22px var(--mono);color:#a69b87}.lesson i{width:22px;height:22px;border-radius:4px;margin-left:auto}.lesson.today{font-weight:700;color:#286da0}
+.lab{height:524px;display:grid;grid-template-columns:950px 1fr;gap:33px;text-align:left;align-items:center}
+.file{display:flex;align-items:center;justify-content:space-between;background:#E3F5FF;border-radius:10px;height:55px;font:700 25px var(--mono);padding:0 21px}
+.file button{font:500 21px var(--sans);color:#225d85}
+pre{margin:14px 0 0;font:26px/1.47 var(--mono);tab-size:4}
+.line{height:1.47em;display:flex;align-items:center;white-space:pre;border-radius:6px;transition:background .3s}
+.line .num{width:63px;flex:none;text-align:right;padding-right:22px;color:#a4a5ae;font-size:.78em}.line.focus{background:#ffebf1}.line.focus .num{color:#8b3343;font-weight:700}
+.kw{color:#734394}.ty{color:#206894}.st{color:#10684c}.nu{color:#a35120}.cm{color:#7d8792}
+.labright{text-align:center}.labright h3{margin:0 0 22px;color:#555;font-size:28px;font-weight:500}.labright svg{height:350px}
+#sheet{display:none;position:absolute;inset:100px 100px 60px;background:#fff;z-index:30;padding:25px;box-shadow:0 0 0 1000px #0005;border-radius:16px}
+#sheet textarea{width:100%;height:610px;font:20px/1.5 var(--mono);border:0;padding:12px;background:#fafafa;user-select:text}
+#sheet button{float:right;font-size:25px;margin:12px}body.idle,body.idle *{cursor:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.title{font-size:110px;margin-top:17px}
+.kit,.actions{display:flex;gap:12px;justify-content:center;margin:20px auto 24px}
+.slot{width:164px;height:195px;position:relative;display:grid;place-items:center;padding:11px 0;border-radius:13px;transition:transform .2s}
+.slot.chosen{transform:translateY(-7px);box-shadow:inset 0 -7px var(--red)}
+.slot small{font-size:24px}.slot strong{font-size:30px}.slot b{color:var(--green);font-size:29px}
+.actions button{background:#e3f5ff;border-radius:10px;padding:15px 30px;font-size:27px;font-weight:600}
+.actions button:nth-last-child(2){background:#ffe8f0}.actions button:last-child{background:#f1ebff}
+.actions button:hover,.slot:hover{filter:brightness(.96)}
+.query{font-size:30px;color:#286da0;background:#f5f9fc;width:1396px;margin:auto;line-height:74px;border-radius:10px}
+.result{font-size:29px;color:#8b3343;margin-top:35px}
+#menu .toc button{padding:11px 8px}
+</style></head>
+<body><div id="viewport"><main id="deck" class="is-cover">
+<div id="author-credit">B站up主筱可爱233制作</div><nav id="top"></nav>
+<div id="cover"><div class="kicker">WINDOWS SYSTEM PROGRAMMING</div><div class="title">虚拟内存</div><div class="en">Virtual Memory</div><div id="art"></div><div class="coverline">保留与提交 · 查询与保护 · 取消提交与释放</div><div class="series">12天搞懂 Windows 核心编程 · Day 07 · 第 14、15 章 · Windows 10 / 11 · x64</div></div>
+<section id="slide"><h1></h1><div class="sub"></div><div id="stage"></div><div id="cap"></div></section>
+<div id="foot"><button data-act="toc">12天搞懂 Windows 核心编程 · Day 07</button><div class="controls"><button data-act="prev">‹ 上一步</button><button data-act="next">下一步 ›</button><button data-act="reset">重演</button><button data-act="toc">目录</button><button data-act="full">全屏</button></div><div><div class="dots"></div><span class="pg"></span></div></div>
+<section id="menu"></section><div id="shade"></div><div id="sheet"><textarea readonly></textarea><button data-act="close">关闭</button></div>
+<noscript>请在 Chrome 或 Edge 中打开，启用 JavaScript 播放动画。</noscript></main></div>
+<script>
+(()=>{'use strict';
+const FULL={"virtual_memory.cpp": "#include <windows.h>\n#include <cstdio>\n\nbool inspect(void* address) {\n    MEMORY_BASIC_INFORMATION info{};\n    if (!VirtualQuery(address, &info, sizeof info))\n        return false;\n    std::printf(\"Base=%p  Allocation=%p  Bytes=%zu\\n\",\n        info.BaseAddress, info.AllocationBase,\n        info.RegionSize);\n    if (info.State == MEM_COMMIT) {\n        const char* mode =\n            info.Protect == PAGE_READONLY ? \"RO\" :\n            info.Protect == PAGE_READWRITE ? \"RW\" : \"other\";\n        std::printf(\"COMMIT  %s\\n\", mode);\n    } else if (info.State == MEM_RESERVE) {\n        std::puts(\"RESERVE\");\n    }\n    return true;\n}\n\nbool demo(BYTE* base, SIZE_T page) {\n    BYTE* second = base + page;\n    BYTE* third = second + page;\n    if (!VirtualAlloc(second, 2 * page,\n                      MEM_COMMIT, PAGE_READWRITE))\n        return false;\n\n    second[0] = 100;\n    third[0] = 77;\n    if (!inspect(base) || !inspect(second + 32)\n        || !inspect(third)) return false;\n\n    DWORD oldMode{};\n    if (!VirtualProtect(second, page,\n                        PAGE_READONLY, &oldMode))\n        return false;\n    if (!inspect(second) || !inspect(third))\n        return false;\n\n    third[0] = 88;\n    std::printf(\"read only: %d, neighbor: %d\\n\",\n                second[0], third[0]);\n    DWORD ignored{};\n    if (!VirtualProtect(second, page,\n                        oldMode, &ignored))\n        return false;\n    second[0] = 42;\n    if (!inspect(second)) return false;\n\n    if (!VirtualFree(second, page, MEM_DECOMMIT))\n        return false;\n    if (!inspect(second)) return false;\n\n    if (!VirtualAlloc(second, page,\n                      MEM_COMMIT, PAGE_READWRITE))\n        return false;\n    std::printf(\"fresh: %d, neighbor: %d\\n\",\n                second[0], third[0]);\n    return true;\n}\n\nint main() {\n    SYSTEM_INFO si{};\n    GetSystemInfo(&si);\n    SIZE_T page = si.dwPageSize;\n    BYTE* base = static_cast<BYTE*>(VirtualAlloc(\n        nullptr, 8 * page, MEM_RESERVE, PAGE_NOACCESS));\n    if (!base) {\n        std::printf(\"reserve error %lu\\n\", GetLastError());\n        return 1;\n    }\n    std::printf(\"page=%zu  base=%p\\n\", page, (void*)base);\n    bool ok = demo(base, page);\n    if (!ok)\n        std::printf(\"demo error %lu\\n\", GetLastError());\n\n    if (!VirtualFree(base, 0, MEM_RELEASE)) {\n        std::printf(\"release error %lu\\n\", GetLastError());\n        return 1;\n    }\n    base = nullptr;\n    return ok ? 0 : 1;\n}\n"};
+const KW=new Set('return if else while for const auto using namespace class public private struct new this nullptr true false sizeof void int unsigned char long bool double'.split(' '));
+const TY=new Set('HANDLE DWORD BOOL LPWSTR wchar_t size_t std string wstring SECURITY_ATTRIBUTES'.split(' '));
+const MACRO=/^(TRUE|FALSE|NULL|INVALID_HANDLE_VALUE|[A-Z][A-Z0-9]*_[A-Z0-9_]+)$/;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src){
+  let out='',i=0;const n=src.length;let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if(rest.startsWith('//')){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(rest.startsWith('/*')){const j=rest.indexOf('*/');const k=j<0?rest.length:j+2;out+=`<span class="cm">${esc(rest.slice(0,k))}</span>`;i+=k;continue}
+    if((m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+[xX]?[0-9A-Fa-f]*L?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0];
+      if((w==='L')&&(src[i+1]==='"'||src[i+1]==="'")){let q=src[i+1],j=i+2;while(j<n&&src[j]!==q){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+      let cls='';if(KW.has(w))cls='kw';else if(TY.has(w))cls='ty';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+
+const $=s=>document.querySelector(s),deck=$('#deck'),stage=$('#stage'),slides=[],secs=['相册与页','保留与提交','查询与保护','归还与释放','实验与回顾'];
+const I='#292d31',M='#606673',R='#922f44',G='#08674d',B='#286da0',V='#73519e',D='#f4f5f7',X='#e3f5ff',Y='#fff3bf',P='#ffe8f0',L='#f1ebff',O='#fff0e5',A='#def5eb',W='#fff';
+const pad=n=>String(n).padStart(2,'0'),rep=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+const t=(x,y,s,z=34,c=I,w=600,a='middle')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${c}" font-weight="${w}" style="text-anchor:${a}">${esc(String(s))}</text>`;
+const rect=(x,y,w,h,f=D,r=13)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" rx="${r}"/>`;
+const box=(x,y,w,h,s,f=D,z=34,c=I)=>rect(x,y,w,h,f)+t(x+w/2,y+h/2,s,z,c);
+const dot=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+const path=(d,c=M,w=4)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const line=(x,y,u,v,c=M,w=4)=>path(`M${x} ${y} L${u} ${v}`,c,w);
+function ar(x,y,u,v,c=R,w=5){let a=Math.atan2(v-y,u-x),b=Math.cos(a)*16,d=Math.sin(a)*16;return line(x,y,u,v,c,w)+path(`M${u-b+d*.8} ${v-d-b*.8} L${u} ${v} L${u-b-d*.8} ${v-d+b*.8}`,c,w)}
+const mv=(id,x,y,s)=>`<g data-key="${id}" style="transform:translate(${x}px,${y}px)">${s}</g>`;
+const svg=(s,w=1500,h=520)=>`<svg viewBox="0 0 ${w} ${h}" role="img">${s}</svg>`;
+const card=(x,y,w,h,a,b,f=X,c=I)=>rect(x,y,w,h,f)+t(x+w/2,y+h*.36,a,34,c)+t(x+w/2,y+h*.71,b,26,M,500);
+function photo(i,x,y,done=false,scale=1){
+let c=[B,V,'#ae7432',G,'#ae4b66','#58778f'][i%6],f=[X,L,Y,A,P,'#e5eef5'][i%6];
+return mv('img'+i,x,y,`<g transform="scale(${scale})">`+rect(-65,-50,130,100,f,12)+dot(32,-23,11,c)+`<path d="M-56 33L-21 -11L10 20L28 2L56 33Z" fill="${c}" opacity=".72"/>`+t(-43,-29,i+1,25,c)+(done?dot(50,-39,21,G)+path('M40 -39l7 8 13 -15',W,4):'')+'</g>')}
+function add(sec,title,sub,caps,draw,kind='fig'){slides.push({sec,title,sub,caps,draw,kind})}
+function rows(a,s){return a.map(([h,b],i)=>{let y=24+i*164,f=[X,P,L,Y][i];return rect(42,y,1416,138,s===i?f:'#fafafa')+rect(42,y,140,138,f)+t(112,y+69,pad(i+1),44,[B,R,V][i])+t(225,y+43,h,36,I,700,'start')+t(225,y+97,b,29,M,500,'start')}).join('')}
+function list(sec,title,sub,data,caps){add(sec,title,sub,caps,s=>rows(data,s))}
+function lab(sec,title,sub,name,lines,marks,caps,label,draw){
+ const raw=FULL[name].split('\n'),nums=lines.flatMap(v=>Array.isArray(v)?Array.from({length:v[1]-v[0]+1},(_,k)=>k+v[0]):[v]).filter(n=>raw[n-1]?.trim());
+ let code=nums.map(n=>raw[n-1].split('//')[0].trimEnd()),base=Math.min(...code.map(v=>v.search(/\S/)));
+ function excerpt(){ return nums }
+ function block(s){
+ let printed=[];
+ for(const n of excerpt(s)){
+ let v=raw[n-1].split('//')[0].trimEnd().slice(base),cut=-1;
+ printed.push([n,v,n])
+ }
+ const fs=Math.min(27,Math.floor(442/printed.length/1.47),Math.floor(880/(Math.max(...printed.map(v=>v[1].length))*.606)));
+ return `<pre style="font-size:${fs}px">`+printed.map(([n,v,src])=>`<div class="line ${marks[s].includes(src)?'focus':''}"><span class="num">${n}</span><span>${hilite(v)}</span></div>`).join('')
+ }
+ add(sec,title,sub,caps,s=>`<div class="lab"><div><div class="file">${name}<button data-copy="${name}">复制完整 C++</button></div>`+block(s)+`</pre></div><div class="labright"><h3>${label}</h3>`+svg(draw(s),510,350)+'</div></div>','lab')
+}
+const file='virtual_memory.cpp',blue='#b6e1fa',gold='#836009';
+const modes={
+ f:['空闲','未分配',D,M],r:['保留','不可访问',Y,gold],
+ w:['提交','可读写',X,B],o:['提交','只读',P,R],n:['提交','禁止访问',L,V]};
+const free='ffffffff',res='rrrrrrrr',rw='rwwrrrrr',ro='rowrrrrr',one='rrwrrrrr';
+const addr=i=>'0x'+(0x20000+i*4096).toString(16).toUpperCase();
+const mid=i=>134+176*i;
+function cells(state,y=175,values={},highlight=-1){
+ return rep(8,i=>{
+ let [name,mode,f,c]=modes[state[i]],x=mid(i);
+ return t(x,y-34,'第 '+(i+1)+' 页',27,i===highlight?R:M)+rect(x-83,y,166,146,f)+t(x,y+44,name,34,c)+t(x,y+101,mode,26,I,500)+(values[i]!=null?box(x-74,y+162,148,62,values[i],A,31,G):'')})
+}
+function span(i,j,y,txt,c=R,under=false,key='span'){
+ let l=mid(i)-78,r=mid(j)+78,sg=under?-1:1;
+ return mv(key,(l+r)/2,y,path(`M${(l-r)/2} ${sg*17}V0H${(r-l)/2}V${sg*17}`,c,4)+t(0,-sg*36,txt,29,c))
+}
+function tip(i,y=104,label='',c=R,key='tip'){
+ return mv(key,mid(i),y,ar(0,-36,0,0,c)+(label?t(0,-69,label,30,c):''))
+}
+function badge(str,c=I,f=D,y=436,w=920){return box((1500-w)/2,y-38,w,76,str,f,31,c)}
+function mini(state,i,foot,vals={}){
+ return rep(4,k=>{let [a,b,f,c]=modes[state[k]],x=5+127*k;return t(x+60,60,'第 '+(k+1)+' 页',23,k===i?R:M)+box(x,94,119,119,'',f)+t(x+60,131,a,27,c)+t(x+60,177,b,21)+ (vals[k]!=null?t(x+60,249,vals[k],28,G):'')})+(i>=0?mv('mini',65+i*127,24,ar(0,-20,0,9,R,4)):'')+box(1,285,508,64,foot,D,25)
+}
+function trace(sec,title,sub,range,marks,caps,label,draw){
+ lab(sec,title,sub,file,range,marks,caps,label,draw)
+}
+function bridge(a,b,c,focus=0){
+ return [a,b,c].map(([name,val],i)=>box(4,8+118*i,502,94,'',i===focus?[X,Y,L][i]:D)+t(128,55+118*i,name,25,M)+t(367,55+118*i,val,26,i===focus?R:I)).join('')
+}
+$('#art').innerHTML=svg(t(132,74,'虚拟地址',30,M)+t(132,248,'物理页框',30,M)+rep(8,i=>box(275+127*i,25,116,96,i+1,[Y,P,X,Y,Y,Y,Y,Y][i],38))+rep(8,i=>rect(275+127*i,202,116,90,i===5?P:i===2?X:D))+ar(460,130,968,192,R)+ar(587,130,587,192,G)+t(968,247,'100',34,R)+t(587,247,'77',34,G),1380,320);
+add(0,'封面','',[''],()=>'', 'cover');
+const days=[['地基与进程','程序员必读','进程','作业与线程'],['线程协作','线程调度与用户方式同步','用内核对象同步','线程池、纤程与内存结构'],['内存管理','虚拟内存','线程栈与内存映射文件','堆与 DLL'],['进阶与收尾','TLS 与 DLL 注入','结构化异常处理','窗口与全系列总结']];
+add(1,'课程目录　01—12','上一课看懂地址空间，这一课亲手管理其中的 8 页。',['<b>第 7 天</b>　从第 6 天的相册出发，跟踪同一块虚拟内存。'],()=>'<div class="map">'+days.map(([h,...a],k)=>`<div class="phase"><div><small>阶段${'一二三四'[k]}</small><strong>${h}</strong></div><div>`+a.map((v,j)=>{let n=k*3+j+1;return `<div class="lesson ${n===7?'today':''}"><span>${pad(n)}</span>${v}<i style="background:${n===7?'#b4e3ff':n<7?Y:D}"></i></div>`}).join('')+'</div></div>').join('')+'</div>','html');
+
+add(1,'相册只来了两张图，先申请多大？','每张缩略图占一个固定位置。相册最多放 8 张，现在只收到第 2 张和第 3 张。',[
+'假设一张图有 32 × 32 个像素，每个像素占 4 字节。这里只计算像素数据。','32 × 32 × 4 = 4,096 字节。本例一张图刚好占一页。','最直接的做法是把 8 页一次性全部提交。这样每个位置都能写。','可眼下只用两页。有办法保留全部位置，<b>只为要写的两页承担提交额度</b>吗？'
+],s=>{let h=rep(8,i=>box(mid(i)-82,222,164,141,'',s>=2?X:D)+t(mid(i),398,'位置 '+(i+1),25,M));
+return h+photo(1,s>=2?mid(1):466,s>=2?293:98,false,1.03)+photo(2,s>=2?mid(2):657,s>=2?293:98,false,1.03)+(s<2?t(1038,100,s?'一张图 = 4,096 B':'32 × 32 × 4 字节',35,B):span(0,7,137,'一次提交 8 页，共 32 KB',B))+(s===3?span(3,7,452,'右边 5 页还空着，左边第 1 页也没用到',R,true):'')});
+add(1,'1. 地址范围和提交额度，分开算','同样要给 8 张图留位置。从左往右看，浅黄表示只保留，浅蓝表示已提交。',[
+'按编号预留位置，图 2 永远在第 2 格，图 3 永远在第 3 格。','方案 A 一次保留并提交。8 页都能用，系统需要保证这 32 KB 在用到时有存储空间。','方案 B 先保留整段地址。现在还不能写入像素。','只提交第 2、3 页。两种做法占用的虚拟地址范围相同，方案 B 当前少提交 24 KB。','以后第 6 张图到了，再提交第 6 页。已经存好的图和缓冲区起点都不用动。'
+],s=>{let h=t(1330,44,'提交量',30,M)+t(704,44,'8 个固定位置，共 32 KB',32,M);
+return h+rep(2,j=>{let y=110+j*195;return t(119,y+56,j?'按需提交':'一次提交',30)+rep(8,i=>{
+let on=j?s>=3&&(i===1||i===2||s===4&&i===5):s>0;return box(232+i*124,y,115,115,on?'':i+1,on?X:j&&s>=2?Y:D,27,M)+(on&&[1,2,5].includes(i)&&(i!==5||s>=4)?photo(i,289+i*124,y+57,false,.72).replace('img','pic'+j):on?t(289+i*124,y+57,'可写',25,B):'')})+t(1330,y+57,(j?[0,0,0,8,12][s]:s?32:0)+' KB',37,j?G:B)})+t(750,485,'提交量和当前驻留在物理内存里的字节数是两个指标。',28,M,500)});
+add(1,'2. 一页内存，先看状态，再看权限','只跟踪第 2 页。每次改变一个条件，看看能不能把 100 写进去。',[
+'空闲时，这段地址还没分给相册。','保留之后，地址留给了相册，但不能读写。','提交并指定 PAGE_READWRITE，这时才可以写入。','把权限改成 PAGE_READONLY，数据还在，能读却不能改。<b>页面状态仍是提交。</b>'
+],s=>{let a=['f','r','w','o'][s];return rep(4,i=>{let x=48+i*366,[name,mode,f,c]=modes['frwo'[i]];return box(x,139,300,165,'',s>=i?f:D)+t(x+150,186,name,36,s>=i?c:M)+t(x+150,251,['Free','Reserve','Commit','Commit'][i],29,M)+t(x+150,366,s>=i?mode:'待判断',29,s>=i?c:'#a0a5ab')+(i<3?ar(x+312,222,x+354,222,i<s?G:'#d9dce3',4):'')})+mv('pointer',198+s*366,117,ar(0,-49,0,0,R)+t(0,-82,'第 2 页',28,R))+badge(['尚未分配','有地址，不能写','写入 100 成功','读到 100，禁止写入'][s],a==='w'?G:R,a==='w'?A:P,462,720)});
+add(1,'3. 怎么从起点找到第 2 页？','示例起点 base = 0x20000，每页 4,096 字节，十六进制写作 0x1000。',[
+'指针 base 指向第 1 页的第一个字节。实际地址由系统选择。','从第 1 页走到第 2 页，只前进一页，所以是 base + page。','再走一页，来到第 3 页。第 3 页的首地址是 base + 2 × page。','第 8 页的首地址只加 7 页。一般地，第 n 页的起点是 <b>base + (n − 1) × page</b>。'
+],s=>{let i=[0,1,2,7][s];return rep(8,k=>box(mid(k)-83,165,166,119,'第 '+(k+1)+' 页',i===k?Y:D,30)+t(mid(k),333,addr(k),27,i===k?R:M))+tip(i,148,['base','+ 1 页','+ 2 页','+ 7 页'][s])+badge('base + '+i+' × 0x1000  =  '+addr(i),B,X,443,760)});
+add(2,'4. 把 8 页地址留给相册','VirtualAlloc 接收四个参数。先决定起点和长度，再决定做什么以及使用哪种保护属性。',[
+'地址传 nullptr，让 Windows 选择合适的起点。','长度按字节传入，8 × 4,096 = 32,768 字节。','MEM_RESERVE 要求保留地址。PAGE_NOACCESS 表示禁止访问。','调用成功后保存返回值 base。后面提交、查询和释放都用得上这个起点。'
+],s=>rep(4,i=>{let x=43+i*356;return t(x+170,50,['放在哪儿','留多大','做什么','访问权限'][i],28,M)+box(x,93,340,87,['nullptr','8 × page','MEM_RESERVE','PAGE_NOACCESS'][i],s>=Math.min(i,2)?[X,Y,L,P][i]:D,28,s>=Math.min(i,2)?I:M)})+rep(8,i=>box(mid(i)-83,292,166,98,s===3?'保留':'空闲',s===3?Y:D,30))+(s===3?ar(134,201,134,278,G)+t(355,241,'base = 0x20000',30,G):t(750,237,'VirtualAlloc',32,B))+t(750,464,s===3?'地址范围已确定　·　已提交 0 页':'等待调用',31,M));
+trace(2,'5. 第一次调用 VirtualAlloc','完整示例是一个可单独编译的 C++ 控制台程序。先从 main 读起。',[64,65,66,67,68,69,70,71,72],[[64,65,66],[67,68],[69,70,71]],[
+'先向系统查询页大小，后面统一用 page 计算。图里的 4 KB 是本例取值。','VirtualAlloc 返回 void*。把它转成 BYTE*，加 1 正好前进一个字节。','如果返回空指针，立即取错误码并结束。示例走成功分支，后面才使用 base。'
+],'放大前 4 页',s=>mini(s?res:free,s?0:-1,['page = 4,096 B','申请 8 页，共 32 KB','成功　base = 0x20000'][s]));
+add(2,'6. 只让第 2、3 页可以写入','第二次调用 VirtualAlloc。起点换成 second，长度换成 2 × page。',[
+'先找到第 2 页的首地址。它距离 base 只有一页。','从这里向右数两页，覆盖第 2、3 页。第 4 页的首字节不在范围里。','指定 MEM_COMMIT 和 PAGE_READWRITE。提交成功后，两页都可读写。','把第 2 张图的首字节写成 100，第 3 张图的首字节写成 77。其他六页仍然只保留。'
+],s=>cells(s>=2?rw:res,172,s===3?{1:100,2:77}:{})+(s===0?tip(1,101,'second'):span(1,2,90,'8,192 字节',s>=2?G:R))+t(1019,61,s<2?'起点 0x21000　·　终点不含 0x23000':'提交量　8 KB',29,M)+t(750,462,s===3?'首字节的值显示在对应页面下方':'VirtualAlloc(second, 2 * page, MEM_COMMIT, PAGE_READWRITE)',30,s===3?G:B));
+trace(2,'7. 两张图，各写一个字节','在 demo 函数中，second 和 third 都是 BYTE*，指向相邻两页的开头。',[[23,27],29,30],[[23],[24],[25,26,27],[29],[30]],[
+'second = base + page，先走过第 1 页。','third 从 second 再向右走一页。此时两个指针都有值，但还不能解引用。','提交成功才继续执行。失败就返回 false，交给 main 释放整段地址。','second[0] 是第 2 页的首字节。写入 100。','third[0] 是第 3 页的首字节。写入 77。接下来检查两页是否真的都能读写。'
+],'前 4 页的状态与内容',s=>mini(s>=2?rw:res,[1,2,1,1,2][s],['second = 0x21000','third = 0x22000','提交成功','second[0] = 100','third[0] = 77'][s],s===3?{1:100}:s===4?{1:100,2:77}:{}));
+add(2,'8. 写入时，物理页从哪里来？','只跟踪新提交的两页私有内存。下方的物理页框编号仅用于演示。',[
+'提交成功，系统承诺这两页用到时有内存可用。此时它们可能还没占用物理页框。','第一次写第 2 页，处理器发现所需的页尚未驻留，触发缺页异常。','系统准备好可用页框，更新映射，再继续写入。程序看到的地址仍然是 0x21000。','再写第 3 页。它紧挨着第 2 页，物理页框却可以离得很远。','此后再次读取这两个字节，只要页面仍驻留且权限允许，就能沿现有映射找到数据。'
+],s=>{let h=t(160,85,'虚拟页',32,M)+t(160,400,'物理页框',31,M)+box(412,25,310,122,'第 2 页',X,33)+box(770,25,310,122,'第 3 页',L,33);
+h+=rep(7,i=>box(278+i*166,345,151,111,i===5&&s===4?'100':i===1&&s===4?'77':'',i===5&&s>=2?X:i===1&&s>=3?L:D,33)+t(353+i*166,489,'#'+(i+1),25,M));
+if(s===1)h+=ar(567,162,567,233,R)+t(567,285,'缺页，等待系统处理',29,R);
+if(s>=2)h+=ar(567,163,1183,327,B);
+if(s>=3)h+=ar(925,163,520,327,V);
+return h+t(1280,82,['已提交 2 页','首次写入','驻留 1 页','驻留 2 页','再次读取'][s],29,s===1?R:G)+(s>=2?mv('read',s===4?427:1183,s===4?221:401,box(-56,-27,112,54,'100',A,30,G))+ (s>=3?mv('more',s===4?1064:519,s===4?221:401,box(-56,-27,112,54,'77',A,30,G)):''):'')});
+add(2,'9. 只申请两个字节，会碰到几页？','另做一次小实验。只改变起点，长度始终是 2 字节。每个小格代表 1 个字节。',[
+'把第 2 页和第 3 页相接的地方放大。第 2 页最后一个字节的偏移是 4,095。','从偏移 4,094 开始，两个字节都在第 2 页。','起点右移一个字节。现在请求跨过页边界，第 2、3 页都在范围内。','再往右移一个字节。两个字节都落在第 3 页，范围又变成了一页。'
+],s=>{let n=s+1;return box(104,25,636,87,'第 2 页',s===3?D:X)+box(760,25,636,87,'第 3 页',s>=2?L:D)+line(750,12,750,392,R,4)+rep(8,i=>{let x=125+i*158;return t(x+72,170,'+'+[4092,4093,4094,4095,0,1,2,3][i],28,M)+box(x,214,144,99,s&&[n,n+1].includes(i)?'1 B':'',s&&[n,n+1].includes(i)?Y:D,28)})+(s?mv('pair',125+158*n,333,path('M0 0v20h302v-20',G,5)+t(151,57,'2 字节',26,G)):'')+t(750,466,['先看中间的页边界','只涉及第 2 页','两个字节，涉及两页','只涉及第 3 页'][s],34,s===2?R:I)});
+
+
+function endOf(state,i){let j=i;while(j<7&&state[j+1]===state[i])j++;return j}
+function scan(state,start,last,caption,done=true){
+ let e=endOf(state,start);
+ return cells(state,178,{},start)+tip(start,111,'查询起点')+span(start,last,359,done?(last-start+1)*4096+' 字节':'向右检查',G,true,'range')+t(968,58,caption,30,M)+
+ (done&&e<7?mv('stop',mid(e)+88,0,line(0,137,0,347,R,5)):'')+t(750,481,'AllocationBase = 0x20000　　BaseAddress = '+addr(start),30,B)
+}
+add(3,'10. 从一个地址查到一段内存','VirtualQuery 从指定地址所在页向右查，直到状态、权限等属性改变或到达分配边界。',[
+'把 second + 32 传进去。地址是 0x21020，先找到它所在页的起点 0x21000。','第 2 页已经提交，权限是可读写。先把这一页算进去。','第 3 页属于同一次分配，状态和保护属性也相同，继续把它算进去。','第 4 页只保留，状态变了，所以停在第 4 页之前。返回长度为 8,192 字节。','从第 3 页再查一次，不会向左补回第 2 页。现在只返回 4,096 字节。'
+],s=>s===0?cells(rw,178)+mv('query',mid(1)+15,0,ar(0,69,0,111,R)+t(0,35,'0x21020',30,R))+badge('0x21020　→　0x21000',B,X):scan(rw,s===4?2:1,s<2?1:2,['','先看第 2 页','第 3 页也符合条件','第 4 页状态不同','只向高地址扫描'][s],s>=3));
+add(3,'11. 两个 Base，分别指哪里？','对 second + 32 调用 VirtualQuery。在同一幅图里找出返回值的含义。',[
+'AllocationBase 追溯到最初那次分配。8 页是一起保留的，所以起点是第 1 页。','BaseAddress 表示本次查询结果从哪儿开始。这里从第 2 页页首开始。','RegionSize 按字节计数。第 2、3 页各有 4,096 字节，合计 8,192。','State 表示当前页面状态，Protect 表示当前保护属性。只保留的页不能靠 Protect 判断读写权限。'
+],s=>{let a=[['AllocationBase','0x20000'],['BaseAddress','0x21000'],['RegionSize','8,192 B'],['State / Protect','COMMIT / RW']];return cells(rw,165)+(s===0?span(0,7,88,'原始分配共 8 页',B):s===1?tip(1,99,'0x21000'):span(1,2,88,s===2?'2 × 4,096 B':'提交，可读写',G))+rep(4,i=>box(37+i*359,365,348,129,'',i===s?[X,P,Y,A][i]:D)+t(211+i*359,402,a[i][0],28,M)+t(211+i*359,458,i<=s?a[i][1]:'—',31,i===s?R:I))});
+trace(3,'12. 让程序打印查询结果','inspect 是示例里自己写的辅助函数。传入一个地址，就能打印所在区域的信息。',[[4,11]],[[4,5],[6,7],[8,9],[10,11]],[
+'MEMORY_BASIC_INFORMATION 是接收查询结果的结构体。先把它初始化。','传入要查的地址、结构体的地址和大小。函数返回 0 表示查询失败。','以 second + 32 为例。打印的 Base 和 Allocation 指向两个不同的位置。','RegionSize 给出连续区域大小。接下来先看 State，只有已提交才读取 Protect。'
+],'查询 second + 32',s=>bridge(['Base',s>=2?'0x21000':'—'],['Allocation',s>=2?'0x20000':'—'],['Bytes',s===3?'8192':'—'],s===3?2:s===2?1:0));
+trace(3,'13. 同一个函数，查三个位置','顺序是 base、second + 32、third。下方三次查询都成功时，程序继续执行。',[[11,18],31,32],[[16,17,31],[11,12,13,14,15,31],[11,14,15,32]],[
+'第 1 页只保留。它后面紧跟一页已提交的内存，所以从这里查到的长度只有 4,096 字节。','第 2 页起连续两页都可读写。程序打印 COMMIT 和 RW，长度为 8,192 字节。','第 3 页往后只剩一页符合条件。地址来自同一次保留，三个结果的 AllocationBase 相同。'
+],'每一行是一次查询',s=>bridge(['第 1 页','保留 · 4 KB'],['第 2 页',s?'RW · 8 KB':'—'],['第 3 页',s===2?'RW · 4 KB':'—'],s));
+add(3,'14. 第 2 页改只读，第 3 页能写吗？','第 2 张图的内容已经确定。把这一页改成只读，第 3 张图还要继续编辑。',[
+'第 2、3 页都是已提交、可读写。图中绿色数字是各页首字节。','VirtualProtect 只覆盖第 2 页。先保存它原来的可读写权限，再改为只读。','读取第 2 页仍能得到 100。改权限不会自动清空里面的数据。','如果试图把 100 改成 42，会引发访问违规。这里仅做模拟，示例程序跳过了这次写入。','第 3 页仍然可以正常修改。把 77 写成 88，回头再看第 2 页，仍是 100。'
+],s=>cells(s?ro:rw,158,{1:100,2:s===4?88:77})+tip(s===4?2:1,95,['可读写','改成只读','读取 100','写入 42','写入 88'][s],s===3?R:G)+box(740,27,600,74,s?'oldMode = PAGE_READWRITE':'当前两页均可读写',s?L:D,28)+t(750,468,['两页均已提交','只改保护属性，状态不变','读取成功','禁止写入，保留原值','只改动了第 3 页'][s],33,s===3?R:G));
+add(3,'15. 权限改了，查询长度也会变？','起点始终是 second。注意绿色括号覆盖了几页。',[
+'改权限之前，两页都可读写，返回 8 KB。','第 2 页改成只读。虽然第 3 页仍然已提交，但两页权限不同，所以结果缩成 4 KB。','恢复第 2 页的原权限。两页重新相同，从第 2 页开始又能查到 8 KB。'
+],s=>scan(s===1?ro:rw,1,s===1?1:2,['修改前　RW + RW','改只读　RO + RW','恢复后　RW + RW'][s]));
+trace(3,'16. 改权限前，先留好原值','VirtualProtect 的最后一个参数接收范围内第一页原来的保护属性。',[[34,39],[41,43]],[[34],[35,36,37],[38,39],[41,42,43]],[
+'准备一个 DWORD 变量 oldMode，调用成功后它会保存旧权限。','起点是 second，长度是一页。成功后，第 2 页改为只读，oldMode 保存 PAGE_READWRITE。','再查两次。第 2 页只读，第 3 页可读写。从相应起点查到的长度都是 4 KB。','程序只往第 3 页写入 88，再读出两页首字节，分别得到 100 和 88。'
+],'RO 表示只读，RW 表示可读写',s=>mini(s?ro:rw,s===3?2:1,['准备接收旧权限','旧权限　RW','第 2 页 RO　·　第 3 页 RW','输出　100 和 88'][s],{1:100,2:s===3?88:77}));
+add(3,'17. 多改一个字节，为什么失败？','独立实验。第 3 页已提交，第 4 页仅保留。从第 3 页开头开始改成只读。',[
+'方案 A 的长度是 4,096 字节，刚好覆盖已提交的第 3 页。','调用成功，第 3 页变成只读。再把这一页恢复到可读写，试试方案 B。','方案 B 传入 4,097 字节。多出来的一个字节落在第 4 页。','第 4 页尚未提交，这次调用整体失败。第 3 页也保持原来的可读写权限。'
+],s=>cells(s===1?'rworrrrr':rw,177)+span(2,s>=2?3:2,94,s<2?'4,096 B':'4,097 B',s===3?R:B)+t(1125,57,s<2?'方案 A　正好一页':'方案 B　跨过边界',30,M)+badge(['只覆盖第 3 页','成功　·　第 3 页只读','第 4 页也被覆盖','失败　·　没有页面被修改'][s],s===3?R:G,s===3?P:A,427));
+trace(3,'18. 恢复权限，再写入 42','回到相册示例。第 2 页只读，第 3 页可读写。',[[44,49]],[[44],[45,46,47],[48],[49]],[
+'再准备一个变量，接收这次调用前的保护属性。','把先前保存的 oldMode 传回去，恢复读写。此时 ignored 接收到的是只读权限。','确认恢复成功后，再写入 42。第 3 页的 88 没有改变。','重新查询，第 2、3 页又形成一段连续可读写的 8 KB 区域。'
+],'同一页的两次权限变化',s=>mini(s?rw:ro,1,['现在只读','恢复可读写','写入成功','RegionSize = 8192'][s],{1:s>=2?42:100,2:88}));
+add(4,'19. 图删了，位置还要留吗？','第 2 张图暂时不用，第 3 张图仍在使用。比较两种释放操作。',[
+'如果还要在相同位置载入下一张图，可以保留地址，先归还对应的提交额度。','只对第 2 页做 MEM_DECOMMIT。它回到保留状态，第 3 页仍可读写。','重新提交第 2 页。第一次读取是 0，旧内容 42 已经丢失。','关闭整个相册时，对原始起点调用 MEM_RELEASE。8 页全部变回空闲，所有旧指针都应停止使用。'
+],s=>cells([rw,one,rw,free][s],159,[{1:42,2:88},{2:88},{1:0,2:88},{}][s])+(s===3?span(0,7,85,'释放整段保留区',R):tip(1,91,['原值 42','取消提交','重新提交'][s]))+t(750,466,['已提交 8 KB','已提交 4 KB　·　地址范围仍是 32 KB','已提交 8 KB　·　第 2 页从零开始','保留范围和提交量都归零'][s],33,s===3?R:G));
+trace(4,'20. 同一个地址，为什么读不回 42？','MEM_DECOMMIT 丢弃页面内容。重新提交后再读，才是合法访问。',[[51,53],[55,59]],[[51,52],[53],[55,56,57],[58,59]],[
+'VirtualFree 的起点是 second，长度为一页。只取消第 2 页的提交。','查询 second。第 2 页现在是保留状态，不能读写。第 3 页仍为已提交。','在原来的 second 重新提交一页。新提交的私有页首次读取时为零。','控制台输出 fresh: 0, neighbor: 88。相邻页的原值没有丢。'
+],'前 4 页的变化',s=>mini(s<2?one:rw,1,['归还 1 页的提交额度','RESERVE　4 KB','重新提交 1 页','新页 0　·　相邻页 88'][s],s<2?{2:88}:s===2?{2:88}:{1:0,2:88}));
+add(4,'21. 最后一次释放，为什么传 0？','对于本例的普通私有保留区，MEM_RELEASE 通过最初的 base 找到整次分配。',[
+'想只归还第 2 页的提交额度，用 second 和 page 指定范围。','要释放整段地址，必须回到最初保留得到的 base。不能从第 2 页开始释放。','长度传 0，表示释放整个原始保留区。这里的 0 不代表释放零字节。','释放成功后，保留页与仍在提交的页一起回到空闲。无须先逐页取消提交。'
+],s=>cells(s===3?free:rw,181)+(s===0?tip(1,108,'second'):tip(0,108,'base'))+t(930,57,s===0?'局部取消提交':'整段释放',31,M)+(s>=2?span(0,7,364,'原始分配的全部 8 页',G,true):'')+t(750,477,s===0?'VirtualFree(second, page, MEM_DECOMMIT)':s===1?'VirtualFree(base, …, MEM_RELEASE)':'VirtualFree(base, 0, MEM_RELEASE)',32,s===3?G:B));
+trace(4,'22. 最后一步放回 main','无论中间的 demo 成功还是失败，只要最初保留成功，主函数都会尝试释放。',[74,75,76,[78,83]],[[74,75,76],[78,79,80,81],[82,83]],[
+'demo 返回后，成功就继续，出错先打印错误码。示意图展示的是成功路径。','用原始 base 加长度 0 释放整段。检查返回值，确认释放成功。','把本地变量 base 清空。其他指向旧地址的指针不会自动清空，也不能继续使用。'
+],'主函数收尾',s=>mini(s?free:rw,s===2?-1:0,['demo 返回','已释放全部 8 页','base = nullptr'][s],s?{}:{1:0,2:88}));
+
+
+add(4,'23. 从头跑一遍，看哪一行变了','左边跟踪第 2 页的属性，右边看连续范围和首字节。第 3 页始终留作对照。',[
+'两页可读写。先记下第 2 页的查询长度是 8 KB。','改只读后，从第 2 页只能查到 4 KB。读出的内容没变。','第 3 页写入 88，第 2 页的值仍为 100。','第 2 页恢复读写，再写成 42。两页的权限重新相同。','取消第 2 页的提交。地址还在，已经不能读首字节。','重新提交。第 2 页读到 0，第 3 页还保留 88。','整段释放后不再解引用旧地址，也不再用旧指针做这张表里的查询。'
+],s=>{let a=[['提交并写入','提交','读写','8 KB','100','77'],['设为只读','提交','只读','4 KB','100','77'],['改相邻页','提交','只读','4 KB','100','88'],['恢复并写入','提交','读写','8 KB','42','88'],['取消提交','保留','—','4 KB','不可读','88'],['重新提交','提交','读写','8 KB','0','88'],['整段释放','空闲','—','—','—','—']];let x=[174,436,637,865,1114,1342];return ['操作','第 2 页状态','权限','查询长度','第 2 页值','第 3 页值'].map((v,j)=>t(x[j],31,v,27,M)).join('')+rep(7,i=>{let y=66+i*64;return rect(49,y,1404,57,i===s?X:i<s?'#f8f9fa':'#fbfbfc',7)+t(x[0],y+29,a[i][0],26,i<=s?I:'#969ca3')+(i<=s?rep(5,j=>t(x[j+1],y+29,a[i][j+1],26,i===s&&i&&a[i][j+1]!==a[i-1][j+1]?R:I)):'')})+mv('row',5,95+s*64,ar(0,0,39,0,G))});
+const kit={state:rw,vals:[null,100,77,null,null,null,null,null],i:1};
+function resetKit(){Object.assign(kit,{state:rw,vals:[null,100,77,null,null,null,null,null],i:1})}
+function renderKit(note='当前选中第 2 页，首字节为 100。'){
+ const {state,vals,i}=kit,m=state[i],j=endOf(state,i),commit=m==='o'||m==='w';
+ const query=m==='f'?'整段已释放，旧指针失效':addr(i)+' 起　·　'+(j-i+1)*4+' KB　·　'+modes[m][0]+(commit?' / '+modes[m][1]:'');
+ stage.innerHTML='<div class="kit">'+rep(8,k=>{let [name,mode,f,c]=modes[state[k]];return `<button class="slot ${k===i?'chosen':''}" style="background:${f};color:${c}" data-cell="${k}"><small>第 ${k+1} 页</small><strong>${name}</strong><small>${mode}</small><b>${vals[k]??'—'}</b></button>`})+'</div><div class="query">VirtualQuery　'+query+'</div><div class="actions">'+['提交','改只读','恢复读写','写入 42','取消提交','释放整段','重置实验'].map((v,k)=>`<button data-do="${k}">${v}</button>`).join('')+'</div><div class="result">'+note+'</div>'
+}
+function experiment(b){
+ if(b.dataset.cell!=null){kit.i=+b.dataset.cell;renderKit('已选第 '+(kit.i+1)+' 页。查询结果从这一页向右计算。');return}
+ let {i,state,vals}=kit,k=+b.dataset.do,m=state[i],note='';
+ function set(v){kit.state=state.slice(0,i)+v+state.slice(i+1)}
+ if(k===6){resetKit();return renderKit()}
+ if(m==='f')note='保留区已经释放。点“重置实验”重新开始。';
+ else if(k===5){kit.state=free;vals.fill(null);note='整段已释放，包括没有选中的页面。'}
+ else if(k===0){if(m==='r'){set('w');vals[i]=0;note='提交成功，首次读到 0。'}else note='这一页已经提交。这里跳过重复提交，原值保留。'}
+ else if(k===4){set('r');vals[i]=null;note=m==='r'?'这一页已经处于保留状态。':'取消提交，数据丢弃，地址仍保留。'}
+ else if(m==='r')note='仅保留的页面不能改保护属性或写入。请先提交。';
+ else if(k===3){if(m==='o')note='模拟访问违规。页面只读，原值保留。';else{vals[i]=42;note='写入成功。相邻页的内容没有改变。'}}
+ else{set(k===1?'o':'w');note='已设为'+(k===1?'只读':'可读写')+'。比较上方的查询长度是否改变。'}
+ renderKit(note)
+}
+const practice=slides.length;
+add(5,'24. 自己试一次，能把 100 改成 42 吗？','点击任意一页操作。这里模拟同一块私有保留区，数字是每页首字节的值。',['试着比较两种做法。<b>修改保护属性</b>和<em>取消后重新提交</em>，哪种能保留原值？'],()=>'', 'kit');
+const questions=[
+['第 2 页和第 3 页均可读写。从第 3 页查，能查出 8 KB 吗？','查到 4 KB。查询只向高地址扫描，第 4 页尚未提交。',rw,2,'向右只剩一页'],
+['把第 2 页改成只读，提交量会下降吗？','不会。保护属性变了，两页仍然都已提交，合计 8 KB。',ro,1,'已提交 8 KB'],
+['从第 3 页最后一个字节起，能把 2 字节改成只读吗？','不能。范围跨到了第 4 页，它只保留，整次修改失败。',rw,2,'跨入第 4 页'],
+['第 2 页写了 42，取消提交再提交，能读到什么？','第一次读到 0。地址相同，原来的内容已经丢失。',rw,1,'重新提交'],
+['第 2 页还要留着，能用 MEM_RELEASE 只释放第 3 页吗？','不能。只归还第 3 页的提交额度，要用 MEM_DECOMMIT。',rw,2,'只取消一页的提交']];
+add(5,'25. 看图判断，先说理由','每题先看页面状态，下一步揭晓答案。',questions.flatMap(q=>['想好以后，再看结果。',q[1]]),s=>{let k=s>>1,[q,ans,state,i,why]=questions[k],done=s%2;return t(750,42,q,36)+cells(state,211,{},i)+mv('ask',mid(i),148,ar(0,-40,0,0,R))+t(750,448,done?why:'第 '+(k+1)+' / 5 题',32,done?G:M)});
+add(5,'26. 一张图记住内存的完整过程','上面的箭头表示申请，下面的箭头表示归还。查询只观察，改权限不改变提交状态。',[
+'空闲地址可以先保留。此时已经拿到地址，仍不能读写。','提交并赋予读写权限后，程序才能写入。','VirtualQuery 查看当前区域，VirtualProtect 调整已提交页面的保护属性。','取消提交保留地址，页面内容会丢失。','整段释放后回到空闲。也可以从已提交状态直接释放整个保留区。'
+],s=>{let h=box(51,193,283,125,'空闲',D,35)+box(610,193,283,125,'保留',Y,35,gold)+box(1166,193,283,125,'提交',s?X:D,35,s?B:M)+ar(352,233,590,233,G)+t(470,174,'MEM_RESERVE',27,G);
+if(s)h+=ar(911,233,1147,233,G)+t(1028,174,'MEM_COMMIT',27,G);
+if(s>=2)h+=t(752,49,'VirtualQuery　查状态和范围',30,M)+t(1295,49,'VirtualProtect　改权限',29,V)+ar(1295,83,1295,161,V);
+if(s>=3)h+=ar(1147,292,911,292,R)+t(1027,353,'MEM_DECOMMIT',26,R);
+if(s===4)h+=path('M1308 335V425H192V345 M752 335V425',R,4)+ar(192,420,192,338,R)+t(750,478,'MEM_RELEASE　释放整段',29,R);return h});
+add(5,'27. 下一课，线程栈与内存映射文件','Day 08 · 栈怎样增长？两个进程怎样读到同一份文件内容？',[
+'今天是我们主动提交页面。下一课先看线程调用函数时，栈怎样按需增长。','栈向低地址扩展时，守卫页能帮助系统发现触及边界的访问。','再看文件映射。两个进程可以用不同的虚拟地址访问同一段文件内容。'
+],s=>{let h=t(362,42,'线程栈',33,B)+t(1115,42,'文件映射',33,V)+rep(5,i=>box(151,100+i*79,429,70,i<(s?3:2)?'已提交':i===(s?3:2)?'守卫页':'保留',i<(s?3:2)?X:i===(s?3:2)?P:Y,27))+mv('guard',94,s?372:293,ar(0,0,43,0,R))+ar(627,125,627,448,M)+t(627,486,'低地址',26,M);return h+box(790,105,297,97,'进程 A',L,31)+box(1150,105,297,97,'进程 B',X,31)+box(879,361,475,109,'同一段文件内容',s===2?A:D,32)+(s===2?ar(942,220,1077,344,G)+ar(1297,220,1168,344,G):t(1113,276,'？',48,M))});
+
+const steps=slides.map(a=>a.caps.length-1);
+let page=-1,step=0;
+const nav=$('#top'),menu=$('#menu'),sheet=$('#sheet'),shade=$('#shade');
+nav.innerHTML=secs.map((v,i)=>{let r=slides.map((a,k)=>a.sec===i+1?k:0).filter(Boolean);
+return `<div class="sec nav-${'abcde'[i]}" style="flex:${r.length}"><button class="navlabel" data-page="${r[0]}">${v}</button><div class="navtrack">`+r.map(k=>`<button class="navcell" data-page="${k}" aria-label="${slides[k].title}" title="${slides[k].title}"></button>`).join('')+'</div></div>'}).join('');
+function close(){deck.classList.remove('open');sheet.style.display='none';shade.classList.remove('on')}
+function overlay(help=false){
+close();deck.classList.add('open');menu.innerHTML=`<button class="exit" data-act="close">返回课件　×</button><h2>${help?'演示快捷键':'第 7 天　页面目录'}</h2>`+(help?'<div class="help">'+[['空格 / → / ↓','下一步'],['← / ↑ / 退格','上一步'],['R','重演本页'],['F','切换全屏'],['O','页面目录'],['B','黑屏 / 恢复'],['Home / End','首页 / 末页'],['H / ?','快捷键'],['点击进度条','跳转页面'],['点击底部圆点','跳到指定步骤']].map(([k,v])=>`<div><b>${k}</b>${v}</div>`).join('')+'</div><div style="font-size:24px;color:#666">示例环境　Visual Studio 2022 · x64 · 控制台项目　　各代码页均可复制同一份完整程序</div><div style="font-size:23px;margin-top:40px;color:#286da0">Microsoft Learn　<a style="color:inherit" target="_blank" rel="noopener" href="https://learn.microsoft.com/zh-cn/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc">VirtualAlloc</a>　<a style="color:inherit" target="_blank" rel="noopener" href="https://learn.microsoft.com/zh-cn/windows/win32/api/memoryapi/nf-memoryapi-virtualquery">VirtualQuery</a>　<a style="color:inherit" target="_blank" rel="noopener" href="https://learn.microsoft.com/zh-cn/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect">VirtualProtect</a>　<a style="color:inherit" target="_blank" rel="noopener" href="https://learn.microsoft.com/zh-cn/windows/win32/api/memoryapi/nf-memoryapi-virtualfree">VirtualFree</a></div>':'<div class="toc">'+slides.map((a,i)=>`<button class="nav-${'abcde'[Math.max(0,a.sec-1)]} ${i===page?'sel':''}" data-page="${i}"><i>${pad(i+1)}</i>${a.title.replace(/^\d+\. /,'')}</button>`).join('')+'</div>');
+for(let b of menu.querySelectorAll('.toc button'))while(b.scrollWidth>b.clientWidth&&parseFloat(getComputedStyle(b).fontSize)>17)b.style.fontSize=(parseFloat(getComputedStyle(b).fontSize)-1)+'px'
+}
+function fit(el,max,size){el.style.fontSize=size+'px';if(el.scrollWidth>max)el.style.fontSize=Math.floor(size*max/el.scrollWidth)+'px'}
+function show(p,s=0,anim=true){
+close();p=Math.min(slides.length-1,Math.max(0,p));s=Math.min(steps[p],Math.max(0,s));let same=p===page,oldS=step;
+let motion=anim&&same&&!matchMedia('(prefers-reduced-motion:reduce)').matches,old={};
+if(motion)stage.querySelectorAll('[data-key]').forEach(e=>old[e.dataset.key]=e.style.transform);
+page=p;step=s;const a=slides[p];deck.classList.toggle('is-cover',!p);
+if(!same){
+$('h1').textContent=a.title;$('.sub').textContent=a.sub;
+if(p){fit($('h1'),1010,52);fit($('.sub'),1520,32)}
+nav.querySelectorAll('.sec').forEach((e,i)=>e.classList.toggle('on',a.sec===i+1));
+nav.querySelectorAll('.navcell').forEach(e=>{let i=+e.dataset.page;e.className='navcell'+(i<p?' done':p===i?' here':'')});
+$('.pg').textContent=(p+1)+' / '+slides.length;
+$('.dots').innerHTML=rep(steps[p]+1,i=>`<button aria-label="第 ${i+1} 步" data-step="${i}"></button>`)}
+$('.dots').querySelectorAll('button').forEach((e,i)=>e.classList.toggle('lit',i<=s));
+if(p===practice){resetKit();renderKit()}else stage.innerHTML=a.kind==='fig'?svg(a.draw(s)):a.draw(s);
+$('#cap').innerHTML='<span>'+a.caps[s]+'</span>';
+if(motion){
+ for(let e of stage.querySelectorAll('[data-key]')){
+ let before=old[e.dataset.key],after=e.style.transform;
+ if(before&&before!==after)e.animate([{transform:before},{transform:after}],{duration:550,easing:'cubic-bezier(.24,.74,.25,1)'});
+ else if(!before)e.animate([{opacity:0},{opacity:1}],{duration:400})}
+ if(a.kind==='fig'){
+ const geo=stage.querySelector('svg');
+ if(!Object.keys(old).length||![...stage.querySelectorAll('[data-key]')].some(x=>old[x.dataset.key]!==x.style.transform)){
+ const prev=document.createElement('div');prev.innerHTML=svg(a.draw(oldS));let last=new Set([...prev.querySelectorAll('svg>*')].map(n=>n.outerHTML));
+ for(let n of geo.children)if(!last.has(n.outerHTML)){
+ if(n.tagName==='path'){let len=n.getTotalLength();n.animate([{strokeDasharray:len+' '+len,strokeDashoffset:len},{strokeDasharray:len+' '+len,strokeDashoffset:0}],{duration:360,easing:'ease-out'})}
+ else n.animate([{opacity:.2},{opacity:1}],{duration:340})}
+ }}
+ stage.querySelectorAll('.focus,.labright svg').forEach(e=>e.animate([{opacity:.48},{opacity:1}],{duration:320}));
+ $('#cap').animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:280})
+}
+try{history.replaceState(null,'','#'+(p+1)+'.'+s)}catch{}
+}
+function next(){if(step<steps[page])show(page,step+1);else if(page<slides.length-1)show(page+1)}
+function prev(){if(step)show(page,step-1);else if(page)show(page-1,steps[page-1])}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{overlay(true)}}
+async function copy(b){let data=FULL[b.dataset.copy],ok=false;try{await navigator.clipboard.writeText(data);ok=true}catch{sheet.style.display='block';let ta=sheet.querySelector('textarea');ta.value=data;ta.focus();ta.select();try{ok=document.execCommand('copy')}catch{}if(ok)close()}
+if(ok){b.innerText='已复制完整代码';setTimeout(()=>b.innerText='复制完整 C++',1500)}}
+const acts={next,prev,reset:()=>show(page,0,false),toc:()=>overlay(),full,close};
+deck.onclick=e=>{if(e.target.closest('a'))return;let b=e.target.closest('button');if(b){b.blur();if(b.dataset.cell!=null||b.dataset.do!=null){experiment(b);return}if(b.dataset.act)acts[b.dataset.act]();else if(b.dataset.page!=null)show(+b.dataset.page,0,false);else if(b.dataset.step!=null)show(page,+b.dataset.step);else if(b.dataset.copy)copy(b);return}
+if(shade.classList.contains('on'))return close();if(!e.target.closest('#top,#foot,#menu,#sheet')&&!deck.classList.contains('open')&&sheet.style.display!=='block')next()};
+addEventListener('keydown',e=>{if(e.altKey||e.metaKey||e.ctrlKey)return;
+let k=e.key.toLowerCase();if(deck.classList.contains('open')||sheet.style.display==='block'||shade.classList.contains('on')){
+if(['escape','h','?','o'].includes(k)||shade.classList.contains('on')){e.preventDefault();close()}else if(k==='enter'&&document.activeElement.matches('button')){e.preventDefault();document.activeElement.click()};return}
+if(k==='enter'&&document.activeElement.matches('button'))return;
+let fn={' ':next,arrowright:next,arrowdown:next,pagedown:next,enter:next,arrowleft:prev,arrowup:prev,pageup:prev,backspace:prev,r:acts.reset,home:()=>show(0),end:()=>show(slides.length-1),o:acts.toc,h:()=>overlay(true),'?':()=>overlay(true),f:full,b:()=>shade.classList.add('on'),'.':()=>shade.classList.add('on')}[k];
+if(fn){e.preventDefault();if(!e.repeat)fn()}});
+function resize(){deck.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'}
+let idle;function wake(){document.body.classList.remove('idle');clearTimeout(idle);idle=setTimeout(()=>document.body.classList.add('idle'),2200)}
+addEventListener('mousemove',wake);wake();addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={slides,steps,show,next,prev,get state(){return {page,step}}}
+})();
+</script></body></html>

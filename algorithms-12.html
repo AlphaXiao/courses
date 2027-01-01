@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>25天算法必修课</title>
+<style>
+@property --f{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --s{syntax:'<color>';inherits:true;initial-value:#2B2B2B}
+:root{
+  --ink:#2B2B2B;--muted:#6E6E6E;--faint:#A3A3A3;--line:#2F2F2F;
+  --paper:#FFFCF8;--panel:#FFFFFF;--card:#FFFFFF;
+  --gray:#E7E7E5;--gb:#DDE4ED;--olive:#FFF2BC;
+  --blue:#B4E3FF;--blue2:#B4E3FF;--green:#FFEAA6;--green2:#FFEAA6;--gtext:#8A651B;
+  --red:#8B3343;--yellow:#FFEBAD;
+  --sans:"TeX Gyre Heros",Arial,"Helvetica Neue","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --num:var(--sans);--hand:var(--sans);
+  --math:"Latin Modern Math","CMU Serif","Times New Roman",serif;
+  --mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1d1d;color:var(--ink);font-family:var(--sans)}
+/* 演示时点到文字不出现闪烁的输入光标，也不会选中文字 */
+*{caret-color:transparent}
+#deck,#deck *{-webkit-user-select:none;user-select:none}
+#deck:focus,#deck *:focus{outline:none}
+body.idle,body.idle *{cursor:none!important}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{width:1600px;height:900px;position:relative;flex:none;background:var(--paper);overflow:hidden;transform-origin:center center}
+.instant *,.instant *::before,.instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- 手绘描边：所有 .rb 元素的边框画在 ::before 上，再加一点抖动 ---------- */
+.rb{isolation:isolate;--f:transparent;--s:var(--line)}
+.rb::before{content:"";position:absolute;inset:0;border:var(--bw,2px) var(--bs,solid) var(--s);border-radius:inherit;background:var(--f);filter:none;z-index:-1;pointer-events:none;
+  transition:--f .3s,--s .3s}
+.rg{filter:none}
+
+/* ---------- frame ---------- */
+#top{position:absolute;left:64px;right:64px;top:22px;height:30px;display:flex;align-items:center;z-index:30;font-size:18px;color:var(--muted)}
+#top .day{font-family:var(--num);font-weight:400;color:var(--ink)}
+#top .sec{display:none}
+#top .sec.on{display:inline}
+#top .sec.on::before{content:"·";margin:0 10px;color:var(--red);font-weight:700}
+#foot{position:absolute;left:64px;right:64px;bottom:14px;height:30px;display:flex;align-items:center;justify-content:space-between;font-size:16px;color:var(--faint);z-index:30}
+#foot .r{display:flex;align-items:center;gap:18px}
+#foot .pg{font-family:var(--num);color:var(--ink);font-size:18px}
+#foot .dots{display:flex;gap:6px}
+.sdot{width:9px;height:9px;border:1.5px solid #bdbdbd;border-radius:50%;transition:background-color .2s,border-color .2s}
+.sdot.on{background:var(--blue);border-color:var(--line)}
+#deck.is-cover #top,#deck.is-cover #foot{display:none}
+
+/* ---------- slide ---------- */
+.slide{position:absolute;inset:0;display:none;flex-direction:column;padding:62px 64px 52px}
+.slide.active{display:flex}
+.slide>h1{margin:0;font-size:40px;line-height:1.25;font-weight:700;flex:none;letter-spacing:.5px}
+.slide>h1 .no{font-family:var(--num);font-weight:400;color:var(--ink);margin-right:10px}
+.slide>.sub{margin:6px 0 0;font-size:24px;line-height:1.4;color:var(--red);font-weight:700;flex:none}
+.bd{flex:1;min-height:0;position:relative;margin-top:18px;display:flex;flex-direction:column;border-radius:22px;padding:24px 32px;--f:var(--panel)}
+.bd.plain{--f:transparent;padding:10px 4px}
+.bd.plain::before{display:none}
+
+[data-s]{transition:opacity .35s ease,transform .35s ease,visibility .35s}
+[data-s].off{opacity:0;visibility:hidden}
+.bd [data-s].off:not(.bx):not(.lbl){transform:translateY(8px)}
+svg [data-s].off{transform:none!important}
+
+/* ---------- stage ---------- */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:1fr 360px;gap:0}
+.split.wide{grid-template-columns:1fr 320px}
+.split>.note,.split>aside{border-left:2px solid #d6d1c6;padding-left:28px;margin-left:28px}
+.col{display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1;min-height:0}
+.bx{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--ink);font-size:28px;line-height:1.25;padding:4px 10px;white-space:nowrap;border-radius:10px;
+  --f:var(--gray);--s:var(--line);
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),width .6s,height .6s,color .3s,opacity .35s,transform .35s}
+.bx.node{--f:var(--card);border-radius:50%;font-family:var(--num);font-weight:400;font-size:32px;padding:0}
+/* 状态色 = 代码高亮色：淡底 + 同色系深色描边 */
+.bx.cur{--f:#B4E3FF;--s:#286DA0;--bw:3px}
+.bx.done{--f:#FFEAA6;--s:#8A651B;--bw:2.5px}
+.bx.wait{--f:#DDE4ED;--s:#697988;--bw:2.5px}
+.bx.olive{--f:var(--olive)}
+.bx.white{--f:var(--card)}
+.bx.ghost{--f:transparent;--s:#a8a8a8;color:#a8a8a8}
+.bx.hot{--f:#FFFFFF;--s:var(--red);--bw:3.6px;color:var(--red);font-weight:700}
+.bx.yel{--f:#FFEBAD;--s:#896015;--bw:2.5px}
+.bx.small{font-size:24px}
+.bx.xs{font-size:20px}
+.bx.mono{font-family:var(--mono)}
+.bx.card{flex-direction:column;font-size:21px;line-height:1.35}
+.bx.card b{font-size:26px}
+.bx sup{align-self:flex-start;font-size:.62em;line-height:1;margin-top:.25em}
+.lbl{position:absolute;font-size:23px;color:var(--muted);white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),opacity .35s,transform .35s}
+.lbl.red{color:var(--red);font-weight:700}
+.lbl.green{color:var(--gtext);font-weight:700}
+.lbl.ink{color:var(--ink)}
+.lbl.big{font-size:28px}
+.lbl.hand{font-family:var(--num)}
+.lbl.math{font-family:var(--math);font-style:italic;font-size:30px;color:var(--ink)}
+.redbox{position:absolute;border:3.5px solid var(--red);border-radius:12px;pointer-events:none;transition:left .6s,top .6s,width .6s,height .6s,opacity .35s}
+svg.wires{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.w{stroke:var(--line);stroke-width:2.2;fill:none;stroke-linecap:round;transition:stroke .3s,opacity .35s}
+.w.red{stroke:var(--red);stroke-width:3.6}.w.green{stroke:var(--gtext)}.w.dash{}.w.gray{stroke:#a8a8a8}.w.thick{stroke-width:3.5}
+.w.blue{stroke:#286DA0;stroke-width:3.5}
+.w.ghost{stroke:#c8c8c8}
+svg.wires text{font-family:var(--sans);font-size:21px;fill:var(--muted)}
+svg.wires text.red{fill:var(--red);font-weight:700}
+svg.wires text.mid{text-anchor:middle}
+
+/* ---------- note ---------- */
+.note{display:flex;flex-direction:column;min-height:0}
+.note .k{align-self:flex-start;font-size:18px;color:var(--ink);padding:3px 14px;border-radius:8px;margin-bottom:14px;--f:var(--gray);position:relative}
+.stack{display:grid}
+.stack>*{grid-area:1/1}
+.nt{font-size:26px;line-height:1.6}
+.nt b{color:var(--red);font-weight:700}
+.nt .g{color:var(--gtext);font-weight:700}
+.nt code,.cap code,.para code,.t code,.row code{font-family:var(--mono);font-size:.88em;background:#EFEAE0;padding:0 .25em;border-radius:4px}
+.legend{margin-top:auto;font-size:18px;line-height:2;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin:0 6px 0 0;border:1.6px solid var(--line);border-radius:4px}
+.legend i+span{margin-right:14px}
+.lg-cur{background:#B4E3FF;border-color:#286DA0!important}.lg-wait{background:#DDE4ED;border-color:#697988!important}.lg-done{background:#FFEAA6;border-color:#8A651B!important}.lg-gray{background:var(--gray)}
+.cap{flex:none;min-height:50px;font-size:25px;padding-top:10px}
+.cap b{color:var(--red);font-weight:700}
+mark{background:none;color:var(--red);font-weight:700;padding:0}
+.hb{font-weight:700}
+
+/* ---------- code ---------- */
+.codebox{display:flex;flex-direction:column;min-height:0;--fs:24px}
+.tabs{display:flex;align-items:flex-end;gap:10px;padding:0 2px 10px;flex:none}
+.tab{position:relative;font-size:17px;padding:3px 14px;color:var(--muted);cursor:pointer;user-select:none;border-radius:8px;--f:transparent;--s:#bdbdbd}
+.tab.on{color:var(--ink);font-weight:700;--f:var(--blue2);--s:var(--line)}
+.tabs .hint{margin-left:auto;align-self:center;font-size:14px;color:#b3aea2}
+pre.code{position:relative;margin:0;padding:14px 0 16px;font-family:var(--mono);font-size:var(--fs);line-height:1.6;overflow:hidden;flex:1;border-radius:14px;--f:var(--card)}
+pre.code[hidden]{display:none}
+.cl{display:grid;grid-template-columns:2.4em 1fr;padding-right:18px;white-space:pre;transition:background-color .25s,opacity .25s,box-shadow .25s}
+.cl .n{color:#bdb8ac;text-align:right;padding-right:.8em;font-size:.66em;align-self:center}
+.cl.hl{background:var(--blue2);box-shadow:inset 5px 0 #286DA0}
+.cl.hl.g{background:var(--green2);box-shadow:inset 5px 0 var(--gtext)}
+.cl.hl.p{background:#FFC7DB;box-shadow:inset 5px 0 var(--red)}
+.cl.hl.y{background:#FFEBAD;box-shadow:inset 5px 0 #896015}
+.cl.hl.l{background:#DDE4ED;box-shadow:inset 5px 0 #697988}
+pre.code.focus .cl:not(.hl){opacity:.38}
+.kw{color:#2D5C9A;font-weight:700}.ty{color:#7A4E9E}.st{color:#8A651B}.nu{color:#B0522B}.cm{color:#9A968C;font-style:italic}.fn{color:var(--ink)}.dc{color:#9A968C}
+.codecol{display:flex;flex-direction:column;min-height:0;gap:14px}
+
+/* ---------- text ---------- */
+.rows{display:flex;flex-direction:column;margin:auto 0}
+.row{display:grid;grid-template-columns:110px 1fr;align-items:baseline;gap:18px;padding:20px 6px;border-bottom:1.5px solid #e2ddd2;transition:opacity .35s,transform .35s}
+.row:last-child{border-bottom:0}
+.row .num{font:400 48px/1 var(--num);color:#c9c3b5;transition:color .3s}
+.row h3{margin:0;font-size:32px;line-height:1.3;font-weight:700}
+.row p{margin:6px 0 0;font-size:25px;line-height:1.5;color:var(--muted)}
+.row.now .num{color:var(--red)}
+.rows.tight .row{padding:11px 6px}
+.rows.tight .row h3{font-size:30px}
+.rows.tight .row p{margin-top:2px;font-size:23px}
+.row .tag{display:inline-block;position:relative;font-size:17px;color:var(--ink);padding:1px 12px;border-radius:7px;margin-bottom:6px;--f:var(--blue2)}
+.para{font-size:28px;line-height:1.6}
+.note-line{font-size:26px;line-height:1.6;padding:12px 0 0}
+.note-line .lead{display:inline-block;position:relative;font-size:19px;padding:1px 12px;border-radius:7px;margin-right:12px;--f:var(--yellow);vertical-align:2px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:auto 0}
+.cols3>div{position:relative;border-radius:16px;padding:20px 24px;--f:var(--card)}
+.big-t{font-size:18px;color:var(--muted);font-family:var(--hand)}
+.big-h{font-size:32px;font-weight:700;margin:4px 0 8px}
+.big-p{font-size:23px;line-height:1.5;margin:0;color:var(--muted)}
+table.t{width:100%;border-collapse:collapse;font-size:26px}
+.t th{font-weight:700;color:var(--ink);font-size:21px;text-align:left;padding:10px 16px 10px 0;border-bottom:2.5px solid var(--line)}
+.t td{padding:13px 16px 13px 0;border-bottom:1.5px solid #e2ddd2;line-height:1.38}
+.t tr:last-child td{border-bottom:0}
+.t td.mono{font-family:var(--mono);font-size:24px}
+.t .lv{font-size:21px;color:var(--gtext);font-weight:700}
+.t .lv.m{color:var(--red);font-weight:700}
+.t .r{color:var(--red);font-weight:700}
+.t .g{color:var(--gtext);font-weight:700}
+
+/* ---------- cover ---------- */
+.slide.cover{padding:46px 56px}
+.cv{position:relative;flex:1;border-radius:28px;padding:44px 64px 36px;display:flex;flex-direction:column;--f:var(--panel)}
+.cv-kicker{color:var(--muted);font-size:20px}
+.cv-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.cv-day{font:400 170px/1 var(--num);color:var(--red)}
+.cv-title{font-size:92px;line-height:1.1;margin:6px 0 10px;font-weight:700;letter-spacing:3px}
+.cv-eng{font-size:30px;color:var(--muted);font-family:var(--hand)}
+.cv-tag{font-size:28px;line-height:1.55;margin:36px 0 0}
+.cv-art svg{width:100%;height:auto;overflow:visible}
+.cv-art text{font-family:var(--num);font-size:30px;fill:var(--ink);font-weight:400}
+.cv-art .pop{animation:pop .5s ease both}
+@keyframes pop{from{opacity:0}to{opacity:1}}
+.cv-foot{display:flex;justify-content:space-between;font-size:18px;color:var(--muted)}
+
+/* ---------- course map ---------- */
+.map{display:grid;grid-template-columns:1fr 1fr 1fr;gap:30px;margin:auto 0}
+.stg{position:relative;border-radius:16px;padding:16px 22px 10px;--f:var(--card)}
+.stg .si{font-size:17px;color:var(--muted);font-family:var(--hand)}
+.stg h2{font-size:27px;margin:2px 0 8px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+.les{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1.5px solid #e6e1d6;font-size:25px;color:var(--muted)}
+.les:last-child{border-bottom:0}
+.les .no{font:400 21px var(--num);color:#b6b0a3;width:36px}
+.les .chip{margin-left:auto;width:22px;height:22px;border-radius:5px;border:1.6px solid #c4beb1}
+.les.past{color:var(--ink)}
+.les.past .chip{background:var(--green);border-color:var(--line)}
+.les.today{color:var(--red);font-weight:700}
+.les.today .chip{background:var(--blue);border-color:var(--line)}
+.legendline{font-size:19px;color:var(--muted);margin-top:22px}
+.legendline i{display:inline-block;width:18px;height:18px;border:1.6px solid var(--line);border-radius:4px;vertical-align:-3px;margin:0 6px 0 18px}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;z-index:100;background:var(--paper);display:none;padding:50px 60px;overflow:auto}
+.overlay.show{display:block}
+.overlay h2{margin:0 0 22px;font-size:30px;padding-bottom:14px;border-bottom:2px solid var(--line)}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:40px}
+.ovgrid button{all:unset;cursor:pointer;padding:9px 4px;font-size:19px;line-height:1.35;border-bottom:1.5px solid #e6e1d6}
+.ovgrid button b{color:var(--faint);margin-right:10px;font-family:var(--num);font-weight:400}
+.ovgrid button.cur{color:var(--red);font-weight:700}
+.ovgrid button:hover{background:var(--panel)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 30px;font-size:25px;max-width:900px}
+.keys kbd{font:21px var(--mono);border-bottom:2px solid var(--ink);padding:0 4px;white-space:nowrap}
+#black{position:absolute;inset:0;background:#000;z-index:120;display:none}
+#black.show{display:block}
+/* ---- 纯色块重点（无边框）+ 普通页全白 ---- */
+#deck{background:#FFFFFF}
+.overlay{background:#FFFFFF}
+.slide.cover{background:var(--paper)}
+.row .tag,.note .k,.note-line .lead,.tab.on{--bw:0px;border-radius:4px}
+.row .tag{padding:2px 10px;font-size:19px}
+.row:nth-child(4n+1) .tag{--f:#B4E3FF}.row:nth-child(4n+2) .tag{--f:#FFEBAD}.row:nth-child(4n+3) .tag{--f:#E1D4FF}.row:nth-child(4n+4) .tag{--f:#FFEAA6}
+.row .num{font:400 26px/1.6 var(--mono);color:#A3A3A3}
+.note .k{--f:#DDE4ED}
+.bx.cur,.bx.done,.bx.wait,.bx.yel{--bw:0px}
+.legend i,.legendline i{border:0!important;border-radius:3px}
+.les .chip{border:0;background:#EDEDED}
+.les.past .chip{background:var(--green)}.les.today .chip{background:var(--blue)}
+.bx.cur{--f:#B4E3FF}.bx.done{--f:#FFEAA6}.bx.wait{--f:#DDE4ED}.bx.yel{--f:#FFEBAD}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}/* ---- 简约分割：居中章节导航 + 细浅分隔线，去掉大框 ---- */
+#top{top:10px;height:50px;justify-content:center;border-bottom:1.5px solid #EDEDED}
+#top .day{position:absolute;left:0;font-size:16px;color:var(--faint)}
+#top .secs{display:flex;gap:46px}
+#top .sec,#top .sec.on{display:inline-block;position:relative;font-size:19px;color:#9A9A9A;padding:4px 0}
+#top .sec.on{color:var(--ink)}
+#top .sec.on::before{content:none}
+#top .sec.on::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:4px;border-radius:2px;background:#B4E3FF}
+.slide{padding:76px 64px 46px}
+.bd{margin-top:12px}.bd::before{border-width:0!important}
+.split>.note,.split>aside{border-left:1.5px solid #EDEDED}
+.tab{--bw:0px}
+pre.code::before{border:1.5px solid #E6E6E6!important}
+.cols3>div::before,.stg::before{border:1.5px solid #E6E6E6!important}
+.row,.t td,.les{border-bottom-color:#EEEEEE!important}
+#foot{border-top:1.5px solid #F0F0F0}/* ---- 顶部通栏导航 + 分章节进度条 ---- */
+#top{left:0;right:0;top:0;height:60px;background:#FFFFFF;border-bottom:0;justify-content:center}
+#top .day{left:36px}
+#top .secs{gap:54px}
+#top .sec,#top .sec.on{font-size:20px}
+#top .sec.on::after{background:var(--c);height:3px;bottom:-3px;opacity:.85}
+#top .prog{position:absolute;left:0;right:0;bottom:0;height:6px;display:flex;gap:3px;background:#FFFFFF}
+#top .prog .seg{position:relative;background:#F1F1F1;overflow:hidden}
+#top .prog .seg i{position:absolute;inset:0;clip-path:inset(0 100% 0 0);transition:clip-path .6s ease}
+/* ---- 放大：留白收紧、文字加大（代码字号不变） ---- */
+.slide{padding:82px 46px 42px}
+.slide>h1{font-size:48px}
+.slide>.sub{font-size:28px;margin-top:8px}
+.bd{padding:14px 18px}
+.split{grid-template-columns:1fr 400px}.split.wide{grid-template-columns:1fr 370px}
+.nt{font-size:30px}
+.note .k{font-size:21px}
+.cap{font-size:29px}
+.legend{font-size:20px}
+.row h3{font-size:38px}.row p{font-size:28px}.row .tag{font-size:22px}.row .num{font-size:30px}
+.para{font-size:32px}.note-line{font-size:30px}.note-line .lead{font-size:22px}
+table.t{font-size:30px}.t th{font-size:24px}.t td.mono{font-size:27px}.t .lv{font-size:24px}
+.big-h{font-size:38px}.big-p{font-size:27px}.big-t{font-size:21px}
+.fit{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
+/* ---- 封面（参照之前的封面） ---- */
+.slide.cover{background:#FFFFFF;padding:40px 60px}
+.cv2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.cv2-k{font-size:27px;letter-spacing:9px;color:#6E6E6E}
+.cv2-t{font-size:124px;line-height:1.1;font-weight:700;color:#2B2B2B;letter-spacing:6px;margin:22px 0 6px}
+.cv2-e{font-size:38px;color:#6E6E6E}
+.cv2-bar{width:124px;height:5px;border-radius:3px;background:#B4E3FF;margin:26px 0 26px}
+.cv2-art{width:1240px;height:341px;overflow:visible}
+.cv2-art text{font-family:var(--sans)}
+.cv2-art .pop{animation:pop .5s ease both}
+.cv2-s{font-size:32px;color:#6E6E6E;margin-top:30px}
+.cv2-f{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#6E6E6E}/* ==== 参照 Day 08（代码紧凑版）==== */
+/* 顶部：分章节、一页一格的进度导航 */
+#top{left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:block;border-bottom:1px solid #e6e6e6;background:#fff}
+#top .day,#top .prog{display:none}
+#top .secs{display:flex;gap:9px;align-items:flex-end;height:100%;width:100%}
+#top .sec,#top .sec.on{display:flex;flex-direction:column;gap:9px;min-width:0;padding:0;font-size:23px;color:#787878}
+#top .sec.on::after,#top .sec::after{content:none}
+.navlabel{display:flex;align-items:center;justify-content:center;gap:6px;font-size:23px;line-height:1.15;font-weight:500;white-space:nowrap;height:28px;color:#787878}
+#top .sec.on .navlabel{color:#303030;font-weight:800}
+.nav-dot{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--nav-color);flex:none}
+.navtrack{height:12px;display:flex;border-radius:2px;overflow:hidden;background:#f2f2f2;gap:1px}
+.navcell{flex:1;min-width:0;background:var(--nav-pale);transition:background-color .32s ease}
+.navcell.done{background:var(--nav-color)}
+.navcell.here{background:var(--nav-deep)}
+.nav-a{--nav-pale:#E3F5FF;--nav-color:#B4E3FF;--nav-deep:#286DA0}
+.nav-b{--nav-pale:#FFE8F0;--nav-color:#FFC7DB;--nav-deep:#8b3343}
+.nav-c{--nav-pale:#F1EBFF;--nav-color:#E1D4FF;--nav-deep:#7452A4}
+.nav-d{--nav-pale:#FFF7D6;--nav-color:#FFEAA6;--nav-deep:#765719}
+.nav-e{--nav-pale:#FFF0E5;--nav-color:#FFD6BC;--nav-deep:#9C582C}
+/* 底部：细线 + 左课程名 + 右页码 */
+#foot{left:30px;right:30px;bottom:0;height:46px;border-top:1px solid #e6e6e6;font-size:23px;color:#666;background:#fff}
+#foot .dots{display:none}
+#foot .pg{font-family:var(--sans);font-size:23px;color:#666;font-variant-numeric:tabular-nums}
+/* 标题居中 */
+.slide{padding:87px 30px 57px}
+.slide>h1{font-size:58px;line-height:1.16;margin:5px 0 8px;text-align:center}
+.slide>h1 .no{font-weight:700}
+.slide>.sub{font-size:33px;line-height:1.28;margin:0 0 10px;text-align:center;color:#666;font-weight:400}
+.bd{padding:4px 6px;margin-top:4px}
+/* 右侧说明栏 */
+.split{grid-template-columns:1fr 470px}.split.wide{grid-template-columns:1fr 440px}
+.split>.note,.split>aside{border-left:1px solid #e6e6e6;padding:22px 16px 12px 26px;margin-left:24px}
+.note .k{--f:transparent!important;padding:0;font-size:26px;color:#666;margin-bottom:22px;border-radius:0}
+.nt{font-size:33px;line-height:1.48;font-weight:600}
+.legend{font-size:23px;color:#666}
+.cap{font-size:33px;text-align:center}
+/* 示意图：淡彩填充 + 细灰边框，数字用 Consolas */
+.bx{--s:#a5a5a5}
+.bx.node{font-family:Consolas,var(--mono)}
+.bx.cur{--f:#B4E3FF!important;--bw:2px!important;--s:#a5a5a5}
+.bx.wait{--f:#F2F2F2!important;--bw:2px!important;--s:#c9c9c9}
+.bx.done{--f:#FFEAA6!important;--bw:2px!important;--s:#B48B32;color:#59451C}
+.bx.yel{--f:#FFEBAD!important;--bw:2px!important;--s:#A67B20}
+.bx.hot{--f:#FFC7DB!important;--bw:2.5px!important;--s:#B44B70}
+.lg-cur{background:#B4E3FF!important;border:1px solid #a5a5a5!important}.lg-wait{background:#F2F2F2!important;border:1px solid #c9c9c9!important}.lg-done{background:#FFEAA6!important;border:1px solid #B48B32!important}
+/* 代码：三语言并排，紧凑，可自动换行 */
+.split.codeslide{display:flex;flex-direction:column}
+.codeslide>.codebox{flex:1;min-height:0;overflow:hidden}
+.codeslide>aside{border-left:0!important;margin:10px 0 0!important;padding:0!important;flex:none;text-align:center}
+.codeslide .note .k{display:none}
+.codeslide .nt{font-size:30px;font-weight:400;line-height:1.4}
+.codegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;align-items:start}
+.codegrid.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}.codegrid.cols1{grid-template-columns:1fr}
+.codecol{min-width:0;overflow:hidden;border-top:1px solid #aaa;border-bottom:1px solid #aaa;background:#fafafa}
+.codecol h2{font-size:28px;padding:6px 15px 8px;margin:0;border-bottom:1px solid #e6e6e6;background:#B4E3FF;font-weight:600}
+.codecol:nth-child(2) h2{background:#E1D4FF}.codecol:nth-child(3) h2{background:#FFEAA6}
+.codecol pre.code{padding:8px 2px 10px;border-radius:0;background:none;line-height:1.38;flex:none}
+.codecol pre.code::before{display:none}
+.codecol .cl{white-space:pre-wrap;overflow-wrap:anywhere;grid-template-columns:2em minmax(0,1fr);padding-right:4px;tab-size:4}
+/* 表格 */
+.t th{background:#fafafa;color:#666;font-weight:400;border-top:1px solid #999;border-bottom:1px solid #aaa!important;padding:18px 14px}
+.t td{padding:18px 14px}
+/* 目录 / 小结行：大号编号 + 左侧色带 */
+.bd.plain{display:flex;flex-direction:column}
+.rows{flex:1;display:grid;grid-auto-rows:1fr;gap:12px;margin:10px 4px 14px}
+.row{grid-template-columns:130px 1fr;align-items:center;padding:16px 21px;background:#fafafa;border-bottom:1px solid #e6e6e6!important;--wash:#B4E3FF}
+.row:nth-child(4n+2){--wash:#FFEBAD}.row:nth-child(4n+3){--wash:#E1D4FF}.row:nth-child(4n+4){--wash:#FFEAA6}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+.row .num{font:64px/1 Consolas,var(--mono);text-align:center;color:#777}
+.row.now .num{color:#303030}
+.row h3{font-size:44px;line-height:1.22}
+.row p{font-size:32px;line-height:1.45}.codegrid{gap:12px}
+.codecol h2{font-size:24px;padding:4px 12px 5px}
+.codecol pre.code{line-height:1.32;padding:6px 2px 8px}
+.codecol .cl{grid-template-columns:1.7em minmax(0,1fr)}
+.codeslide .nt{font-size:28px;line-height:1.35}.codecol .cl .c{padding-left:2ch;text-indent:-2ch}
+.row .num{white-space:nowrap;font-size:58px}
+/* 红线：Day 08 的深酒红，出现时从头到尾“画”出来 */
+.w.red{stroke:var(--red);stroke-width:3.4;stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .7s ease-out both}
+.w.red.off{animation:none}
+@keyframes drawin{from{stroke-dashoffset:var(--len,2000)}to{stroke-dashoffset:0}}
+.redbox{border-width:3px}
+/* 议程/小结：数字落在左侧色块正中 */
+.row{padding-left:0}
+/* 辅助箭头：蓝色走向箭头（遍历），灰色说明箭头；出现时同样画出来 */
+.w.draw{stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .6s ease-out both}
+.w.draw.off{animation:none}
+.w.walk{stroke:#286DA0;stroke-width:3.4}
+.w.draw.green{stroke-width:3.2}
+.w.draw.red{stroke-width:3.4}
+.w.hint{stroke:#8a8a8a;stroke-width:2.6}
+/* 无边框视觉版：只用淡色填充表达节点与讲解状态。 */
+.rb::before{border:0!important;box-shadow:none!important}
+.bd,.cv,.stg,.cols3>div,.codecol,pre.code,.note,.tab{border:0!important;box-shadow:none!important;outline:none!important}
+.split>.note,.split>aside,.codeslide>aside{border:0!important}
+.stg h2,.codecol h2{border:0!important}
+.codecol pre.code::before{border:0!important;display:none!important}
+.codecol{background:#fafafa}
+.bx.node,.bx.white{--f:#E1E6EB}
+.bx.ghost{--f:#F5F5F5;color:#999}
+.bx.cur{--f:#B4E3FF!important}.bx.done{--f:#FFEAA6!important}.bx.wait{--f:#DDE4ED!important}.bx.hot{--f:#FFC7DB!important}.bx.yel{--f:#FFEBAD!important}
+.legend i,.legendline i,.les .chip{border:0!important}
+.cl.hl{box-shadow:none!important}
+.row{border:0!important}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+/* 原来的红色区域外框改为半透明淡粉色背景，置于节点、文字与连线下方。 */
+.stage,.fit{isolation:isolate}
+.redbox{border:0!important;background:#FFC7DB;opacity:.66;z-index:-1;border-radius:8px}
+.redbox.off{opacity:0!important}
+
+
+/* 录课对比度：不增加边框，仅提高状态填充的色彩区分。 */
+.bx.cur{--f:#B4E3FF!important}
+.bx.done{--f:#FFEAA6!important}
+.bx.wait{--f:#DDE4ED!important}
+.bx.hot{--f:#FFC7DB!important}
+.bx.yel{--f:#FFEBAD!important}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}
+.redbox{background:#FFC7DB;opacity:.75}.redbox.off{opacity:0!important}
+.cl.hl{background:#B4E3FF}.cl.hl.g{background:#FFEAA6}.cl.hl.p{background:#FFC7DB}.cl.hl.y{background:#FFEBAD}.cl.hl.l{background:#DDE4ED}
+
+/* 与顶部进度条共用色值；深色状态块配白字，浅色用于代码底色。 */
+:root{--state-blue:#286DA0;--state-pink:#8b3343;--state-purple:#7452A4;--state-green:#765719;--state-orange:#9C582C;--state-yellow:#896015;--blue:#286DA0;--green:#765719;--blue2:#E3F5FF;--green2:#FFF7D6}
+.bx.cur{--f:var(--state-blue)!important;color:#fff!important}
+.bx.done{--f:var(--state-green)!important;color:#fff!important}
+.bx.hot{--f:var(--state-pink)!important;color:#fff!important}
+.bx.yel{--f:var(--state-orange)!important;color:#fff!important}
+.bx.olive{--f:#FFF7D6;color:var(--ink)}
+.lg-cur{background:var(--state-blue)!important}.lg-done{background:var(--state-green)!important}
+.redbox{background:#FFE8F0;opacity:.9}.redbox.off{opacity:0!important}
+.cl.hl{background:#E3F5FF}.cl.hl.g{background:#FFF7D6}.cl.hl.p{background:#FFE8F0}.cl.hl.y{background:#FFF0E5}.cl.hl.l{background:#F1EBFF}
+.codecol h2{background:var(--state-blue);color:#fff}.codecol:nth-child(2) h2{background:var(--state-purple);color:#fff}.codecol:nth-child(3) h2{background:var(--state-green);color:#fff}
+.row{--wash:#E3F5FF}.row:nth-child(4n+2){--wash:#FFF0E5}.row:nth-child(4n+3){--wash:#F1EBFF}.row:nth-child(4n+4){--wash:#FFF7D6}
+.row:nth-child(4n+1) .tag{--f:#E3F5FF}.row:nth-child(4n+2) .tag{--f:#FFF0E5}.row:nth-child(4n+3) .tag{--f:#F1EBFF}.row:nth-child(4n+4) .tag{--f:#FFF7D6}
+.cv2-bar{background:var(--state-blue)}
+
+/* 第四页编号同款淡色：原始色值，不再额外提高饱和度。 */
+:root{--state-blue:#E3F5FF;--state-pink:#FFE8F0;--state-purple:#F1EBFF;--state-green:#FFF7D6;--state-orange:#FFF0E5;--state-yellow:#FFF0E5;--blue:#E3F5FF;--green:#FFF7D6;--blue2:#E3F5FF;--green2:#FFF7D6;--olive:#FFF7D6;--yellow:#FFF0E5}
+.bx.cur,.bx.done,.bx.hot,.bx.yel{color:var(--ink)!important}
+.bx.wait{--f:#F1EBFF!important;color:var(--ink)!important}
+.lg-wait{background:#F1EBFF!important}
+.bx.node,.bx.white{--f:#F0F0F0}
+.redbox{background:#FFE8F0;opacity:.9}
+.codecol h2,.codecol:nth-child(2) h2,.codecol:nth-child(3) h2{color:var(--ink)}
+.cl.hl.l{background:#F1EBFF}
+
+.model{position:relative;min-width:0;min-height:0}
+.model svg{position:absolute;inset:0;height:100%;width:100%;overflow:visible}
+.model text{font-family:var(--sans);dominant-baseline:central;text-anchor:middle}
+.split.heap>.note{justify-content:center;padding-bottom:35px}
+.heap .note .k{margin-bottom:13px}
+.heap .nt{font-size:34px;line-height:1.55;font-weight:500}
+.heap .nt b{font-weight:700}
+.codeslide .codebox{justify-content:center}
+.codecol{gap:4px}
+.codecol .cl{line-height:1.33}
+.codecol .cl .n{color:#949494}
+pre.code.focus .cl:not(.hl){opacity:.53}
+.codeslide .stack{min-height:52px;align-items:center}
+.codeslide .nt{font-size:30px}
+.t th{font-size:28px}.t td{font-size:30px}
+.t th,.t td{padding:16px 15px}
+.t tr.lit{background:#fff7d6}
+.t tr{transition:background-color .3s}
+.slide .t{margin:auto 0}
+.row p{font-size:31px}
+.note-line{padding-bottom:6px}
+#ov{padding:30px 48px}
+.ovgrid button{font-size:21px;padding:12px 2px}
+.navcell{cursor:pointer}
+.navgroup:last-child{min-width:130px}
+.codeslide .codebox{overflow:visible}
+.codecol .cl{font-family:Consolas,"Cascadia Mono","DejaVu Sans Mono","Liberation Mono",monospace}
+.codecol .cl .c{min-width:0}
+
+</style>
+</head>
+<body>
+<div id="viewport"><main id="deck" aria-label="课堂演示">
+<div id="top"><span class="day"></span><span class="secs"></span><div class="prog"></div></div>
+<div id="foot"><span class="tagline"></span><span class="r"><span class="dots"></span><span class="pg"></span></span></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<filter id="rough" filterUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="1400"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>
+<marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#2F2F2F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahr" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8B3343" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahg" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8A651B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahk" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahb" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#286DA0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs></svg>
+
+<section class="slide cover" data-sec="0" data-title="封面">
+ <div class="cv2">
+  <div class="cv2-k">DATA STRUCTURES &amp; ALGORITHMS</div>
+  <div class="cv2-t">堆</div>
+  <div class="cv2-e">Binary Heap</div>
+  <div class="cv2-bar"></div>
+  <svg class="cv2-art" viewBox="0 0 1040 286">
+   <g class="pop" style="animation-delay:.1s" stroke="none">
+    <rect x="40" y="96" width="56" height="56" fill="#F1EBFF"/><rect x="106" y="96" width="56" height="56" fill="#FFE8F0"/><rect x="172" y="96" width="56" height="56" fill="#FFF0E5"/>
+    <rect x="238" y="96" width="56" height="56" fill="#E3F5FF"/><rect x="304" y="96" width="56" height="56" fill="#FFF7D6"/><rect x="370" y="96" width="56" height="56" fill="#FFF0E5"/>
+   </g>
+   <g class="pop" style="animation-delay:.1s" font-size="28" fill="#2B2B2B" text-anchor="middle">
+    <text x="68" y="134">2</text><text x="134" y="134">4</text><text x="200" y="134">5</text><text x="266" y="134">8</text><text x="332" y="134">7</text><text x="398" y="134">9</text>
+   </g>
+   <g class="pop" style="animation-delay:.5s">
+    <text x="528" y="106" font-size="22" fill="#6E6E6E" text-anchor="middle">从上到下</text>
+    <line x1="478" y1="124" x2="578" y2="124" stroke="#6E6E6E" stroke-width="2"/><path d="M566,114 L580,124 L566,134" fill="none" stroke="#6E6E6E" stroke-width="2"/>
+   </g>
+   <g class="pop" style="animation-delay:.8s">
+    <g stroke="#9A9A9A" stroke-width="1.8"><line x1="820" y1="40" x2="730" y2="128"/><line x1="820" y1="40" x2="910" y2="128"/><line x1="730" y1="128" x2="685" y2="216"/><line x1="730" y1="128" x2="775" y2="216"/><line x1="910" y1="128" x2="865" y2="216"/></g>
+    <g stroke="none">
+     <circle cx="820" cy="40" r="28" fill="#F1EBFF"/><circle cx="730" cy="128" r="28" fill="#FFE8F0"/><circle cx="910" cy="128" r="28" fill="#FFF0E5"/>
+     <circle cx="685" cy="216" r="28" fill="#E3F5FF"/><circle cx="775" cy="216" r="28" fill="#FFF7D6"/><circle cx="865" cy="216" r="28" fill="#FFF0E5"/>
+    </g>
+    <g font-size="26" fill="#2B2B2B" text-anchor="middle"><text x="820" y="49">2</text><text x="730" y="137">4</text><text x="910" y="137">5</text><text x="685" y="225">8</text><text x="775" y="225">7</text><text x="865" y="225">9</text></g>
+   </g>
+   <g font-size="24" fill="#555555" text-anchor="middle"><text x="233" y="282">数组里的存法</text><text x="820" y="282">小顶堆 · 最小值在根上</text></g>
+  </svg>
+  <div class="cv2-s">概念 · 动态演示 · 三语言实现 · 刷题题单</div>
+  <div class="cv2-f">25天算法必修课 · Lesson 12 · Python / Java / C++</div>
+ </div>
+</section>
+
+
+<section class="slide" data-sec="0">
+ <h1>课程目录　01—14</h1>
+ <div class="sub">阶段三第三课 · 堆</div>
+ <div class="bd"><div class="map" data-map="0"></div><div class="legendline"><i style="background:var(--green)"></i>已学<i style="background:var(--blue)"></i>今天<i></i>后续课程</div></div>
+</section>
+<section class="slide" data-sec="0">
+ <h1>课程目录　15—25</h1>
+ <div class="sub">今天练习的优先队列，在贪心算法和最短路里还会用到</div>
+ <div class="bd"><div class="map" data-map="1"></div><div class="legendline"><i style="background:var(--green)"></i>已学<i style="background:var(--blue)"></i>今天<i></i>后续课程</div></div>
+</section>
+<section class="slide" data-sec="1" data-steps="3"><h1>今天解决三个问题</h1><div class="bd plain"><div class="rows"><div class="row " data-c="1:now;2:"><div class="num">01</div><div><div class="tag">规则</div><h3>为什么只看第一个位置，就能知道最小值？</h3><p>从搜索树过渡到堆，把树上的父子关系对应到数组下标。</p></div></div><div class="row " data-c="2:now;3:"><div class="num">02</div><div><div class="tag">操作</div><h3>放进一个数、拿走一个数，剩下的怎么调？</h3><p>跟着同一组数做上浮、下沉，再把一个乱序数组建成堆。</p></div></div><div class="row " data-c="3:now"><div class="num">03</div><div><div class="tag">应用</div><h3>求第 K 大，为什么反而用小顶堆？</h3><p>用两道题练习选堆的方向，再看 Python、Java 和 C++ 怎么写。</p></div></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="4"><h1>1. 谁应该排在下一个？</h1><div class="sub">普通队列看先后，优先队列看优先级</div><div class="bd "><div class="split heap"><div class="model" data-model="5"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">一台打印机空闲了。三个任务依次提交，页数分别是 <b>12、5、8</b>。</div><div class="nt" data-s="1-1">按第 4 天的队列规则，最先来的任务排在队头。</div><div class="nt" data-s="2-2">如果改成每次先印页数最少的任务，就得从队里挑出<b>最小值</b>。</div><div class="nt" data-s="3-3">打印 5 页的过程中又来了 3 页。等机器空闲，最短的任务就变了。</div><div class="nt" data-s="4-4"><b>优先队列</b>规定下一次取谁。<br>用二叉堆实现它，就能让优先级最高的任务一直待在堆顶。</div></div></aside></div></div></section>
+<section class="slide" data-sec="1" data-steps="2"><h1>三种场景，关心的都是下一位</h1><div class="sub">先说清楚比较的依据，再决定取大还是取小</div><div class="bd plain"><div class="rows"><div class="row now" data-s="0"><div class="num">01</div><div><div class="tag">打印任务</div><h3>先印页数最少的那一份</h3><p>比较页数，取最小值。相同页数如果要先到先印，再比较提交顺序。</p></div></div><div class="row now" data-s="1"><div class="num">02</div><div><div class="tag">定时提醒</div><h3>先响的是离现在最近的那一个</h3><p>比较尚未到期的提醒时间，取最早的。响过一次，就移除这一条。</p></div></div><div class="row now" data-s="2"><div class="num">03</div><div><div class="tag">游戏匹配</div><h3>先从候选人里选出积分最高的玩家</h3><p>比较积分，取最大值。新玩家加入后，下一位人选可能会变。</p></div></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="4"><h1>2. 搜索树和堆，大小关系放在哪里？</h1><div class="sub">同样的六个数，换一条规则，根节点也跟着变</div><div class="bd "><div class="split heap"><div class="model" data-model="7"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">在左图里找 2。比 5 小，往左走。再比 4 小，继续往左走。</div><div class="nt" data-s="1-1">一路走到没有左孩子的节点，才找到最小值 <b>2</b>。</div><div class="nt" data-s="2-2">右图把 2 放在根上。只检查父子，<b>不规定左右谁大</b>。</div><div class="nt" data-s="3-3">从根往下，沿任意一条路径，数值都不会变小。所以根一定是全局最小值。</div><div class="nt" data-s="4-4">要找 7，不能沿用“比根大就往右”。在堆里找任意值，最坏要看 <b>O(n)</b> 个位置。</div></div></aside></div></div></section>
+<section class="slide" data-sec="1" data-steps="4"><h1>3. 二叉堆要同时满足两条规则</h1><div class="sub">形状看位置，大小看父子</div><div class="bd "><div class="split heap"><div class="model" data-model="8"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">上面的层都填满。最后一层从左往右连续填，右边可以留空。</div><div class="nt" data-s="1-1">把 9 往右挪一格。5 仍然小于 9，但左边有个空位，所以这棵树<b>不完全</b>。</div><div class="nt" data-s="2-2">把 9 移回来。现在沿每条边检查，父节点都<b>小于或等于</b>孩子。</div><div class="nt" data-s="3-3">4 和 5 调换位置，所有父子关系仍然合格。数组里先出现 5，再出现 4，照样是堆。</div><div class="nt" data-s="4-4">把比较方向反过来，最大的数就在根上。两种堆都允许<b>相等</b>的值。</div></div></aside></div></div></section>
+<section class="slide" data-sec="1" data-steps="4"><h1>4. 完全二叉树怎么存进数组？</h1><div class="sub">下标从 0 开始，每层从左到右依次编号</div><div class="bd "><div class="split heap"><div class="model" data-model="9"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先把树保留在上面，下面准备六个连续的位置。</div><div class="nt" data-s="1-1">第一个位置留给根。以后只看堆顶，直接读 <b>a[0]</b>。</div><div class="nt" data-s="2-2">接着写入 4 和 5。它们是 2 的两个孩子，在数组里紧挨着。</div><div class="nt" data-s="3-3">再写 8、7、9。完全二叉树中间没有空位，所以不需要存空指针。</div><div class="nt" data-s="4-4">以 4 为例，它在第 1 格，两个孩子正好在第 3 格和第 4 格。<br>留意<b>值和下标</b>的区别。</div></div></aside></div></div></section>
+<section class="slide" data-sec="1" data-steps="5"><h1>5. 用下标找到父节点和孩子</h1><div class="sub">以下标 i 为起点，数组长度记作 n</div><div class="bd "><div class="split heap"><div class="model" data-model="10"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">第 0 格是根，剩下的位置每两格分一组，依次分给第 0、1、2 个父节点。</div><div class="nt" data-s="1-1">前面跳过根和前 i 组孩子，所以左孩子在 <b>2i + 1</b>。</div><div class="nt" data-s="2-2">右孩子紧挨着左孩子，下标再加一。两个下标都要小于 n 才有效。</div><div class="nt" data-s="3-3">从第 4 格往回找。先减 1，扣掉根占的位置，再除以 2 向下取整。<br>只有 <b>i > 0</b> 才有父节点。</div><div class="nt" data-s="4-4">数组长度是 6，最大下标是 5。第 2 格只有左孩子，不能直接读第 6 格。</div><div class="nt" data-s="5-5">从第 3 格开始全是叶子。建堆时，最后一个需要检查的位置就是<b>第 2 格</b>。</div></div></aside></div></div></section>
+<section class="slide" data-sec="2" data-steps="5"><h1>6. 插入 1，先补到末尾，再往上走</h1><div class="sub">小顶堆的上浮 · 每次只和自己的父节点比较</div><div class="bd "><div class="split heap"><div class="model" data-model="11"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">现在加入一个更小的数 <b>1</b>。为了保持完全二叉树的形状，位置已经确定了。</div><div class="nt" data-s="1-1">数组末尾新增一格。其他边都没动，先看新节点和父节点之间的关系。</div><div class="nt" data-s="2-2">父节点是 5。<br><b>1 &lt; 5</b>，小的应该在上面。</div><div class="nt" data-s="3-3">5 下去，1 上来。5 现在是叶子，新位置上的 1 还要和它的父节点比。</div><div class="nt" data-s="4-4">第 2 格的父节点是第 0 格。根上的 2 也比 1 大，再交换一次。</div><div class="nt" data-s="5-5">现在 1 到了根。上浮沿着 <b>6 → 2 → 0</b> 这条路径走，另一边完全不用动。</div></div></aside></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>7. 上浮的三语言实现</h1><div class="sub">a 是小顶堆，x 是要插入的新值。Java 使用 ArrayList，C++ 使用 vector。</div><div class="bd "><div class="split"><div class="codebox" data-code="push" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">追加元素，i 指向最后一格。</div><div class="nt" data-s="1-1">先确认 i 大于 0，再计算父节点下标 p。</div><div class="nt" data-s="2-2">父节点已经小于或等于当前值，直接停。</div><div class="nt" data-s="3-3">交换后把 i 改成 p，继续跟着刚插入的数往上走。</div></div></aside></div></div></section>
+<section class="slide" data-sec="2" data-steps="5"><h1>8. 弹出堆顶，空出来的位置谁来补？</h1><div class="sub">先保留答案，再用末尾元素补到根上</div><div class="bd "><div class="split heap"><div class="model" data-model="13"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">读堆顶只要看第 0 格。弹出还要把它从堆里删掉，让下一次也能取到最小值。</div><div class="nt" data-s="1-1">图里先把 1 单独拿出来，表示<b>保存返回值</b>。现在根的位置需要补上。</div><div class="nt" data-s="2-2">移走最后一格，形状仍然完整。现在 5 在根上，比它的两个孩子都大。</div><div class="nt" data-s="3-3">如果换上 4，下面还留着一个 2，根仍然不合格。<br>所以要选<b>更小的孩子</b>。</div><div class="nt" data-s="4-4">2 上来以后同时小于 4 和 5。跟着 5 走到第 2 格，那里只有左孩子 9。</div><div class="nt" data-s="5-5">孩子没有更小，5 就留在这里。<br>返回 <b>1</b>，下一次看到的堆顶是 2。</div></div></aside></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>9. 再弹一次，这次要下沉两层</h1><div class="sub">每到一层，都重新选择更小的孩子</div><div class="bd "><div class="split heap"><div class="model" data-model="14"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">接着用刚才的堆。保存 2，准备把最后一格的 9 补到根上。</div><div class="nt" data-s="1-1">4 和 5 里，4 更小。9 又比 4 大，所以先和左孩子交换。</div><div class="nt" data-s="2-2">9 到了第 1 格。现在比较的是 8 和 7，这次应该走<b>右边</b>。</div><div class="nt" data-s="3-3">没有左孩子，就不可能有右孩子。现在堆顶是 4，9 的下沉路径是 <b>0 → 1 → 4</b>。</div></div></aside></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>10. 下沉的三语言实现</h1><div class="sub">down(a, i) 从下标 i 开始，左右子树已经分别是小顶堆。</div><div class="bd "><div class="split"><div class="codebox" data-code="down" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">左孩子存在，才有继续下沉的可能。</div><div class="nt" data-s="1-1">j 先指向左孩子。右孩子存在且更小，才把 j 向右移一格。</div><div class="nt" data-s="2-2">父节点小于或等于较小的孩子，这一层就合格了。</div><div class="nt" data-s="3-3">交换后执行 i = j，下一轮从新位置开始。</div></div></aside></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>11. 把下沉用到弹出操作里</h1><div class="sub">约定调用 pop 前堆非空。只有一个元素时，取走它就结束了。</div><div class="bd "><div class="split"><div class="codebox" data-code="pop" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">ans 保存旧堆顶，last 保存被移除的末尾元素。</div><div class="nt" data-s="1-1">移除后还有元素，才把 last 写进第 0 格。</div><div class="nt" data-s="2-2">从根开始下沉，修复堆序。</div><div class="nt" data-s="3-3">返回旧堆顶 ans。新的堆顶留给下一次操作。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="6"><h1>12. 一次拿到整个数组，怎么建堆？</h1><div class="sub">从最后一个非叶节点开始，按下标倒着做下沉</div><div class="bd "><div class="split heap"><div class="model" data-model="17"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">形状已经满足要求，大小关系还不对。三个叶子单独看，都已经是堆。</div><div class="nt" data-s="1-1">从第 2 格开始。5 比 2 大，交换它们。</div><div class="nt" data-s="2-2">2 在上，5 在下。接下来处理第 1 格，右边这棵子树先不动。</div><div class="nt" data-s="3-3">8 和 4 里，4 更小。把 4 换到上面，7 放到它原来的位置。</div><div class="nt" data-s="4-4">现在左右两边各自合格，只剩根上的 9 需要处理。</div><div class="nt" data-s="5-5">2 比 4 小，先让 2 当根。9 到第 2 格以后，下面还有一个 5。</div><div class="nt" data-s="6-6">结果和开头一样。先处理孩子，再处理父节点，每次下沉的前提就都满足了。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="5"><h1>13. 为什么自底向上建堆只要 O(n)？</h1><div class="sub">用 15 个节点，数一数每层最多需要往下走几步</div><div class="bd "><div class="split heap"><div class="model" data-model="18"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">一次下沉最多走到叶子。把每个节点都按根的高度计算，会把工作量估得太大。</div><div class="nt" data-s="1-1">最下面的 8 个节点没有孩子，一次下沉都不需要。</div><div class="nt" data-s="2-2">往上一层有 4 个节点，每个最多往下走一层。</div><div class="nt" data-s="3-3">再上一层只有 2 个节点，最多也就贡献 4 步。</div><div class="nt" data-s="4-4">只有根最多能走三层。整棵树最多往下走 <b>4 + 4 + 3 = 11</b> 步。</div><div class="nt" data-s="5-5">换个角度数。能走第一步的至多一半，能走第二步的至多四分之一。加起来不到 n 步。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="2"><h1>14. 建堆只需要再写一个循环</h1><div class="sub">从 ⌊n / 2⌋ − 1 到 0，每个非叶节点调用一次 down。</div><div class="bd "><div class="split"><div class="codebox" data-code="build" data-hl="0:a;1:b/l;2:c/p"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">长度为 6 时，从第 2 格开始。长度为 0 或 1 时，循环不会执行。</div><div class="nt" data-s="1-1">倒着走过 2、1、0。Python 的 range 不包含终点 −1。</div><div class="nt" data-s="2-2">down 直接修改原数组，迭代写法只用 O(1) 额外空间。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="6"><h1>15. 哪些操作快，哪些操作仍然慢？</h1><div class="sub">以数组实现的二叉小顶堆为例，n 是堆里已有的元素个数</div><div class="bd "><table class="t"><tr><th style="width:24%">操作</th><th style="width:25%">时间复杂度</th><th style="width:51%">实际要做的事</th></tr><tr data-c="1:lit;2:"><td class="">查看最小值</td><td class="">O(1)</td><td class="">读取第 0 格，堆本身不变。</td></tr><tr data-c="2:lit;3:"><td class="">插入一个数</td><td class="">O(log n) 均摊上界</td><td class="">追加到末尾，最多沿一条路径上浮。</td></tr><tr data-c="3:lit;4:"><td class="">弹出最小值</td><td class="">O(log n)</td><td class="">末尾补到根，再沿一条路径下沉。</td></tr><tr data-c="4:lit;5:"><td class="">从数组建堆</td><td class="">O(n)</td><td class="">从最后一个非叶节点开始，倒序下沉。</td></tr><tr data-c="5:lit"><td class="">查找任意值</td><td class="">O(n) 最坏</td><td class="">左右子树之间没有固定的大小关系。</td></tr></table><div class="note-line" data-s="6"><span class="lead">结论</span>动态数组偶尔会扩容。只算上浮或下沉，每次最多走 O(log n) 层。</div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>16. 刷题时，直接用现成的优先队列</h1><div class="sub">同样放入 5、2、8，先看一次堆顶，再弹出一次。</div><div class="bd "><div class="split"><div class="codebox" data-code="lib" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">Python 和 Java 这里默认取小。C++ 默认取大，用 greater&lt;int&gt; 改为取小。</div><div class="nt" data-s="1-1">三个值依次入堆，堆顶是 2。</div><div class="nt" data-s="2-2">只读不删，first 等于 2，堆里还有三个数。</div><div class="nt" data-s="3-3">弹出 2。C++ 的 pop 不返回元素，所以先用 top 保存答案。</div><div class="nt" data-s="4-4">再看堆顶，得到 5。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="6"><h1>17. LeetCode 1046 · 最后一块石头的重量</h1><div class="sub">每轮取出最重的两块，相等就都消失，不相等就放回差值。</div><div class="bd "><div class="split heap"><div class="model" data-model="22"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先建一个<b>大顶堆</b>。堆顶只能保证第一大，第二大要等弹出一次后再取。</div><div class="nt" data-s="1-1">第一次弹出后，堆重新调整。现在堆顶是 7，这才是第二块。</div><div class="nt" data-s="2-2">再弹出 7。两块重量不同，剩下的 3 要回到候选里。</div><div class="nt" data-s="3-3">3 小于 5，留在下面。接下来取出 5 和 3。</div><div class="nt" data-s="4-4">堆里本来就有一个 2，这次还要放回另一个 2。</div><div class="nt" data-s="5-5">两块 2 是两份独立的数据。堆允许重复值，这一轮正好一起消失。</div><div class="nt" data-s="6-6">如果最后还剩一块，就返回它的重量。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="3"><h1>18. 最后一块石头 · 三语言实现</h1><div class="sub">Python 用负数模拟大顶堆，Java 反转比较顺序，C++ 直接用默认设置。</div><div class="bd "><div class="split"><div class="codebox" data-code="stones" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">10 和 7 存成 −10 和 −7，取最小的负数，就能拿到最重的石头。</div><div class="nt" data-s="1-1">至少剩两块才进入循环。先取 y，再取 x，因此 y ≥ x。</div><div class="nt" data-s="2-2">差值 y − x 为正才放回。Python 存它的相反数 x − y。</div><div class="nt" data-s="3-3">剩一块就返回重量，空堆返回 0。总时间 O(n log n)，额外空间 O(n)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="3"><h1>19. LeetCode 215 · 数组中的第 K 个最大元素</h1><div class="sub">取 K = 3。先想清楚，要保留谁，又要淘汰谁。</div><div class="bd "><div class="split heap"><div class="model" data-model="24"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先把答案的定义弄清楚。这里的“第三大”按位置数，<b>相同的数也要计入</b>。</div><div class="nt" data-s="1-1">排完整个数组可以做。可我们只关心前三名，后面几位的相对顺序没有用。</div><div class="nt" data-s="2-2">把前三名单独拿出来。它们里面最小的 8，正好是整体的第三大。</div><div class="nt" data-s="3-3">新数要进前三，先和 8 比。我们需要随时看到候选里最小的数，所以用<b>小顶堆</b>。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="6"><h1>20. 用一个小顶堆，守住前三名</h1><div class="sub">依次读入 4、5、8、2、10、9、4。堆里最多保留 3 个候选。</div><div class="bd "><div class="split heap"><div class="model" data-model="25"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先把 4、5、8 放进来。堆满了，根上的 4 就是目前的第三大。</div><div class="nt" data-s="1-1">已经有三个数比 2 大。它进不了前三，堆保持原样。</div><div class="nt" data-s="2-2">10 比当前门槛大。先把 4 弹出去，再把 10 加进来。</div><div class="nt" data-s="3-3">现在 5 变成了候选里最小的数。判断下一个数时，要用新的门槛。</div><div class="nt" data-s="4-4">9 比 10 小，但它只需要赢过第三名 5，就能进入前三。</div><div class="nt" data-s="5-5">10 和 9 谁在左边都无所谓。只要 8 在堆顶，就能读出第三名。</div><div class="nt" data-s="6-6">最后的 4 进不来。整个过程中，我们只保留了当前最大的三个数。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="3"><h1>21. 第 K 大 · 三语言实现</h1><div class="sub">题目保证 1 ≤ k ≤ n。堆没满就加入，满了再比较。</div><div class="bd "><div class="split"><div class="codebox" data-code="kth" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">用一个空的小顶堆，从左往右扫一遍数组。</div><div class="nt" data-s="1-1">不足 k 个数时，重复的数也要放进去。</div><div class="nt" data-s="2-2">堆满以后，只有 x 严格大于堆顶才需要替换。</div><div class="nt" data-s="3-3">返回堆顶。额外空间 O(k)，k ≥ 2 时耗时 O(n log k)，k = 1 时为 O(n)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="2"><h1>22. 换个条件，求第三小呢？</h1><div class="sub">仍然使用同一组数，只改变要保留的那一端</div><div class="bd "><div class="split heap"><div class="model" data-model="27"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">刚才取最大的三个，现在改成取最小的三个。先自己选一下堆的方向。</div><div class="nt" data-s="1-1">第三小是 4。如果擅自去重，第三小就变成了 5，题意也跟着变了。</div><div class="nt" data-s="2-2">用<b>大顶堆</b>。新来的数更小时，淘汰当前候选里最大的数。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="3"><h1>今天学了什么</h1><div class="sub">把堆的三条规律串起来</div><div class="bd plain"><div class="rows"><div class="row now" data-s="0"><div class="num">01</div><div><h3>形状决定存法，堆序决定谁在顶上</h3><p>完全二叉树按层存进数组。小顶堆的父节点不大于孩子，大顶堆反过来。</p></div></div><div class="row now" data-s="1"><div class="num">02</div><div><h3>插入从末尾上浮，弹出用末尾补根再下沉</h3><p>上浮看父节点，下沉先挑孩子。一次拿到整个数组，就从最后一个非叶节点倒着建堆。</p></div></div><div class="row now" data-s="2"><div class="num">03</div><div><h3>选堆的方向，先看下一次要拿走谁</h3><p>取最大用大顶堆。只保留最大的 K 个数时，要淘汰最小的那个，用小顶堆。</p></div></div></div><div class="note-line" data-s="3"><span class="lead">下一天</span>Day 13 字典树 · 把一组单词共有的前缀存成一条路径。</div></div></section>
+<section class="slide" data-sec="5" data-steps="0"><h1>LeetCode 题单 · 课后必做</h1><div class="sub">先复现课上的两道题，再把“保留 K 个”用到新的数据上。</div><div class="bd "><table class="t"><tr><th style="width:11%">题号</th><th style="width:32%">题目</th><th style="width:11%">难度</th><th style="width:46%">练什么</th></tr><tr ><td class="mono">1046</td><td class="">最后一块石头的重量</td><td class="lv">简单</td><td class="">连续取两次最大值，差值按需放回。</td></tr><tr ><td class="mono">215</td><td class="">数组中的第K个最大元素</td><td class="lv m">中等</td><td class="">保留最大的 K 个数，读小顶堆的堆顶。</td></tr><tr ><td class="mono">703</td><td class="">数据流中的第 K 大元素</td><td class="lv">简单</td><td class="">每次加入一个数，复用上一次的堆。</td></tr><tr ><td class="mono">973</td><td class="">最接近原点的 K 个点</td><td class="lv m">中等</td><td class="">按距离平方比较，淘汰最远的点。</td></tr><tr ><td class="mono">347</td><td class="">前 K 个高频元素</td><td class="lv m">中等</td><td class="">先用哈希表计数，再按频次选前 K 名。</td></tr><tr ><td class="mono">506</td><td class="">相对名次</td><td class="lv">简单</td><td class="">按分数取出选手，按原下标写回名次。</td></tr></table></div></section>
+<section class="slide" data-sec="5" data-steps="0"><h1>LeetCode 题单 · 课后拓展</h1><div class="sub">写代码之前，先说清楚堆里存什么，弹出后又要补进什么。</div><div class="bd "><table class="t"><tr><th style="width:11%">题号</th><th style="width:32%">题目</th><th style="width:11%">难度</th><th style="width:46%">练什么</th></tr><tr ><td class="mono">451</td><td class="">根据字符出现频率排序</td><td class="lv m">中等</td><td class="">按频次取出字符，再恢复对应的个数。</td></tr><tr ><td class="mono">692</td><td class="">前K个高频单词</td><td class="lv m">中等</td><td class="">频次相同时，还要处理字典序。</td></tr><tr ><td class="mono">378</td><td class="">有序矩阵中第 K 小的元素</td><td class="lv m">中等</td><td class="">每行先放一个候选，取出后从同行补。</td></tr><tr ><td class="mono">23</td><td class="">合并 K 个升序链表</td><td class="lv m">困难</td><td class="">每条链表只放当前最靠前的节点。</td></tr><tr ><td class="mono">295</td><td class="">数据流的中位数</td><td class="lv m">困难</td><td class="">一大一小两个堆，分别维护两半数据。</td></tr><tr ><td class="mono">239</td><td class="">滑动窗口最大值</td><td class="lv m">困难</td><td class="">识别过期下标，再与单调队列做比较。</td></tr></table></div></section><script>
+const CFG={day:'12',title:'堆',secs:['堆的规则','上浮与下沉','建堆与工具','经典例题','LeetCode']};
+const CODE={"push": {"py": "def push(a, x):¦a\n    a.append(x)¦a\n    i = len(a) - 1¦a\n    while i > 0:¦b\n        p = (i - 1) // 2¦b\n        if a[p] <= a[i]:¦c\n            break¦c\n        a[i], a[p] = a[p], a[i]¦d\n        i = p¦d", "java": "void push(List<Integer> a, int x) {¦a\n    a.add(x);¦a\n    int i = a.size() - 1;¦a\n    while (i > 0) {¦b\n        int p = (i - 1) / 2;¦b\n        if (a.get(p) <= a.get(i))¦c\n            break;¦c\n        Collections.swap(a, i, p);¦d\n        i = p;¦d\n    }¦d\n}¦d", "cpp": "void push(vector<int>& a, int x) {¦a\n    a.push_back(x);¦a\n    int i = int(a.size()) - 1;¦a\n    while (i > 0) {¦b\n        int p = (i - 1) / 2;¦b\n        if (a[p] <= a[i])¦c\n            break;¦c\n        swap(a[i], a[p]);¦d\n        i = p;¦d\n    }¦d\n}¦d"}, "down": {"py": "def down(a, i):¦a\n    n = len(a)¦a\n    while 2*i + 1 < n:¦a\n        j = 2*i + 1¦b\n        if j+1 < n and a[j+1] < a[j]:¦b\n            j += 1¦b\n        if a[i] <= a[j]:¦c\n            break¦c\n        a[i], a[j] = a[j], a[i]¦d\n        i = j¦d", "java": "void down(List<Integer> a, int i) {¦a\n    int n = a.size();¦a\n    while (2*i + 1 < n) {¦a\n        int j = 2*i + 1;¦b\n        if (j+1 < n &&¦b\n            a.get(j+1) < a.get(j))¦b\n            j++;¦b\n        if (a.get(i) <= a.get(j))¦c\n            break;¦c\n        Collections.swap(a, i, j);¦d\n        i = j;¦d\n    }¦d\n}¦d", "cpp": "void down(vector<int>& a, int i) {¦a\n    int n = int(a.size());¦a\n    while (2*i + 1 < n) {¦a\n        int j = 2*i + 1;¦b\n        if (j+1 < n && a[j+1] < a[j])¦b\n            ++j;¦b\n        if (a[i] <= a[j])¦c\n            break;¦c\n        swap(a[i], a[j]);¦d\n        i = j;¦d\n    }¦d\n}¦d"}, "pop": {"py": "def pop(a):¦a\n    ans = a[0]¦a\n    last = a.pop()¦a\n    if a:¦b\n        a[0] = last¦b\n        down(a, 0)¦c\n    return ans¦d", "java": "int pop(List<Integer> a) {¦a\n    int ans = a.get(0);¦a\n    int last = a.remove(a.size()-1);¦a\n    if (!a.isEmpty()) {¦b\n        a.set(0, last);¦b\n        down(a, 0);¦c\n    }¦c\n    return ans;¦d\n}¦d", "cpp": "int pop(vector<int>& a) {¦a\n    int ans = a[0];¦a\n    int last = a.back();¦a\n    a.pop_back();¦a\n    if (!a.empty()) {¦b\n        a[0] = last;¦b\n        down(a, 0);¦c\n    }¦c\n    return ans;¦d\n}¦d"}, "build": {"py": "def build(a):¦a\n    start = len(a)//2 - 1¦a\n    for i in range(start, -1, -1):¦b\n        down(a, i)¦c", "java": "void build(List<Integer> a) {¦a\n    int start = a.size()/2 - 1;¦a\n    for (int i = start; i >= 0; i--)¦b\n        down(a, i);¦c\n}¦c", "cpp": "void build(vector<int>& a) {¦a\n    int start = int(a.size())/2 - 1;¦a\n    for (int i = start; i >= 0; --i)¦b\n        down(a, i);¦c\n}¦c"}, "lib": {"py": "import heapq¦a\nh = []¦a\nfor x in [5, 2, 8]:¦b\n    heapq.heappush(h, x)¦b\nfirst = h[0]¦c\nold = heapq.heappop(h)¦d\nnew = h[0]¦e", "java": "PriorityQueue<Integer> h =¦a\n    new PriorityQueue<>();¦a\nfor (int x : new int[]{5, 2, 8})¦b\n    h.offer(x);¦b\nint first = h.peek();¦c\nint old = h.poll();¦d\nint next = h.peek();¦e", "cpp": "priority_queue<int, vector<int>,¦a\n               greater<int>> h;¦a\nfor (int x : {5, 2, 8})¦b\n    h.push(x);¦b\nint first = h.top();¦c\nint old = h.top();¦d\nh.pop();¦d\nint next = h.top();¦e"}, "stones": {"py": "import heapq¦a\ndef last(a):¦a\n    h = [-x for x in a]¦a\n    heapq.heapify(h)¦a\n    while len(h) >= 2:¦b\n        y = -heapq.heappop(h)¦b\n        x = -heapq.heappop(h)¦b\n        if y > x:¦c\n            heapq.heappush(h, x-y)¦c\n    return -h[0] if h else 0¦d", "java": "int last(int[] a) {¦a\n    PriorityQueue<Integer> h =¦a\n        new PriorityQueue<>(¦a\n            Collections.reverseOrder());¦a\n    for (int v : a) h.offer(v);¦a\n    while (h.size() >= 2) {¦b\n        int y = h.poll();¦b\n        int x = h.poll();¦b\n        if (y > x) h.offer(y-x);¦c\n    }¦c\n    return h.isEmpty() ? 0 : h.peek();¦d\n}¦d", "cpp": "int last(vector<int>& a) {¦a\n    priority_queue<int> h;¦a\n    for (int v : a) h.push(v);¦a\n    while (h.size() >= 2) {¦b\n        int y = h.top(); h.pop();¦b\n        int x = h.top(); h.pop();¦b\n        if (y > x) h.push(y-x);¦c\n    }¦c\n    return h.empty() ? 0 : h.top();¦d\n}¦d"}, "kth": {"py": "import heapq¦a\ndef kth(a, k):¦a\n    h = []¦a\n    for x in a:¦a\n        if len(h) < k:¦b\n            heapq.heappush(h, x)¦b\n        elif x > h[0]:¦c\n            heapq.heappop(h)¦c\n            heapq.heappush(h, x)¦c\n    return h[0]¦d", "java": "int kth(int[] a, int k) {¦a\n    PriorityQueue<Integer> h =¦a\n        new PriorityQueue<>();¦a\n    for (int x : a) {¦a\n        if (h.size() < k) {¦b\n            h.offer(x);¦b\n        } else if (x > h.peek()) {¦c\n            h.poll();¦c\n            h.offer(x);¦c\n        }¦c\n    }¦c\n    return h.peek();¦d\n}¦d", "cpp": "int kth(vector<int>& a, int k) {¦a\n    priority_queue<int, vector<int>,¦a\n                   greater<int>> h;¦a\n    for (int x : a) {¦a\n        if (int(h.size()) < k) {¦b\n            h.push(x);¦b\n        } else if (x > h.top()) {¦c\n            h.pop();¦c\n            h.push(x);¦c\n        }¦c\n    }¦c\n    return h.top();¦d\n}¦d"}};
+const SCENES={"5": [{"a": [12, 5, 8], "cap": "按提交顺序排队", "r": [], "b": [], "g": [], "kind": "jobs"}, {"a": [12, 5, 8], "cap": "先到先服务 → 先印 12 页", "r": [0], "b": [], "g": [], "kind": "jobs"}, {"a": [12, 5, 8], "cap": "短任务优先 → 先印 5 页", "r": [], "b": [], "g": [1], "kind": "jobs"}, {"a": [12, 8, 3], "cap": "打印完成后 → 下一份是 3 页", "r": [], "b": [], "g": [2], "kind": "jobs"}, {"a": [12, 8, 3], "cap": "反复加入任务，反复取最小值", "r": [], "b": [], "g": [2], "kind": "jobs", "heap": true}], "7": [{"a": [5, 4, 8, 2, null, 7, 9], "cap": "先看二叉搜索树", "r": [], "b": [], "g": [], "kind": "pair", "left": "搜索树", "right": "小顶堆", "other": "245879", "mode": 0}, {"a": [5, 4, 8, 2, null, 7, 9], "cap": "搜索树找最小值 → 一直往左", "r": [], "b": [], "g": [], "kind": "pair", "left": "搜索树", "right": "小顶堆", "other": "245879", "mode": 1}, {"a": [5, 4, 8, 2, null, 7, 9], "cap": "小顶堆 → 父节点 ≤ 每个孩子", "r": [], "b": [], "g": [], "kind": "pair", "left": "搜索树", "right": "小顶堆", "other": "245879", "mode": 2}, {"a": [5, 4, 8, 2, null, 7, 9], "cap": "2 ≤ 4 ≤ 7，2 ≤ 5 ≤ 9", "r": [], "b": [], "g": [], "kind": "pair", "left": "搜索树", "right": "小顶堆", "other": "245879", "mode": 3}, {"a": [5, 4, 8, 2, null, 7, 9], "cap": "7 比 2 大，却在左子树里", "r": [], "b": [], "g": [], "kind": "pair", "left": "搜索树", "right": "小顶堆", "other": "245879", "mode": 4}], "8": [{"a": [2, 4, 5, 8, 7, 9], "cap": "① 完全二叉树", "r": [], "b": [3, 4, 5], "g": [], "ghost": 6}, {"a": [2, 4, 5, 8, 7, null, 9], "cap": "中间空了一格，形状不合格", "r": [6], "b": [], "g": [], "ghost": 5}, {"a": [2, 4, 5, 8, 7, 9], "cap": "② 小顶堆的堆序性", "r": [], "b": [], "g": [0, 1, 2, 3, 4, 5]}, {"a": [2, 5, 4, 8, 7, 9], "cap": "左右孩子可以交换大小顺序", "r": [], "b": [1, 2], "g": [0]}, {"a": [9, 8, 5, 7, 4, 2], "cap": "大顶堆反过来，父节点 ≥ 每个孩子", "r": [], "b": [1, 2], "g": [0]}], "9": [{"a": [2, 4, 5, 8, 7, 9], "cap": "层序存储", "r": [], "b": [], "g": [], "reveal": 0}, {"a": [2, 4, 5, 8, 7, 9], "cap": "根节点 → 下标 0", "r": [], "b": [], "g": [0], "reveal": 1}, {"a": [2, 4, 5, 8, 7, 9], "cap": "第二层 → 下标 1、2", "r": [], "b": [1, 2], "g": [], "reveal": 3}, {"a": [2, 4, 5, 8, 7, 9], "cap": "第三层 → 下标 3、4、5", "r": [], "b": [3, 4, 5], "g": [], "reveal": 6}, {"a": [2, 4, 5, 8, 7, 9], "cap": "下标 1 的孩子 → 3 和 4", "r": [1], "b": [3, 4], "g": []}], "10": [{"a": [2, 4, 5, 8, 7, 9], "cap": "i = 1，a[i] = 4", "r": [1], "b": [], "g": []}, {"a": [2, 4, 5, 8, 7, 9], "cap": "左孩子  2i + 1 = 3", "r": [1], "b": [3], "g": []}, {"a": [2, 4, 5, 8, 7, 9], "cap": "右孩子  2i + 2 = 4", "r": [1], "b": [3, 4], "g": []}, {"a": [2, 4, 5, 8, 7, 9], "cap": "父节点  ⌊(4 − 1) / 2⌋ = 1", "r": [4], "b": [], "g": [1]}, {"a": [2, 4, 5, 8, 7, 9], "cap": "i = 2 → 左 5 有效，右 6 越界", "r": [2], "b": [5], "g": [], "ghost": 6}, {"a": [2, 4, 5, 8, 7, 9], "cap": "最后一个非叶节点  ⌊n / 2⌋ − 1 = 2", "r": [], "b": [3, 4, 5], "g": [2]}], "11": [{"a": [2, 4, 5, 8, 7, 9], "cap": "原来的堆顶是 2", "r": [], "b": [], "g": [0], "ghost": 6, "incoming": 1}, {"a": [2, 4, 5, 8, 7, 9, 1], "cap": "追加到下标 6", "r": [6], "b": [], "g": []}, {"a": [2, 4, 5, 8, 7, 9, 1], "cap": "父节点下标  (6 − 1) // 2 = 2", "r": [6], "b": [2], "g": []}, {"a": [2, 4, 1, 8, 7, 9, 5], "cap": "第一次交换，1 从第 6 格到第 2 格", "r": [2], "b": [], "g": [6]}, {"a": [2, 4, 1, 8, 7, 9, 5], "cap": "1 &lt; 2，还要往上走", "r": [2], "b": [0], "g": []}, {"a": [1, 4, 2, 8, 7, 9, 5], "cap": "到达根节点，停止上浮", "r": [], "b": [], "g": [0, 2, 6]}], "13": [{"a": [1, 4, 2, 8, 7, 9, 5], "cap": "准备弹出 1", "r": [0], "b": [], "g": []}, {"a": [null, 4, 2, 8, 7, 9, 5], "cap": "先把 1 存进变量 ans", "r": [], "b": [6], "g": [], "ghost": 0, "out": 1}, {"a": [5, 4, 2, 8, 7, 9], "cap": "末尾的 5 补到根，长度变为 6", "r": [0], "b": [], "g": [], "out": 1}, {"a": [5, 4, 2, 8, 7, 9], "cap": "先在 4 和 2 之间选出 2", "r": [0], "b": [1, 2], "g": [], "out": 1, "choice": 2}, {"a": [2, 4, 5, 8, 7, 9], "cap": "5 和 2 交换，继续检查 5", "r": [2], "b": [5], "g": [0], "out": 1}, {"a": [2, 4, 5, 8, 7, 9], "cap": "5 ≤ 9，停止下沉", "r": [], "b": [], "g": [0, 2, 5], "out": 1}], "14": [{"a": [2, 4, 5, 8, 7, 9], "cap": "弹出 2，最后一格是 9", "r": [0], "b": [5], "g": []}, {"a": [9, 4, 5, 8, 7], "cap": "第一层，4 &lt; 5", "r": [0], "b": [1, 2], "g": [], "out": 2, "choice": 1}, {"a": [4, 9, 5, 8, 7], "cap": "第二层，7 &lt; 8", "r": [1], "b": [3, 4], "g": [0], "out": 2, "choice": 4}, {"a": [4, 7, 5, 8, 9], "cap": "9 到了叶子，停止", "r": [], "b": [], "g": [0, 1, 4], "out": 2}], "17": [{"a": [9, 7, 5, 8, 4, 2], "cap": "原数组  [9, 7, 5, 8, 4, 2]", "r": [], "b": [], "g": [3, 4, 5]}, {"a": [9, 7, 5, 8, 4, 2], "cap": "i = 2，5 只有一个孩子 2", "r": [2], "b": [5], "g": []}, {"a": [9, 7, 2, 8, 4, 5], "cap": "第 2 格这棵子树完成", "r": [], "b": [], "g": [2, 5]}, {"a": [9, 7, 2, 8, 4, 5], "cap": "i = 1，7 和较小的孩子 4 交换", "r": [1], "b": [3, 4], "g": [2, 5], "choice": 4}, {"a": [9, 4, 2, 8, 7, 5], "cap": "两棵子树都已经是堆", "r": [0], "b": [], "g": [1, 2, 3, 4, 5]}, {"a": [2, 4, 9, 8, 7, 5], "cap": "i = 0，9 先与 2 交换", "r": [2], "b": [5], "g": [0]}, {"a": [2, 4, 5, 8, 7, 9], "cap": "9 再与 5 交换，建堆完成", "r": [], "b": [], "g": [0, 1, 2, 3, 4, 5]}], "18": [{"a": [], "cap": "不同高度，能走的步数不同", "r": [], "b": [], "g": [], "kind": "cost", "level": 0}, {"a": [], "cap": "8 个叶子 × 0 层 = 0", "r": [], "b": [], "g": [], "kind": "cost", "level": 1}, {"a": [], "cap": "4 个节点 × 1 层 = 4", "r": [], "b": [], "g": [], "kind": "cost", "level": 2}, {"a": [], "cap": "2 个节点 × 2 层 = 4", "r": [], "b": [], "g": [], "kind": "cost", "level": 3}, {"a": [], "cap": "1 个根 × 3 层 = 3", "r": [], "b": [], "g": [], "kind": "cost", "level": 4}, {"a": [], "cap": "⌊n/2⌋ + ⌊n/4⌋ + ⌊n/8⌋ + ··· &lt; n", "r": [], "b": [], "g": [], "kind": "cost", "level": 5}], "22": [{"a": [10, 7, 5, 2], "cap": "每次都要取最大的两块", "r": [], "b": [], "g": [0], "kind": "stone"}, {"a": [7, 2, 5], "cap": "第一次弹出 10", "r": [], "b": [], "g": [0], "kind": "stone", "tray": [10]}, {"a": [5, 2], "cap": "10 − 7 = 3", "r": [], "b": [], "g": [], "kind": "stone", "tray": [10, 7]}, {"a": [5, 2, 3], "cap": "放回 3，下一轮从 5 开始", "r": [], "b": [2], "g": [0], "kind": "stone"}, {"a": [2], "cap": "5 − 3 = 2", "r": [], "b": [], "g": [], "kind": "stone", "tray": [5, 3]}, {"a": [2, 2], "cap": "两块一样重", "r": [], "b": [0, 1], "g": [], "kind": "stone"}, {"a": [], "cap": "堆空了，答案是 0", "r": [], "b": [], "g": [], "kind": "stone", "tray": [2, 2]}], "24": [{"a": [4, 5, 8, 2, 10, 9, 4], "cap": "看完所有数，返回第三大", "r": [], "b": [], "g": [], "kind": "rank", "mode": 0}, {"a": [10, 9, 8, 5, 4, 4, 2], "cap": "降序排列后，第三个数是 8", "r": [2], "b": [], "g": [], "kind": "rank", "mode": 1}, {"a": [10, 9, 8, 5, 4, 4, 2], "cap": "只保留最大的三个数", "r": [], "b": [], "g": [0, 1, 2], "kind": "rank", "mode": 2}, {"a": [10, 9, 8, 5, 4, 4, 2], "cap": "第三大 = 前三名里最小的那个", "r": [], "b": [], "g": [], "kind": "rank", "mode": 3}], "25": [{"a": [4, 5, 8], "cap": "读完前三个数，门槛是 4", "r": [], "b": [], "g": [0], "kind": "top", "pos": 2}, {"a": [4, 5, 8], "cap": "2 ≤ 4，跳过 2", "r": [0], "b": [], "g": [], "kind": "top", "pos": 3}, {"a": [4, 5, 8], "cap": "10 &gt; 4，淘汰 4", "r": [0], "b": [], "g": [], "kind": "top", "pos": 4}, {"a": [5, 8, 10], "cap": "保留 5、8、10，门槛升到 5", "r": [], "b": [], "g": [0], "kind": "top", "pos": 4, "done": true}, {"a": [5, 8, 10], "cap": "9 &gt; 5，淘汰 5", "r": [0], "b": [], "g": [], "kind": "top", "pos": 5}, {"a": [8, 10, 9], "cap": "保留 8、10、9，门槛升到 8", "r": [], "b": [], "g": [0], "kind": "top", "pos": 5, "done": true}, {"a": [8, 10, 9], "cap": "4 ≤ 8，最终答案是 8", "r": [], "b": [], "g": [0], "kind": "top", "pos": 6, "done": true}], "27": [{"a": [2, 4, 4, 5, 8, 9, 10], "cap": "从小到大看前三个位置", "r": [], "b": [], "g": [], "kind": "rank", "mode": 1}, {"a": [2, 4, 4, 5, 8, 9, 10], "cap": "保留 2、4、4，两个 4 都算", "r": [], "b": [], "g": [0, 1, 2], "kind": "rank", "mode": 2}, {"a": [2, 4, 4, 5, 8, 9, 10], "cap": "第三小 = 最小的三个数里最大的那个", "r": [], "b": [], "g": [], "kind": "rank", "mode": 3}]};
+</script>
+<div class="overlay" id="ov"><h2>全部页面（点击跳转，按 O 或 Esc 关闭）</h2><div class="ovgrid"></div></div>
+<div class="overlay" id="help"><h2>演示快捷键</h2><div class="keys">
+<kbd>→ / ↓ / 空格 / PageDown / 单击</kbd><span>下一步（翻页笔的“下一页”也可以）</span>
+<kbd>← / ↑ / PageUp</kbd><span>上一步</span>
+<kbd>R</kbd><span>本页动画从头重播</span>
+<kbd>O</kbd><span>页面总览，点击跳转</span>
+<kbd>F</kbd><span>全屏 / 退出全屏</span>
+<kbd>B 或 .</kbd><span>黑屏（再按一次恢复）</span>
+<kbd>Home / End</kbd><span>第一页 / 最后一页</span>
+<kbd>H 或 ?</kbd><span>打开 / 关闭这张说明</span>
+</div><p style="font-size:22px;color:#77736b;margin-top:30px">点击顶部分段可跳页。刷新后保留当前页和动画进度。</p></div>
+<div id="black"></div>
+</main></div>
+<script>
+(function(){
+const deck=document.getElementById('deck');
+const slides=[...deck.querySelectorAll('.slide')];
+const LANGS=[['py','Python'],['java','Java'],['cpp','C++']];
+let page=0, step=0;
+let lang=(function(){try{return localStorage.getItem('dsa-lang')||'py'}catch(e){return 'py'}})();
+document.title=`25天算法必修课 · Day ${CFG.day} · ${CFG.title}`;
+deck.querySelector('#top .day').textContent=`DSA / ${CFG.day}`;
+deck.querySelector('#foot .tagline').textContent=`25天算法必修课 · Lesson ${CFG.day} · ${CFG.title}`;
+
+/* ---------- course map ---------- */
+const MAP=[
+ [['阶段一','基础数据结构',['线性表与数组','链表','栈','队列','字符串','哈希表'],1],
+  ['阶段二','查找与排序',['查找算法','排序算法','递归与分治'],7],
+  ['阶段三','非线性数据结构',['树与二叉树','搜索树','堆','字典树','图'],10]],
+ [['阶段四','常用算法技巧',['双指针','滑动窗口','前缀和与差分'],15],
+  ['阶段五','核心算法思想',['回溯算法','贪心算法','动态规划','位运算'],18],
+  ['阶段六','高级数据结构与算法',['并查集','图论进阶','高级数据结构','高级算法'],22]]];
+const TODAY=+CFG.day;
+deck.querySelectorAll('[data-map]').forEach(m=>{
+  m.innerHTML=MAP[+m.dataset.map].map(([si,h,ls,start])=>`<div class="stg"><div class="si">${si}</div><h2>${h}</h2>${
+    ls.map((t,i)=>{const no=start+i;const c=no<TODAY?'past':no===TODAY?'today':'';
+      return `<div class="les ${c}"><span class="no">${String(no).padStart(2,'0')}</span><span>${t}</span><span class="chip"></span></div>`}).join('')}</div>`).join('');
+});
+
+function drawModel(sl,st){
+ const root=sl.querySelector('.model');if(!root)return;
+ const f=SCENES[root.dataset.model][st],a=f.a;
+ const prior=new Map([...root.querySelectorAll('[data-key]')].map(e=>[e.dataset.key,[+e.dataset.x,+e.dataset.y]]));
+ const move=!deck.classList.contains('instant')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const gray='#EFF0F1',pink='#FFE8F0',blue='#E3F5FF',yellow='#FFF5C8',purple='#F1EBFF',wine='#8b3343',green='#17634F',black='#2b2b2b',muted='#686868';
+ let wires='',base='',nodes='',front='';
+ const label=(x,y,t,size=30,c=black,w=500)=>`<text x="${x}" y="${y}" font-size="${size}" fill="${c}" font-weight="${w}">${t}</text>`;
+ const rect=(x,y,w,h,c,r=6)=>`<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`;
+ const line=(x,y,X,Y,c='#b9b9b9',width=3)=>`<path d="M${x} ${y} L${X} ${Y}" stroke="${c}" stroke-width="${width}" fill="none" stroke-linecap="round"/>`;
+ const pointer=(x,y,c=wine,dir=1)=>`<path d="M${x} ${y-36*dir} v${34*dir} m-9 ${-10*dir} l9 ${10*dir} l9 ${-10*dir}" fill="none" stroke="${c}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+ function token(key,x,y,value,color=gray,r=42,square=false,accent=black,sz=38){
+   nodes+=`<g transform="translate(${x} ${y})"><g data-key="${key}" data-x="${x}" data-y="${y}">`+
+   (square?rect(0,0,r*2,r*1.8,color,7):`<circle r="${r}" fill="${color}"/>`)+label(0,0,value,sz,accent,600)+'</g></g>';
+ }
+ function color(i){return f.r.includes(i)?pink:f.g.includes(i)?yellow:f.b.includes(i)?blue:gray}
+ function ink(i){return f.r.includes(i)?wine:f.g.includes(i)?green:black}
+ function xy(i,c=520,y=80,dx=235,dy=140){
+   let l=Math.floor(Math.log2(i+1));return [c+(i+1-2**l-(2**l-1)/2)*dx*4/2**l,y+l*dy]
+ }
+ function tree(vals,pos,style,r=42,pre='v',ghost=-1){
+   for(let i=0;i<Math.max(vals.length,ghost+1);i++){
+     let [x,y]=pos(i),v=vals[i],p=Math.floor((i-1)/2);
+     if(i>0&&(v!=null||i===ghost)&&(vals[p]!=null||p===ghost)){
+       let [px,py]=pos(p),active=style(i)[2];
+       wires+=line(px,py,x,y,active||'#bbb',active?4.5:3);
+     }
+     if(i===ghost)base+=`<circle cx="${x}" cy="${y}" r="${r}" fill="white" stroke="#aaa" stroke-width="2.5" stroke-dasharray="8 7"/>`;
+     if(v==null)continue;
+     let [bg,fg]=style(i);
+     token(pre+v+'-'+vals.slice(0,i).filter(t=>t===v).length,x,y,v,bg,r,false,fg,r*.93);
+   }
+ }
+ function row(vals,y,dx,r,style,prefix='ar',ids=false){
+  const seen={};vals.forEach((v,i)=>{
+    let x=520+(i-(vals.length-1)/2)*dx,[bg,fg]=style(i);
+    if(v!=null)token(prefix+v+'-'+(seen[v]||0),x,y,v,bg,r,true,fg,Math.min(42,r*.93));
+    seen[v]=(seen[v]||0)+1;
+    if(ids)base+=label(x,y+r+22,i,24,muted);
+  });
+ }
+ const std=i=>[color(i),ink(i)];
+ if(f.kind==='jobs'){
+   let pos=i=> f.heap?[[298,376],[742,376],[520,145]][i]:[240+i*280,263];
+   if(f.heap){wires+=line(520,145,298,376)+line(520,145,742,376)}
+   else base+=label(520,83,'提交顺序',30,muted)+line(180,129,860,129)+line(842,117,860,129)+line(842,141,860,129);
+   a.forEach((v,i)=>{let [x,y]=pos(i);token('job'+v,x,y,v+' 页',color(i),77,!f.heap,ink(i),40);
+    if(!f.heap)base+=label(x,389,['任务 A','任务 B','任务 C','任务 D'][[12,5,8,3].indexOf(v)],31,muted);
+    if(f.g.includes(i)||f.r.includes(i))front+=pointer(x,y-84,ink(i));
+   })
+ }else if(f.kind==='pair'){
+   const m=f.mode;
+   for(let j=0;j<2;j++){
+    let x=255+530*j; if(j&&m===0)continue;
+    base+=label(x,49,j?f.right:f.left,34,muted,600);
+    tree(j?Array.from(f.other,Number):a,i=>xy(i,x,148,120,132),i=>{
+      if(!j)return m>0&&[0,1,3].includes(i)?[i===3?yellow:blue,i===3?green:black,green]:[gray,black];
+      if(m===4)return [0,1,4].includes(i)?[i===4?pink:blue,i===4?wine:black,wine]:[gray,black];
+      return i===0?[yellow,green]:m===3&&[1,2,4,5].includes(i)?[blue,black,green]:[gray,black]
+    },36,'pair'+j)
+   }
+   if(m===4)front+=pointer(725,456,wine,-1)
+ }else if(f.kind==='cost'){
+   let lev=f.level;
+   for(let i=0;i<15;i++){
+     let l=Math.floor(Math.log2(i+1)),[x,y]=xy(i,362,85,182,117);
+     if(i)wires+=line(...xy(Math.floor((i-1)/2),362,85,182,117),x,y);
+     token('cost'+i,x,y,3-l,lev>=4-l?[pink,purple,blue,yellow][l]:gray,32,false,lev===4-l?wine:black,29);
+     if(i===2**l-1&&lev>=4-l)front+=label(882,y,['1 × 3 = 3','2 × 2 = 4','4 × 1 = 4','8 × 0 = 0'][l],32,lev===4-l?wine:muted,600)
+   }
+   base+=label(362,10,'圆内数字表示最多能下沉的层数',25,muted)
+ }else if(f.kind==='rank'){
+   let m=f.mode;
+   row(a,m>=2?129:268,127,52,i=>m>=2&&i<3?[yellow,green]:m>=2?[gray,'#999']:std(i),'rank');
+   if(m===1)front+=pointer(393,211,wine);
+   if(m>=2){
+    base+=line(83,201,419,201,green,4)+label(251,240,'保留这三个',28,green,600);
+    if(m===2)base+=label(520,385,a.slice(0,3).join('、'),53,black,600);
+    if(m===3)tree([a[2],a[0],a[1]],i=>xy(i,520,303,190,137),i=>[i?blue:yellow,i?black:green],44,'ranktree');
+   }else base+=label(520,388,m===0?'原数组':(a[0]===2?'升序排列':'降序排列'),30,muted)
+ }else if(f.kind==='top'){
+   const seq=[4,5,8,2,10,9,4];
+   row(seq,104,120,41,i=>i===f.pos?[f.done?yellow:pink,f.done?green:wine]:i<f.pos?[gray,'#999']:[blue,black],'stream');
+   front+=pointer(520+(f.pos-3)*120,60,f.done?green:wine);
+   tree(a,i=>xy(i,520,257,213,161),std,50);
+   front+=label(772,256,'当前第三大 = '+a[0],30,green,600);
+ }else if(f.kind==='stone'){
+   tree(a,i=>xy(i,358,98,172,153),std,49);
+   base+=label(873,96,'本轮取出',30,muted)+label(358,12,'大顶堆',29,muted);
+   if(!a.length)base+=label(358,270,'空堆',44,green,600);
+   for(let i=0;i<2;i++){
+    let x=806+i*139;
+    if(f.tray&&i<f.tray.length)token('v'+f.tray[i]+'-'+i*(f.tray[0]===f.tray[1]?1:0),x,218,f.tray[i],pink,49,false,wine);
+    else base+=`<circle cx="${x}" cy="218" r="49" fill="none" stroke="#bbb" stroke-width="2" stroke-dasharray="7 7"/>`;
+   }
+   if(f.tray?.length===2)front+=label(875,343,f.tray[0]+' − '+f.tray[1]+' = '+(f.tray[0]-f.tray[1]),38,wine,600)
+ }else{
+   const pos=i=>xy(i,520,94,233,132),xp=i=>520+(i-3)*117;
+   tree(a,pos,i=>[color(i),ink(i),f.choice===i?green:(f.r.includes(i)&&f.b.includes(Math.floor((i-1)/2))||f.b.includes(i)&&f.r.includes(Math.floor((i-1)/2)))?wine:(f.g.includes(i)&&f.g.includes(Math.floor((i-1)/2)))?green:null],43,'v',f.ghost);
+   a.forEach((v,i)=>{
+     if(f.r.includes(i)||f.choice===i||(!f.r.length&&f.g.includes(0)&&i===0)){
+       let [x,y]=pos(i);front+=pointer(x,y-47,f.r.includes(i)?wine:green)
+     }
+     if(v!=null&&i<(f.reveal??99))token('arr'+v,xp(i),472,v,color(i),41,true,ink(i),34);
+     else if(v!=null)base+=rect(xp(i),472,82,74,'#f8f8f8');
+     if(v!=null||i===f.ghost)base+=label(xp(i),537,i,25,muted);
+   });
+   if(f.ghost!=null){
+    base+=`<rect x="${xp(f.ghost)-41}" y="435" width="82" height="74" rx="6" stroke="#aaa" stroke-width="2.2" stroke-dasharray="7 6" fill="none"/>`;
+    if(f.ghost>=a.length)base+=label(xp(f.ghost),537,f.ghost,25,muted)
+   }
+   base+=label(75,472,'数组',26,muted)+label(75,537,'下标',24,muted);
+   if(f.out!=null){base+=label(827,92,'ans =',30,muted);token('v'+f.out+'-0',925,91,f.out,yellow,40,false,green)}
+   if(f.incoming){base+=label(808,92,'待插入',29,muted);token('v1-0',925,91,1,pink,40,false,wine)}
+ }
+ const cap=label(520,602,f.cap,f.cap.length>32?30:34,wine,600);
+ root.innerHTML='<svg viewBox="0 0 1040 636" role="img" aria-label="'+f.cap+'">'+wires+base+nodes+'<g class="front">'+front+cap+'</g></svg>';
+ if(!move)return;
+ for(const el of root.querySelectorAll('[data-key]')){
+   let p=prior.get(el.dataset.key);
+   if(!p){el.animate([{opacity:0},{opacity:1}],{duration:390});continue}
+   let dx=p[0]-el.dataset.x,dy=p[1]-el.dataset.y;
+   if(!dx&&!dy)continue;
+   let d=Math.hypot(dx,dy),bend=Math.min(62,d*.46);
+   let t=(a,b)=>({transform:'translate('+a+'px,'+b+'px)'});
+   el.animate([t(dx,dy),t(dx*.5-dy/d*bend,dy*.5+dx/d*bend),t(0,0)],{duration:680,easing:'cubic-bezier(.33,0,.21,1)'});
+ }
+ root.querySelector('.front').animate([{opacity:0},{opacity:1}],{duration:390});
+}
+/* ---------- code highlighting ---------- */
+const KW={py:'def return if elif else while for in and or not is None True False import from class pass break continue lambda self',
+ java:'public private protected static return if else while for new class import final this null true false void',
+ cpp:'return if else while for const auto using namespace class public private struct new this nullptr true false void'};
+const TY={py:'int float str list dict set len print range max min deque',
+ java:'int long double boolean char String Integer Long List ArrayList Deque ArrayDeque Queue LinkedList TreeNode Math TreeMap TreeSet Map HashMap System',
+ cpp:'int long double bool char vector stack queue string TreeNode max min map set'};
+const kwS={},tyS={};for(const k in KW){kwS[k]=new Set(KW[k].split(' '));tyS[k]=new Set(TY[k].split(' '))}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src,lg){
+  let out='',i=0;const n=src.length,kw=kwS[lg],ty=tyS[lg];let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if((lg==='py'&&c==='#')||(lg!=='py'&&rest.startsWith('//'))){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(lg==='cpp'&&(m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+(\.\d+)?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0],after=src.slice(i+w.length);let cls='';
+      if(kw.has(w))cls='kw';else if(ty.has(w))cls='ty';else if(/^\s*\(/.test(after))cls='fn';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+function buildCode(box){
+  const src=CODE[box.dataset.code];
+  if(!src){box.textContent='missing code: '+box.dataset.code;return}
+  /* 参照 Day 08 紧凑版：三种语言并排三栏，各有一条彩色栏头 */
+  const want=(box.dataset.langs||'py,java,cpp').split(',');   /* 长代码拆页：data-langs="py,java" / "cpp" */
+  const have=LANGS.filter(([k])=>src[k]&&want.includes(k));
+  const grid=document.createElement('div');grid.className='codegrid cols'+have.length;box.append(grid);
+  const tabs={addEventListener(){}};
+  /* 每栏宽度按这门语言最长的一行分配，少折行 */
+  const clean=ln=>{const p=ln.indexOf('¦');return (p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2')};
+  const wid=have.map(([k])=>Math.max(24,...src[k].split('\n').map(l=>clean(l).length)));
+  grid.style.gridTemplateColumns=wid.map(w=>`minmax(0,${w+4}fr)`).join(' ');
+  for(const [k,label] of have){
+    const col=document.createElement('div');col.className='codecol';col.innerHTML=`<h2>${label}</h2>`;grid.append(col);
+    const pre=document.createElement('pre');pre.className='code';pre.dataset.lang=k;
+    const lines=src[k].replace(/^\n+/,'').replace(/\s+$/,'').split('\n');
+    pre.innerHTML=lines.map((ln,ix)=>{const p=ln.indexOf('¦');const tags=p>=0?ln.slice(p+1).trim():'';const code=(p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2');
+      return `<div class="cl" data-tags="${tags}"><span class="n">${ix+1}</span><span class="c">${hilite(code,k)||' '}</span></div>`}).join('');
+    col.append(pre);
+  }
+  tabs.addEventListener('click',e=>{const t=e.target.closest('.tab');if(t){e.stopPropagation();setLang(t.dataset.lang)}});
+}
+
+/* ---------- step machinery ---------- */
+function parseMap(s){return s.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf(':');return [parseInt(x.slice(0,i),10),x.slice(i+1).trim()]}).sort((a,b)=>a[0]-b[0])}
+function pick(list,st){let v=null;for(const [k,val] of list){if(k<=st)v=val;else break}return v}
+function parseRange(s){const i=s.indexOf('-');if(i<0)return [+s,Infinity];const a=s.slice(0,i),b=s.slice(i+1);return [a===''?0:+a,b===''?Infinity:+b]}
+function countSteps(sl){
+  if(sl.dataset.steps)return +sl.dataset.steps;
+  let mx=0;
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);mx=Math.max(mx,a,isFinite(b)?b:0)});
+  sl.querySelectorAll('[data-c],[data-p],[data-hl]').forEach(e=>{for(const at of ['c','p','hl']){if(e.dataset[at])parseMap(e.dataset[at]).forEach(([k])=>mx=Math.max(mx,k))}});
+  sl.querySelectorAll('[data-t]').forEach(e=>Object.keys(JSON.parse(e.dataset.t)).forEach(k=>mx=Math.max(mx,+k)));
+  return mx;
+}
+function langFor(box){const have=[...box.querySelectorAll('pre.code')].map(p=>p.dataset.lang);return have.includes(lang)?lang:have[0]}
+function applyCode(box,st){
+  const v=box.dataset.hl?pick(parseMap(box.dataset.hl),st):null;
+  let tags=[],col='';
+  if(v&&v!=='-'){const parts=v.split('/');tags=parts[0].split(',').map(s=>s.trim());col=parts[1]||''}
+  const L=langFor(box);
+  box.querySelectorAll('pre.code').forEach(pre=>{
+    let any=false;
+    pre.querySelectorAll('.cl').forEach(cl=>{const ts=cl.dataset.tags.split(',');const on=tags.length>0&&tags.some(t=>ts.includes(t));
+      cl.className='cl'+(on?' hl'+(col?' '+col:''):'');if(on)any=true});
+    pre.classList.toggle('focus',any);
+  });
+  box.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.lang===L));
+}
+function apply(sl,st){
+  drawModel(sl,st);
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);e.classList.toggle('off',!(st>=a&&st<=b))});
+  sl.querySelectorAll('[data-c]').forEach(e=>{const m=parseMap(e.dataset.c);m.forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&e.classList.remove(c)));const v=pick(m,st);if(v)v.split(/\s+/).forEach(c=>c&&e.classList.add(c))});
+  sl.querySelectorAll('[data-p]').forEach(e=>{if(e.dataset.ol===undefined){e.dataset.ol=e.style.left;e.dataset.ot=e.style.top}
+    const v=pick(parseMap(e.dataset.p),st);if(v){const [x,y]=v.split(',');e.style.left=x+'px';e.style.top=y+'px'}else{e.style.left=e.dataset.ol;e.style.top=e.dataset.ot}});
+  sl.querySelectorAll('[data-t]').forEach(e=>{const o=JSON.parse(e.dataset.t);if(e.dataset.originalText===undefined)e.dataset.originalText=e.innerHTML;let v=e.dataset.originalText;Object.keys(o).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k<=st)v=o[k]});if(e.innerHTML!==v)e.innerHTML=v});
+  sl.querySelectorAll('[data-code]').forEach(b=>applyCode(b,st));
+}
+
+/* ---------- init ---------- */
+deck.querySelectorAll('[data-code]').forEach(buildCode);
+deck.querySelectorAll('.split').forEach(s=>{if(s.querySelector(':scope>.codebox'))s.classList.add('codeslide')});
+deck.querySelectorAll('.bd,.bx,.tab,.note .k,.row .tag,.note-line .lead,.cols3>div,.stg,.cv').forEach(e=>e.classList.add('rb'));
+const steps=slides.map(countSteps);
+const secBox=deck.querySelector('#top .secs');
+/* 每个章节一种颜色：进度条在本章节内由浅到深 */
+/* 参照 Day 08：每个章节一组，一页一格；已过 = 中色，当前 = 深色，未到 = 浅色 */
+const NAVC=['nav-a','nav-b','nav-c','nav-d','nav-e'];
+const secOf=slides.map((s,i)=>Math.max(1,+(s.dataset.sec||0)));   /* 开场页并入第一章 */
+const isCover=slides.map(s=>s.classList.contains('cover'));
+secBox.innerHTML=CFG.secs.map((s,i)=>{const cells=slides.map((_,k)=>k).filter(k=>!isCover[k]&&secOf[k]===i+1);
+  return `<div class="sec navgroup ${NAVC[i%NAVC.length]}" data-i="${i+1}" style="flex:${Math.max(2,cells.length)}"><div class="navlabel"><span class="nav-dot"></span>${s}</div><div class="navtrack">${cells.map(k=>`<i class="navcell" data-k="${k}"></i>`).join('')}</div></div>`}).join('');
+function setProg(){secBox.querySelectorAll('.navcell').forEach(c=>{const k=+c.dataset.k;c.className='navcell'+(k<page?' done':k===page?' here':'')})}
+/* 示意图自动放大：把每个 .stage 的内容按所有步骤的外框放大到填满（代码不受影响） */
+function fitSlide(sl){
+  if(sl.dataset.fit)return;sl.dataset.fit='1';
+  sl.querySelectorAll('svg .w').forEach(e=>{try{e.style.setProperty('--len',(e.getTotalLength()+2).toFixed(1))}catch(_){}});
+  /* 代码三栏：字号从 24 往下调，直到不超出高度（最小 15） */
+  /* 代码三栏：优先选“不折行且放得下”的最大字号（24→15）；实在做不到，再退而求“放得下”的最大字号 */
+  sl.querySelectorAll('.codebox').forEach(cb=>{const set=f=>cb.style.setProperty('--fs',f+'px');
+    const over=()=>cb.scrollHeight>cb.clientHeight+1;
+    const wraps=()=>[...cb.querySelectorAll('.cl')].filter(l=>l.offsetHeight>parseFloat(getComputedStyle(l).lineHeight)*1.5).length;
+    let pick=0,fit=0;for(let f=26;f>=14;f--){set(f);const o=over();if(!o&&!fit)fit=f;if(!o&&wraps()<=0&&f>=15){pick=f;break}}
+    set(pick||fit||14)});
+  const stgs=[...sl.querySelectorAll('.stage')];if(!stgs.length)return;
+  const idx=slides.indexOf(sl);
+  const boxes=stgs.map(stg=>{let w=stg.querySelector(':scope>.fit');if(!w){w=document.createElement('div');w.className='fit';while(stg.firstChild)w.appendChild(stg.firstChild);stg.appendChild(w)}w.style.transform='none';return {stg,w,b:[1e9,1e9,-1e9,-1e9]}});
+  for(let st=0;st<=steps[idx];st++){apply(sl,st);
+    boxes.forEach(o=>{const S=o.stg.getBoundingClientRect(),k=S.width/o.stg.offsetWidth||1,W=S.width,H=S.height;
+      o.w.querySelectorAll('*').forEach(e=>{if(e.tagName==='svg'||e.tagName==='g'||e.tagName==='defs'||e.closest('defs,marker'))return;const r=e.getBoundingClientRect();if(r.width<=0&&r.height<=0)return;if(r.width>=W*.97&&r.height>=H*.97)return;
+        const b=o.b;b[0]=Math.min(b[0],(r.left-S.left)/k);b[1]=Math.min(b[1],(r.top-S.top)/k);b[2]=Math.max(b[2],(r.right-S.left)/k);b[3]=Math.max(b[3],(r.bottom-S.top)/k)})})}
+  boxes.forEach(o=>{const [x0,y0,x1,y1]=o.b;if(x1<=x0)return;const W=o.stg.offsetWidth,H=o.stg.offsetHeight,pad=14;
+    let sc=Math.min((W-2*pad)/(x1-x0),(H-2*pad)/(y1-y0),1.4);if(sc<1.03)return;
+    const tx=(W-(x1-x0)*sc)/2-x0*sc,ty=(H-(y1-y0)*sc)/2-y0*sc;o.w.style.transform=`translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${sc.toFixed(3)})`;o.w.dataset.sc=sc.toFixed(3)});
+}
+const dotsBox=deck.querySelector('#foot .dots'),pgBox=deck.querySelector('#foot .pg');
+const ov=document.getElementById('ov'),help=document.getElementById('help'),black=document.getElementById('black');
+ov.querySelector('.ovgrid').innerHTML=slides.map((s,i)=>{const h=s.querySelector('h1');const t=s.dataset.title||(h?h.textContent:'');return `<button data-go="${i}"><b>${String(i+1).padStart(2,'0')}</b>${t}</button>`}).join('');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');e.stopPropagation();if(b){ov.classList.remove('show');show(+b.dataset.go,0,false)}});
+help.addEventListener('click',e=>{e.stopPropagation();help.classList.remove('show')});
+
+function show(p,s,animate){
+  const changed=p!==page;
+  page=Math.max(0,Math.min(slides.length-1,p));
+  step=Math.max(0,Math.min(steps[page],s));
+  const instant=!animate||changed;
+  if(instant)deck.classList.add('instant');
+  slides.forEach((x,i)=>x.classList.toggle('active',i===page));
+  if(!slides[page].dataset.fit){deck.classList.add('instant');fitSlide(slides[page]);if(!instant)deck.classList.remove('instant')}
+  apply(slides[page],step);setProg();
+  const sl=slides[page],sec=secOf[page];
+  deck.classList.toggle('is-cover',sl.classList.contains('cover'));
+  secBox.querySelectorAll('.sec').forEach(x=>x.classList.toggle('on',+x.dataset.i===sec));
+  dotsBox.innerHTML=Array.from({length:steps[page]},(_,i)=>`<span class="sdot${i<step?' on':''}"></span>`).join('');
+  pgBox.textContent=`${page+1} / ${slides.length}`;
+  ov.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===page));
+  try{history.replaceState(null,'',`#${page+1}.${step}`)}catch(e){}
+  if(instant){void deck.offsetWidth;requestAnimationFrame(()=>requestAnimationFrame(()=>deck.classList.remove('instant')))}
+}
+function next(){if(step<steps[page])show(page,step+1,true);else if(page<slides.length-1)show(page+1,0,false)}
+function prev(){if(step>0)show(page,step-1,false);else if(page>0)show(page-1,steps[page-1],false)}
+function setLang(k){lang=k;try{localStorage.setItem('dsa-lang',k)}catch(e){}slides[page].querySelectorAll('[data-code]').forEach(b=>applyCode(b,step))}
+function cycleLang(d){const ks=LANGS.map(x=>x[0]);setLang(ks[(ks.indexOf(lang)+d+ks.length)%ks.length])}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){}}
+function resize(){deck.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  const aliases={Left:'ArrowLeft',Up:'ArrowUp',Right:'ArrowRight',Down:'ArrowDown',Spacebar:' '};
+  const codes={37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',32:' ',33:'PageUp',34:'PageDown',8:'Backspace'};
+  const k=aliases[e.key]||((!e.key||e.key==='Unidentified')?codes[e.keyCode||e.which]:e.key)||codes[e.keyCode||e.which];
+  if(ov.classList.contains('show')||help.classList.contains('show')){if(['Escape','o','O','h','H','?'].includes(k)){ov.classList.remove('show');help.classList.remove('show')}return}
+  if(black.classList.contains('show')&&!['b','B','.'].includes(k)){black.classList.remove('show');return}
+  if([' ','ArrowRight','ArrowDown','PageDown','Enter'].includes(k)){e.preventDefault();e.stopImmediatePropagation();next()}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();e.stopImmediatePropagation();prev()}
+  else if(k==='Home'){e.preventDefault();show(0,0,false)}
+  else if(k==='End'){e.preventDefault();show(slides.length-1,0,false)}
+  else if(k==='Tab'){e.preventDefault();cycleLang(e.shiftKey?-1:1)}
+  else if(k==='f'||k==='F'){full()}
+  else if(k==='r'||k==='R'){show(page,0,false)}
+  else if(k==='o'||k==='O'){ov.classList.add('show')}
+  else if(k==='b'||k==='B'||k==='.'){black.classList.toggle('show')}
+  else if(k==='h'||k==='H'||k==='?'){help.classList.add('show')}
+},true);
+deck.addEventListener('click',e=>{if(e.target.closest('.tab,.overlay,a,button'))return;const cell=e.target.closest('.navcell');if(cell){show(+cell.dataset.k,0,false);return}next()});
+/* 鼠标按下不让浏览器放光标、选文字；双击也不会选中 */
+deck.addEventListener('mousedown',e=>{if(!e.target.closest('.overlay'))e.preventDefault()});
+document.addEventListener('selectstart',e=>e.preventDefault());
+/* 鼠标 2 秒不动就隐藏指针，一动就出现 */
+let idleT;function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2000)}
+addEventListener('mousemove',wake);wake();
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);
+resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+page=-1;show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={show,steps,slides,next,prev,get state(){return {page,step}}};
+})();
+</script>
+</body>
+</html>

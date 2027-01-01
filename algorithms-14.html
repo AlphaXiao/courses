@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>25天算法必修课 · Day 14 · 图</title>
+<style>
+@property --f{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --s{syntax:'<color>';inherits:true;initial-value:#2B2B2B}
+:root{
+  --ink:#2B2B2B;--muted:#6E6E6E;--faint:#A3A3A3;--line:#2F2F2F;
+  --paper:#FFFCF8;--panel:#FFFFFF;--card:#FFFFFF;
+  --gray:#E7E7E5;--gb:#DDE4ED;--olive:#FFF2BC;
+  --blue:#B4E3FF;--blue2:#B4E3FF;--green:#FFEAA6;--green2:#FFEAA6;--gtext:#8A651B;
+  --red:#8B3343;--yellow:#FFEBAD;
+  --sans:"TeX Gyre Heros",Arial,"Helvetica Neue","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --num:var(--sans);--hand:var(--sans);
+  --math:"Latin Modern Math","CMU Serif","Times New Roman",serif;
+  --mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1d1d;color:var(--ink);font-family:var(--sans)}
+/* 演示时点到文字不出现闪烁的输入光标，也不会选中文字 */
+*{caret-color:transparent}
+#deck,#deck *{-webkit-user-select:none;user-select:none}
+#deck:focus,#deck *:focus{outline:none}
+body.idle,body.idle *{cursor:none!important}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{width:1600px;height:900px;position:relative;flex:none;background:var(--paper);overflow:hidden;transform-origin:center center}
+.instant *,.instant *::before,.instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- 手绘描边：所有 .rb 元素的边框画在 ::before 上，再加一点抖动 ---------- */
+.rb{isolation:isolate;--f:transparent;--s:var(--line)}
+.rb::before{content:"";position:absolute;inset:0;border:var(--bw,2px) var(--bs,solid) var(--s);border-radius:inherit;background:var(--f);filter:none;z-index:-1;pointer-events:none;
+  transition:--f .3s,--s .3s}
+.rg{filter:none}
+
+/* ---------- frame ---------- */
+#top{position:absolute;left:64px;right:64px;top:22px;height:30px;display:flex;align-items:center;z-index:30;font-size:18px;color:var(--muted)}
+#top .day{font-family:var(--num);font-weight:400;color:var(--ink)}
+#top .sec{display:none}
+#top .sec.on{display:inline}
+#top .sec.on::before{content:"·";margin:0 10px;color:var(--red);font-weight:700}
+#foot{position:absolute;left:64px;right:64px;bottom:14px;height:30px;display:flex;align-items:center;justify-content:space-between;font-size:16px;color:var(--faint);z-index:30}
+#foot .r{display:flex;align-items:center;gap:18px}
+#foot .pg{font-family:var(--num);color:var(--ink);font-size:18px}
+#foot .dots{display:flex;gap:6px}
+.sdot{width:9px;height:9px;border:1.5px solid #bdbdbd;border-radius:50%;transition:background-color .2s,border-color .2s}
+.sdot.on{background:var(--blue);border-color:var(--line)}
+#deck.is-cover #top,#deck.is-cover #foot{display:none}
+
+/* ---------- slide ---------- */
+.slide{position:absolute;inset:0;display:none;flex-direction:column;padding:62px 64px 52px}
+.slide.active{display:flex}
+.slide>h1{margin:0;font-size:40px;line-height:1.25;font-weight:700;flex:none;letter-spacing:.5px}
+.slide>h1 .no{font-family:var(--num);font-weight:400;color:var(--ink);margin-right:10px}
+.slide>.sub{margin:6px 0 0;font-size:24px;line-height:1.4;color:var(--red);font-weight:700;flex:none}
+.bd{flex:1;min-height:0;position:relative;margin-top:18px;display:flex;flex-direction:column;border-radius:22px;padding:24px 32px;--f:var(--panel)}
+.bd.plain{--f:transparent;padding:10px 4px}
+.bd.plain::before{display:none}
+
+[data-s]{transition:opacity .35s ease,transform .35s ease,visibility .35s}
+[data-s].off{opacity:0;visibility:hidden}
+.bd [data-s].off:not(.bx):not(.lbl){transform:translateY(8px)}
+svg [data-s].off{transform:none!important}
+
+/* ---------- stage ---------- */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:1fr 360px;gap:0}
+.split.wide{grid-template-columns:1fr 320px}
+.split>.note,.split>aside{border-left:2px solid #d6d1c6;padding-left:28px;margin-left:28px}
+.col{display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1;min-height:0}
+.bx{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--ink);font-size:28px;line-height:1.25;padding:4px 10px;white-space:nowrap;border-radius:10px;
+  --f:var(--gray);--s:var(--line);
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),width .6s,height .6s,color .3s,opacity .35s,transform .35s}
+.bx.node{--f:var(--card);border-radius:50%;font-family:var(--num);font-weight:400;font-size:32px;padding:0}
+/* 状态色 = 代码高亮色：淡底 + 同色系深色描边 */
+.bx.cur{--f:#B4E3FF;--s:#286DA0;--bw:3px}
+.bx.done{--f:#FFEAA6;--s:#8A651B;--bw:2.5px}
+.bx.wait{--f:#DDE4ED;--s:#697988;--bw:2.5px}
+.bx.olive{--f:var(--olive)}
+.bx.white{--f:var(--card)}
+.bx.ghost{--f:transparent;--s:#a8a8a8;color:#a8a8a8}
+.bx.hot{--f:#FFFFFF;--s:var(--red);--bw:3.6px;color:var(--red);font-weight:700}
+.bx.yel{--f:#FFEBAD;--s:#896015;--bw:2.5px}
+.bx.small{font-size:24px}
+.bx.xs{font-size:20px}
+.bx.mono{font-family:var(--mono)}
+.bx.card{flex-direction:column;font-size:21px;line-height:1.35}
+.bx.card b{font-size:26px}
+.bx sup{align-self:flex-start;font-size:.62em;line-height:1;margin-top:.25em}
+.lbl{position:absolute;font-size:23px;color:var(--muted);white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),opacity .35s,transform .35s}
+.lbl.red{color:var(--red);font-weight:700}
+.lbl.green{color:var(--gtext);font-weight:700}
+.lbl.ink{color:var(--ink)}
+.lbl.big{font-size:28px}
+.lbl.hand{font-family:var(--num)}
+.lbl.math{font-family:var(--math);font-style:italic;font-size:30px;color:var(--ink)}
+.redbox{position:absolute;border:3.5px solid var(--red);border-radius:12px;pointer-events:none;transition:left .6s,top .6s,width .6s,height .6s,opacity .35s}
+svg.wires{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.w{stroke:var(--line);stroke-width:2.2;fill:none;stroke-linecap:round;transition:stroke .3s,opacity .35s}
+.w.red{stroke:var(--red);stroke-width:3.6}.w.green{stroke:var(--gtext)}.w.dash{}.w.gray{stroke:#a8a8a8}.w.thick{stroke-width:3.5}
+.w.blue{stroke:#286DA0;stroke-width:3.5}
+.w.ghost{stroke:#c8c8c8}
+svg.wires text{font-family:var(--sans);font-size:21px;fill:var(--muted)}
+svg.wires text.red{fill:var(--red);font-weight:700}
+svg.wires text.mid{text-anchor:middle}
+
+/* ---------- note ---------- */
+.note{display:flex;flex-direction:column;min-height:0}
+.note .k{align-self:flex-start;font-size:18px;color:var(--ink);padding:3px 14px;border-radius:8px;margin-bottom:14px;--f:var(--gray);position:relative}
+.stack{display:grid}
+.stack>*{grid-area:1/1}
+.nt{font-size:26px;line-height:1.6}
+.nt b{color:var(--red);font-weight:700}
+.nt .g{color:var(--gtext);font-weight:700}
+.nt code,.cap code,.para code,.t code,.row code{font-family:var(--mono);font-size:.88em;background:#EFEAE0;padding:0 .25em;border-radius:4px}
+.legend{margin-top:auto;font-size:18px;line-height:2;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin:0 6px 0 0;border:1.6px solid var(--line);border-radius:4px}
+.legend i+span{margin-right:14px}
+.lg-cur{background:#B4E3FF;border-color:#286DA0!important}.lg-wait{background:#DDE4ED;border-color:#697988!important}.lg-done{background:#FFEAA6;border-color:#8A651B!important}.lg-gray{background:var(--gray)}
+.cap{flex:none;min-height:50px;font-size:25px;padding-top:10px}
+.cap b{color:var(--red);font-weight:700}
+mark{background:none;color:var(--red);font-weight:700;padding:0}
+.hb{font-weight:700}
+
+/* ---------- code ---------- */
+.codebox{display:flex;flex-direction:column;min-height:0;--fs:24px}
+.tabs{display:flex;align-items:flex-end;gap:10px;padding:0 2px 10px;flex:none}
+.tab{position:relative;font-size:17px;padding:3px 14px;color:var(--muted);cursor:pointer;user-select:none;border-radius:8px;--f:transparent;--s:#bdbdbd}
+.tab.on{color:var(--ink);font-weight:700;--f:var(--blue2);--s:var(--line)}
+.tabs .hint{margin-left:auto;align-self:center;font-size:14px;color:#b3aea2}
+pre.code{position:relative;margin:0;padding:14px 0 16px;font-family:var(--mono);font-size:var(--fs);line-height:1.6;overflow:hidden;flex:1;border-radius:14px;--f:var(--card)}
+pre.code[hidden]{display:none}
+.cl{display:grid;grid-template-columns:2.4em 1fr;padding-right:18px;white-space:pre;transition:background-color .25s,opacity .25s,box-shadow .25s}
+.cl .n{color:#bdb8ac;text-align:right;padding-right:.8em;font-size:.66em;align-self:center}
+.cl.hl{background:var(--blue2);box-shadow:inset 5px 0 #286DA0}
+.cl.hl.g{background:var(--green2);box-shadow:inset 5px 0 var(--gtext)}
+.cl.hl.p{background:#FFC7DB;box-shadow:inset 5px 0 var(--red)}
+.cl.hl.y{background:#FFEBAD;box-shadow:inset 5px 0 #896015}
+.cl.hl.l{background:#DDE4ED;box-shadow:inset 5px 0 #697988}
+pre.code.focus .cl:not(.hl){opacity:.38}
+.kw{color:#2D5C9A;font-weight:700}.ty{color:#7A4E9E}.st{color:#8A651B}.nu{color:#B0522B}.cm{color:#9A968C;font-style:italic}.fn{color:var(--ink)}.dc{color:#9A968C}
+.codecol{display:flex;flex-direction:column;min-height:0;gap:14px}
+
+/* ---------- text ---------- */
+.rows{display:flex;flex-direction:column;margin:auto 0}
+.row{display:grid;grid-template-columns:110px 1fr;align-items:baseline;gap:18px;padding:20px 6px;border-bottom:1.5px solid #e2ddd2;transition:opacity .35s,transform .35s}
+.row:last-child{border-bottom:0}
+.row .num{font:400 48px/1 var(--num);color:#c9c3b5;transition:color .3s}
+.row h3{margin:0;font-size:32px;line-height:1.3;font-weight:700}
+.row p{margin:6px 0 0;font-size:25px;line-height:1.5;color:var(--muted)}
+.row.now .num{color:var(--red)}
+.rows.tight .row{padding:11px 6px}
+.rows.tight .row h3{font-size:30px}
+.rows.tight .row p{margin-top:2px;font-size:23px}
+.row .tag{display:inline-block;position:relative;font-size:17px;color:var(--ink);padding:1px 12px;border-radius:7px;margin-bottom:6px;--f:var(--blue2)}
+.para{font-size:28px;line-height:1.6}
+.note-line{font-size:26px;line-height:1.6;padding:12px 0 0}
+.note-line .lead{display:inline-block;position:relative;font-size:19px;padding:1px 12px;border-radius:7px;margin-right:12px;--f:var(--yellow);vertical-align:2px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:auto 0}
+.cols3>div{position:relative;border-radius:16px;padding:20px 24px;--f:var(--card)}
+.big-t{font-size:18px;color:var(--muted);font-family:var(--hand)}
+.big-h{font-size:32px;font-weight:700;margin:4px 0 8px}
+.big-p{font-size:23px;line-height:1.5;margin:0;color:var(--muted)}
+table.t{width:100%;border-collapse:collapse;font-size:26px}
+.t th{font-weight:700;color:var(--ink);font-size:21px;text-align:left;padding:10px 16px 10px 0;border-bottom:2.5px solid var(--line)}
+.t td{padding:13px 16px 13px 0;border-bottom:1.5px solid #e2ddd2;line-height:1.38}
+.t tr:last-child td{border-bottom:0}
+.t td.mono{font-family:var(--mono);font-size:24px}
+.t .lv{font-size:21px;color:var(--gtext);font-weight:700}
+.t .lv.m{color:var(--red);font-weight:700}
+.t .r{color:var(--red);font-weight:700}
+.t .g{color:var(--gtext);font-weight:700}
+
+/* ---------- cover ---------- */
+.slide.cover{padding:46px 56px}
+.cv{position:relative;flex:1;border-radius:28px;padding:44px 64px 36px;display:flex;flex-direction:column;--f:var(--panel)}
+.cv-kicker{color:var(--muted);font-size:20px}
+.cv-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.cv-day{font:400 170px/1 var(--num);color:var(--red)}
+.cv-title{font-size:92px;line-height:1.1;margin:6px 0 10px;font-weight:700;letter-spacing:3px}
+.cv-eng{font-size:30px;color:var(--muted);font-family:var(--hand)}
+.cv-tag{font-size:28px;line-height:1.55;margin:36px 0 0}
+.cv-art svg{width:100%;height:auto;overflow:visible}
+.cv-art text{font-family:var(--num);font-size:30px;fill:var(--ink);font-weight:400}
+.cv-art .pop{animation:pop .5s ease both}
+@keyframes pop{from{opacity:0}to{opacity:1}}
+.cv-foot{display:flex;justify-content:space-between;font-size:18px;color:var(--muted)}
+
+/* ---------- course map ---------- */
+.map{display:grid;grid-template-columns:1fr 1fr 1fr;gap:30px;margin:auto 0}
+.stg{position:relative;border-radius:16px;padding:16px 22px 10px;--f:var(--card)}
+.stg .si{font-size:17px;color:var(--muted);font-family:var(--hand)}
+.stg h2{font-size:27px;margin:2px 0 8px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+.les{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1.5px solid #e6e1d6;font-size:25px;color:var(--muted)}
+.les:last-child{border-bottom:0}
+.les .no{font:400 21px var(--num);color:#b6b0a3;width:36px}
+.les .chip{margin-left:auto;width:22px;height:22px;border-radius:5px;border:1.6px solid #c4beb1}
+.les.past{color:var(--ink)}
+.les.past .chip{background:var(--green);border-color:var(--line)}
+.les.today{color:var(--red);font-weight:700}
+.les.today .chip{background:var(--blue);border-color:var(--line)}
+.legendline{font-size:19px;color:var(--muted);margin-top:22px}
+.legendline i{display:inline-block;width:18px;height:18px;border:1.6px solid var(--line);border-radius:4px;vertical-align:-3px;margin:0 6px 0 18px}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;z-index:100;background:var(--paper);display:none;padding:50px 60px;overflow:auto}
+.overlay.show{display:block}
+.overlay h2{margin:0 0 22px;font-size:30px;padding-bottom:14px;border-bottom:2px solid var(--line)}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:40px}
+.ovgrid button{all:unset;cursor:pointer;padding:9px 4px;font-size:19px;line-height:1.35;border-bottom:1.5px solid #e6e1d6}
+.ovgrid button b{color:var(--faint);margin-right:10px;font-family:var(--num);font-weight:400}
+.ovgrid button.cur{color:var(--red);font-weight:700}
+.ovgrid button:hover{background:var(--panel)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 30px;font-size:25px;max-width:900px}
+.keys kbd{font:21px var(--mono);border-bottom:2px solid var(--ink);padding:0 4px;white-space:nowrap}
+#black{position:absolute;inset:0;background:#000;z-index:120;display:none}
+#black.show{display:block}
+/* ---- 纯色块重点（无边框）+ 普通页全白 ---- */
+#deck{background:#FFFFFF}
+.overlay{background:#FFFFFF}
+.slide.cover{background:var(--paper)}
+.row .tag,.note .k,.note-line .lead,.tab.on{--bw:0px;border-radius:4px}
+.row .tag{padding:2px 10px;font-size:19px}
+.row:nth-child(4n+1) .tag{--f:#B4E3FF}.row:nth-child(4n+2) .tag{--f:#FFEBAD}.row:nth-child(4n+3) .tag{--f:#E1D4FF}.row:nth-child(4n+4) .tag{--f:#FFEAA6}
+.row .num{font:400 26px/1.6 var(--mono);color:#A3A3A3}
+.note .k{--f:#DDE4ED}
+.bx.cur,.bx.done,.bx.wait,.bx.yel{--bw:0px}
+.legend i,.legendline i{border:0!important;border-radius:3px}
+.les .chip{border:0;background:#EDEDED}
+.les.past .chip{background:var(--green)}.les.today .chip{background:var(--blue)}
+.bx.cur{--f:#B4E3FF}.bx.done{--f:#FFEAA6}.bx.wait{--f:#DDE4ED}.bx.yel{--f:#FFEBAD}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}/* ---- 简约分割：居中章节导航 + 细浅分隔线，去掉大框 ---- */
+#top{top:10px;height:50px;justify-content:center;border-bottom:1.5px solid #EDEDED}
+#top .day{position:absolute;left:0;font-size:16px;color:var(--faint)}
+#top .secs{display:flex;gap:46px}
+#top .sec,#top .sec.on{display:inline-block;position:relative;font-size:19px;color:#9A9A9A;padding:4px 0}
+#top .sec.on{color:var(--ink)}
+#top .sec.on::before{content:none}
+#top .sec.on::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:4px;border-radius:2px;background:#B4E3FF}
+.slide{padding:76px 64px 46px}
+.bd{margin-top:12px}.bd::before{border-width:0!important}
+.split>.note,.split>aside{border-left:1.5px solid #EDEDED}
+.tab{--bw:0px}
+pre.code::before{border:1.5px solid #E6E6E6!important}
+.cols3>div::before,.stg::before{border:1.5px solid #E6E6E6!important}
+.row,.t td,.les{border-bottom-color:#EEEEEE!important}
+#foot{border-top:1.5px solid #F0F0F0}/* ---- 顶部通栏导航 + 分章节进度条 ---- */
+#top{left:0;right:0;top:0;height:60px;background:#FFFFFF;border-bottom:0;justify-content:center}
+#top .day{left:36px}
+#top .secs{gap:54px}
+#top .sec,#top .sec.on{font-size:20px}
+#top .sec.on::after{background:var(--c);height:3px;bottom:-3px;opacity:.85}
+#top .prog{position:absolute;left:0;right:0;bottom:0;height:6px;display:flex;gap:3px;background:#FFFFFF}
+#top .prog .seg{position:relative;background:#F1F1F1;overflow:hidden}
+#top .prog .seg i{position:absolute;inset:0;clip-path:inset(0 100% 0 0);transition:clip-path .6s ease}
+/* ---- 放大：留白收紧、文字加大（代码字号不变） ---- */
+.slide{padding:82px 46px 42px}
+.slide>h1{font-size:48px}
+.slide>.sub{font-size:28px;margin-top:8px}
+.bd{padding:14px 18px}
+.split{grid-template-columns:1fr 400px}.split.wide{grid-template-columns:1fr 370px}
+.nt{font-size:30px}
+.note .k{font-size:21px}
+.cap{font-size:29px}
+.legend{font-size:20px}
+.row h3{font-size:38px}.row p{font-size:28px}.row .tag{font-size:22px}.row .num{font-size:30px}
+.para{font-size:32px}.note-line{font-size:30px}.note-line .lead{font-size:22px}
+table.t{font-size:30px}.t th{font-size:24px}.t td.mono{font-size:27px}.t .lv{font-size:24px}
+.big-h{font-size:38px}.big-p{font-size:27px}.big-t{font-size:21px}
+.fit{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
+/* ---- 封面（参照之前的封面） ---- */
+.slide.cover{background:#FFFFFF;padding:40px 60px}
+.cv2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.cv2-k{font-size:27px;letter-spacing:9px;color:#6E6E6E}
+.cv2-t{font-size:124px;line-height:1.1;font-weight:700;color:#2B2B2B;letter-spacing:6px;margin:22px 0 6px}
+.cv2-e{font-size:38px;color:#6E6E6E}
+.cv2-bar{width:124px;height:5px;border-radius:3px;background:#B4E3FF;margin:26px 0 26px}
+.cv2-art{width:1240px;height:341px;overflow:visible}
+.cv2-art text{font-family:var(--sans)}
+.cv2-art .pop{animation:pop .5s ease both}
+.cv2-s{font-size:32px;color:#6E6E6E;margin-top:30px}
+.cv2-f{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#6E6E6E}/* ==== 参照 Day 08（代码紧凑版）==== */
+/* 顶部：分章节、一页一格的进度导航 */
+#top{left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:block;border-bottom:1px solid #e6e6e6;background:#fff}
+#top .day,#top .prog{display:none}
+#top .secs{display:flex;gap:9px;align-items:flex-end;height:100%;width:100%}
+#top .sec,#top .sec.on{display:flex;flex-direction:column;gap:9px;min-width:0;padding:0;font-size:23px;color:#787878}
+#top .sec.on::after,#top .sec::after{content:none}
+.navlabel{display:flex;align-items:center;justify-content:center;gap:6px;font-size:23px;line-height:1.15;font-weight:500;white-space:nowrap;height:28px;color:#787878}
+#top .sec.on .navlabel{color:#303030;font-weight:800}
+.nav-dot{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--nav-color);flex:none}
+.navtrack{height:12px;display:flex;border-radius:2px;overflow:hidden;background:#f2f2f2;gap:1px}
+.navcell{flex:1;min-width:0;background:var(--nav-pale);transition:background-color .32s ease}
+.navcell.done{background:var(--nav-color)}
+.navcell.here{background:var(--nav-deep)}
+.nav-a{--nav-pale:#E3F5FF;--nav-color:#B4E3FF;--nav-deep:#286DA0}
+.nav-b{--nav-pale:#FFE8F0;--nav-color:#FFC7DB;--nav-deep:#8b3343}
+.nav-c{--nav-pale:#F1EBFF;--nav-color:#E1D4FF;--nav-deep:#7452A4}
+.nav-d{--nav-pale:#FFF7D6;--nav-color:#FFEAA6;--nav-deep:#765719}
+.nav-e{--nav-pale:#FFF0E5;--nav-color:#FFD6BC;--nav-deep:#9C582C}
+/* 底部：细线 + 左课程名 + 右页码 */
+#foot{left:30px;right:30px;bottom:0;height:46px;border-top:1px solid #e6e6e6;font-size:23px;color:#666;background:#fff}
+#foot .dots{display:none}
+#foot .pg{font-family:var(--sans);font-size:23px;color:#666;font-variant-numeric:tabular-nums}
+/* 标题居中 */
+.slide{padding:87px 30px 57px}
+.slide>h1{font-size:58px;line-height:1.16;margin:5px 0 8px;text-align:center}
+.slide>h1 .no{font-weight:700}
+.slide>.sub{font-size:33px;line-height:1.28;margin:0 0 10px;text-align:center;color:#666;font-weight:400}
+.bd{padding:4px 6px;margin-top:4px}
+/* 右侧说明栏 */
+.split{grid-template-columns:1fr 470px}.split.wide{grid-template-columns:1fr 440px}
+.split>.note,.split>aside{border-left:1px solid #e6e6e6;padding:22px 16px 12px 26px;margin-left:24px}
+.note .k{--f:transparent!important;padding:0;font-size:26px;color:#666;margin-bottom:22px;border-radius:0}
+.nt{font-size:33px;line-height:1.48;font-weight:600}
+.legend{font-size:23px;color:#666}
+.cap{font-size:33px;text-align:center}
+/* 示意图：淡彩填充 + 细灰边框，数字用 Consolas */
+.bx{--s:#a5a5a5}
+.bx.node{font-family:Consolas,var(--mono)}
+.bx.cur{--f:#B4E3FF!important;--bw:2px!important;--s:#a5a5a5}
+.bx.wait{--f:#F2F2F2!important;--bw:2px!important;--s:#c9c9c9}
+.bx.done{--f:#FFEAA6!important;--bw:2px!important;--s:#B48B32;color:#59451C}
+.bx.yel{--f:#FFEBAD!important;--bw:2px!important;--s:#A67B20}
+.bx.hot{--f:#FFC7DB!important;--bw:2.5px!important;--s:#B44B70}
+.lg-cur{background:#B4E3FF!important;border:1px solid #a5a5a5!important}.lg-wait{background:#F2F2F2!important;border:1px solid #c9c9c9!important}.lg-done{background:#FFEAA6!important;border:1px solid #B48B32!important}
+/* 代码：三语言并排，紧凑，可自动换行 */
+.split.codeslide{display:flex;flex-direction:column}
+.codeslide>.codebox{flex:1;min-height:0;overflow:hidden}
+.codeslide>aside{border-left:0!important;margin:10px 0 0!important;padding:0!important;flex:none;text-align:center}
+.codeslide .note .k{display:none}
+.codeslide .nt{font-size:30px;font-weight:400;line-height:1.4}
+.codegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;align-items:start}
+.codegrid.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}.codegrid.cols1{grid-template-columns:1fr}
+.codecol{min-width:0;overflow:hidden;border-top:1px solid #aaa;border-bottom:1px solid #aaa;background:#fafafa}
+.codecol h2{font-size:28px;padding:6px 15px 8px;margin:0;border-bottom:1px solid #e6e6e6;background:#B4E3FF;font-weight:600}
+.codecol:nth-child(2) h2{background:#E1D4FF}.codecol:nth-child(3) h2{background:#FFEAA6}
+.codecol pre.code{padding:8px 2px 10px;border-radius:0;background:none;line-height:1.38;flex:none}
+.codecol pre.code::before{display:none}
+.codecol .cl{white-space:pre-wrap;overflow-wrap:anywhere;grid-template-columns:2em minmax(0,1fr);padding-right:4px;tab-size:4}
+/* 表格 */
+.t th{background:#fafafa;color:#666;font-weight:400;border-top:1px solid #999;border-bottom:1px solid #aaa!important;padding:18px 14px}
+.t td{padding:18px 14px}
+/* 目录 / 小结行：大号编号 + 左侧色带 */
+.bd.plain{display:flex;flex-direction:column}
+.rows{flex:1;display:grid;grid-auto-rows:1fr;gap:12px;margin:10px 4px 14px}
+.row{grid-template-columns:130px 1fr;align-items:center;padding:16px 21px;background:#fafafa;border-bottom:1px solid #e6e6e6!important;--wash:#B4E3FF}
+.row:nth-child(4n+2){--wash:#FFEBAD}.row:nth-child(4n+3){--wash:#E1D4FF}.row:nth-child(4n+4){--wash:#FFEAA6}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+.row .num{font:64px/1 Consolas,var(--mono);text-align:center;color:#777}
+.row.now .num{color:#303030}
+.row h3{font-size:44px;line-height:1.22}
+.row p{font-size:32px;line-height:1.45}.codegrid{gap:12px}
+.codecol h2{font-size:24px;padding:4px 12px 5px}
+.codecol pre.code{line-height:1.32;padding:6px 2px 8px}
+.codecol .cl{grid-template-columns:1.7em minmax(0,1fr)}
+.codeslide .nt{font-size:28px;line-height:1.35}.codecol .cl .c{padding-left:2ch;text-indent:-2ch}
+.row .num{white-space:nowrap;font-size:58px}
+/* 红线：Day 08 的深酒红，出现时从头到尾“画”出来 */
+.w.red{stroke:var(--red);stroke-width:3.4;stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .7s ease-out both}
+.w.red.off{animation:none}
+@keyframes drawin{from{stroke-dashoffset:var(--len,2000)}to{stroke-dashoffset:0}}
+.redbox{border-width:3px}
+/* 议程/小结：数字落在左侧色块正中 */
+.row{padding-left:0}
+/* 辅助箭头：蓝色走向箭头（遍历），灰色说明箭头；出现时同样画出来 */
+.w.draw{stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .6s ease-out both}
+.w.draw.off{animation:none}
+.w.walk{stroke:#286DA0;stroke-width:3.4}
+.w.draw.green{stroke-width:3.2}
+.w.draw.red{stroke-width:3.4}
+.w.hint{stroke:#8a8a8a;stroke-width:2.6}
+/* 无边框视觉版：只用淡色填充表达节点与讲解状态。 */
+.rb::before{border:0!important;box-shadow:none!important}
+.bd,.cv,.stg,.cols3>div,.codecol,pre.code,.note,.tab{border:0!important;box-shadow:none!important;outline:none!important}
+.split>.note,.split>aside,.codeslide>aside{border:0!important}
+.stg h2,.codecol h2{border:0!important}
+.codecol pre.code::before{border:0!important;display:none!important}
+.codecol{background:#fafafa}
+.bx.node,.bx.white{--f:#E1E6EB}
+.bx.ghost{--f:#F5F5F5;color:#999}
+.bx.cur{--f:#B4E3FF!important}.bx.done{--f:#FFEAA6!important}.bx.wait{--f:#DDE4ED!important}.bx.hot{--f:#FFC7DB!important}.bx.yel{--f:#FFEBAD!important}
+.legend i,.legendline i,.les .chip{border:0!important}
+.cl.hl{box-shadow:none!important}
+.row{border:0!important}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+/* 原来的红色区域外框改为半透明淡粉色背景，置于节点、文字与连线下方。 */
+.stage,.fit{isolation:isolate}
+.redbox{border:0!important;background:#FFC7DB;opacity:.66;z-index:-1;border-radius:8px}
+.redbox.off{opacity:0!important}
+
+
+/* 录课对比度：不增加边框，仅提高状态填充的色彩区分。 */
+.bx.cur{--f:#B4E3FF!important}
+.bx.done{--f:#FFEAA6!important}
+.bx.wait{--f:#DDE4ED!important}
+.bx.hot{--f:#FFC7DB!important}
+.bx.yel{--f:#FFEBAD!important}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}
+.redbox{background:#FFC7DB;opacity:.75}.redbox.off{opacity:0!important}
+.cl.hl{background:#B4E3FF}.cl.hl.g{background:#FFEAA6}.cl.hl.p{background:#FFC7DB}.cl.hl.y{background:#FFEBAD}.cl.hl.l{background:#DDE4ED}
+
+/* 与顶部进度条共用色值；深色状态块配白字，浅色用于代码底色。 */
+:root{--state-blue:#286DA0;--state-pink:#8b3343;--state-purple:#7452A4;--state-green:#765719;--state-orange:#9C582C;--state-yellow:#896015;--blue:#286DA0;--green:#765719;--blue2:#E3F5FF;--green2:#FFF7D6}
+.bx.cur{--f:var(--state-blue)!important;color:#fff!important}
+.bx.done{--f:var(--state-green)!important;color:#fff!important}
+.bx.hot{--f:var(--state-pink)!important;color:#fff!important}
+.bx.yel{--f:var(--state-orange)!important;color:#fff!important}
+.bx.olive{--f:#FFF7D6;color:var(--ink)}
+.lg-cur{background:var(--state-blue)!important}.lg-done{background:var(--state-green)!important}
+.redbox{background:#FFE8F0;opacity:.9}.redbox.off{opacity:0!important}
+.cl.hl{background:#E3F5FF}.cl.hl.g{background:#FFF7D6}.cl.hl.p{background:#FFE8F0}.cl.hl.y{background:#FFF0E5}.cl.hl.l{background:#F1EBFF}
+.codecol h2{background:var(--state-blue);color:#fff}.codecol:nth-child(2) h2{background:var(--state-purple);color:#fff}.codecol:nth-child(3) h2{background:var(--state-green);color:#fff}
+.row{--wash:#E3F5FF}.row:nth-child(4n+2){--wash:#FFF0E5}.row:nth-child(4n+3){--wash:#F1EBFF}.row:nth-child(4n+4){--wash:#FFF7D6}
+.row:nth-child(4n+1) .tag{--f:#E3F5FF}.row:nth-child(4n+2) .tag{--f:#FFF0E5}.row:nth-child(4n+3) .tag{--f:#F1EBFF}.row:nth-child(4n+4) .tag{--f:#FFF7D6}
+.cv2-bar{background:var(--state-blue)}
+
+/* 第四页编号同款淡色：原始色值，不再额外提高饱和度。 */
+:root{--state-blue:#E3F5FF;--state-pink:#FFE8F0;--state-purple:#F1EBFF;--state-green:#FFF7D6;--state-orange:#FFF0E5;--state-yellow:#FFF0E5;--blue:#E3F5FF;--green:#FFF7D6;--blue2:#E3F5FF;--green2:#FFF7D6;--olive:#FFF7D6;--yellow:#FFF0E5}
+.bx.cur,.bx.done,.bx.hot,.bx.yel{color:var(--ink)!important}
+.bx.wait{--f:#F1EBFF!important;color:var(--ink)!important}
+.lg-wait{background:#F1EBFF!important}
+.bx.node,.bx.white{--f:#F0F0F0}
+.redbox{background:#FFE8F0;opacity:.9}
+.codecol h2,.codecol:nth-child(2) h2,.codecol:nth-child(3) h2{color:var(--ink)}
+.cl.hl.l{background:#F1EBFF}
+
+.model{position:relative;min-width:0;min-height:0}
+.model svg{position:absolute;inset:0;height:100%;width:100%;overflow:visible}
+.model text{font-family:var(--sans);dominant-baseline:central;text-anchor:middle}
+.split.heap>.note{justify-content:center;padding-bottom:35px}
+.heap .note .k{margin-bottom:13px}
+.heap .nt{font-size:34px;line-height:1.55;font-weight:500}
+.heap .nt b{font-weight:700}
+.codeslide .codebox{justify-content:center}
+.codecol{gap:4px}
+.codecol .cl{line-height:1.33}
+.codecol .cl .n{color:#949494}
+pre.code.focus .cl:not(.hl){opacity:.53}
+.codeslide .stack{min-height:52px;align-items:center}
+.codeslide .nt{font-size:30px}
+.t th{font-size:28px}.t td{font-size:30px}
+.t th,.t td{padding:16px 15px}
+.t tr.lit{background:#fff7d6}
+.t tr{transition:background-color .3s}
+.slide .t{margin:auto 0}
+.row p{font-size:31px}
+.note-line{padding-bottom:6px}
+#ov{padding:30px 48px}
+.ovgrid button{font-size:21px;padding:12px 2px}
+.navcell{cursor:pointer}
+.navgroup:last-child{min-width:130px}
+.codeslide .codebox{overflow:visible}
+.codecol .cl{font-family:Consolas,"Cascadia Mono","DejaVu Sans Mono","Liberation Mono",monospace}
+.codecol .cl .c{min-width:0}
+
+.t a{color:inherit;text-decoration:none}.t a:hover{text-decoration:underline}.model .cap{font-weight:700}
+.model svg{overflow:hidden}.heap .nt{overflow-wrap:break-word}
+.codecol h2{cursor:zoom-in}.solo .codecol h2{cursor:zoom-out}
+.solo{display:flex;justify-content:center}.solo .codecol{display:none;width:1110px}.solo .chosen{display:flex}.solo .cl{line-height:1.22}.solo .codecol.long{width:1500px}.solo .long pre.code{column-count:2;column-gap:22px;column-rule:1px solid #ddd;display:block}.solo .long .cl{break-inside:avoid}.solo .long .cl.break{break-before:column}
+</style>
+</head>
+<body>
+<div id="viewport"><main id="deck" aria-label="课堂演示">
+<div id="top"><span class="day"></span><span class="secs"></span><div class="prog"></div></div>
+<div id="foot"><span class="tagline"></span><span class="r"><span class="dots"></span><span class="pg"></span></span></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<filter id="rough" filterUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="1400"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>
+<marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#2F2F2F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahr" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8B3343" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahg" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8A651B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahk" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahb" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#286DA0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs></svg>
+
+<section class="slide cover" data-sec="0" data-title="封面"><div class="cv2">
+<div class="cv2-k">DATA STRUCTURES &amp; ALGORITHMS</div><div class="cv2-t">图</div><div class="cv2-e">Graph</div><div class="cv2-bar"></div>
+<svg class="cv2-art" viewBox="0 0 1040 286"><g class="pop" style="animation-delay:0.1s" text-anchor="middle" fill="#2b2b2b" font-size="26"><path d="M70 125 L228 43" stroke="#9b9b9b" stroke-width="2.5"/><path d="M70 125 L228 207" stroke="#9b9b9b" stroke-width="2.5"/><path d="M228 43 L395 43" stroke="#9b9b9b" stroke-width="2.5"/><path d="M228 207 L395 207" stroke="#9b9b9b" stroke-width="2.5"/><path d="M395 43 L395 207" stroke="#9b9b9b" stroke-width="2.5"/><rect x="7" y="95" width="126" height="60" rx="8" fill="#FFF2BC"/><text x="70" y="134">校门</text><rect x="165" y="13" width="126" height="60" rx="8" fill="#E3F5FF"/><text x="228" y="52">食堂</text><rect x="165" y="177" width="126" height="60" rx="8" fill="#F1EBFF"/><text x="228" y="216">花园</text><rect x="332" y="13" width="126" height="60" rx="8" fill="#FFE8F0"/><text x="395" y="52">图书馆</text><rect x="332" y="177" width="126" height="60" rx="8" fill="#FFF0E5"/><text x="395" y="216">宿舍</text><text x="238" y="280" font-size="24" fill="#555">校园里的五个地点</text></g><g class="pop" style="animation-delay:0.7s" text-anchor="middle" fill="#2b2b2b" font-size="26"><path d="M640 125 L798 43" stroke="#9b9b9b" stroke-width="2.5"/><path d="M640 125 L798 207" stroke="#9b9b9b" stroke-width="2.5"/><path d="M798 43 L965 43" stroke="#9b9b9b" stroke-width="2.5"/><path d="M798 207 L965 207" stroke="#9b9b9b" stroke-width="2.5"/><path d="M965 43 L965 207" stroke="#9b9b9b" stroke-width="2.5"/><circle cx="640" cy="125" r="33" fill="#FFF2BC"/><text x="640" y="134">0</text><circle cx="798" cy="43" r="33" fill="#E3F5FF"/><text x="798" y="52">1</text><circle cx="798" cy="207" r="33" fill="#F1EBFF"/><text x="798" y="216">2</text><circle cx="965" cy="43" r="33" fill="#FFE8F0"/><text x="965" y="52">3</text><circle cx="965" cy="207" r="33" fill="#FFF0E5"/><text x="965" y="216">4</text><text x="808" y="280" font-size="24" fill="#555">用顶点和边表示路线</text></g><g class="pop" style="animation-delay:.4s"><text x="525" y="102" fill="#666" text-anchor="middle" font-size="23">编号</text><path d="M478 126 H572 l-13 -11 m13 11 l-13 11" stroke="#666" stroke-width="2.5" fill="none"/></g></svg>
+<div class="cv2-s">概念 · 动态演示 · 三语言实现 · 刷题题单</div><div class="cv2-f">25天算法必修课 · Lesson 14 · Python / Java / C++</div></div></section>
+<section class="slide" data-sec="0"><h1>课程目录　01—14</h1><div class="sub">阶段三第五课 · 图</div><div class="bd"><div class="map" data-map="0"></div><div class="legendline"><i style="background:#FFF7D6"></i>已学<i style="background:#E3F5FF"></i>今天<i></i>后续课程</div></div></section>
+<section class="slide" data-sec="0"><h1>课程目录　15—25</h1><div class="sub">今天学的遍历方法，在回溯算法和图论进阶里还会用到</div><div class="bd"><div class="map" data-map="1"></div><div class="legendline"><i style="background:#FFF7D6"></i>已学<i style="background:#E3F5FF"></i>今天<i></i>后续课程</div></div></section>
+<section class="slide " data-sec="1" data-steps="3"><h1>今天解决三个问题</h1><div class="bd plain"><div class="rows"><div class="row" data-c="1:now;2:"><div class="num">01</div><div><div class="tag">建图</div><h3>怎么把校园地图存进程序？</h3><p>给地点编号，再记下哪些地点之间有路。</p></div></div><div class="row" data-c="2:now;3:"><div class="num">02</div><div><div class="tag">遍历</div><h3>从校门出发，怎么走才不会一直绕圈？</h3><p>用同一张地图比较广度优先搜索和深度优先搜索。</p></div></div><div class="row" data-c="3:now;4:"><div class="num">03</div><div><div class="tag">应用</div><h3>两地能不能互通？一共有几个省份？</h3><p>用两道力扣题练习从一个点出发和遍历整张图。</p></div></div></div></div></section>
+<section class="slide " data-sec="1" data-steps="3"><h1>1. 怎么把校园地图变成一张图？</h1><div class="sub">从校门到宿舍，每走过一条路算一步</div><div class="bd"><div class="split heap"><div class="model" data-model="5"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">每个地点都可以用一个点表示。这个点叫<b>顶点</b>。</div><div class="nt" data-s="1-1">两个地点之间有直达的路，就画一条<b>边</b>。</div><div class="nt" data-s="2-2">食堂连着图书馆，图书馆和花园都能通往宿舍。</div><div class="nt" data-s="3-3">把地点换成编号，<b>连接关系保持不变</b>。</div></div></aside></div></div></section>
+<section class="slide " data-sec="1" data-steps="2"><h1>同一张图，可以表示哪些关系？</h1><div class="sub">先确定一个点代表什么，再决定什么时候连边</div><div class="bd plain"><div class="rows"><div class="row now" data-s="0"><div class="num">01</div><div><div class="tag">校园路线</div><h3>两个地点之间有路，就把它们连起来</h3><p>路能双向通行，从校门能去食堂，从食堂也能回校门。</p></div></div><div class="row now" data-s="1"><div class="num">02</div><div><div class="tag">社交关注</div><h3>一个人关注另一个人，就画一支箭头</h3><p>小明关注了小林，小林未必关注了小明。</p></div></div><div class="row now" data-s="2"><div class="num">03</div><div><div class="tag">课程安排</div><h3>一门课需要先修课，就从先修课指向它</h3><p>如果学算法前要先学编程，就从编程指向算法。</p></div></div></div></div></section>
+<section class="slide " data-sec="1" data-steps="3"><h1>2. 路有方向，走一段还要花时间</h1><div class="sub">只改变道路的通行规则，看看答案会不会变</div><div class="bd"><div class="split heap"><div class="model" data-model="7"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先只看校门和食堂。<b>无向边</b>允许双向通行。</div><div class="nt" data-s="1-1">如果路改成单行道，箭头就表示<b>允许通行的方向</b>。</div><div class="nt" data-s="2-2">恢复双向通行。边上的数字表示时间，叫做<b>边权</b>。</div><div class="nt" data-s="3-3">多走一段，反而快了 4 分钟。<b>步数最少</b>和<b>用时最短</b>可能不同。</div></div></aside></div></div></section>
+<section class="slide " data-sec="2" data-steps="2"><h1>3. 邻居、度、路径和环</h1><div class="sub">回到原来的无向图，先不看步行时间</div><div class="bd"><div class="split heap"><div class="model" data-model="8"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">和 0 直接相连的点叫它的<b>邻居</b>。这里有两条边连着 0。</div><div class="nt" data-s="1-1">沿着边依次经过这些顶点，就得到一条<b>路径</b>。</div><div class="nt" data-s="2-2">从宿舍经花园回到校门，绕了一圈。这样的闭合路线叫<b>环</b>。</div></div></aside></div></div></section>
+<section class="slide " data-sec="2" data-steps="3"><h1>4. 邻接表给每个顶点存一份邻居名单</h1><div class="sub">每一行的编号是出发点，行里的数字是它的邻居</div><div class="bd"><div class="split heap"><div class="model" data-model="9"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">没有路的地点也有自己的位置，名单暂时为空。</div><div class="nt" data-s="1-1">0 的名单写入 1，1 的名单也写入 0。</div><div class="nt" data-s="2-2">再接上花园。现在读取第 0 行，就能找到校门的两个邻居。</div><div class="nt" data-s="3-3">每条无向边都记两次。第 4 行里的 2 和 3，分别对应花园和图书馆。</div></div></aside></div></div></section>
+<section class="slide " data-sec="2" data-steps="3"><h1>5. 邻接矩阵用一个格子表示两个点的关系</h1><div class="sub">行表示从哪里出发，列表示要去哪里。1 表示有直达的路，0 表示没有</div><div class="bd"><div class="split heap"><div class="model" data-model="10"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先找第 0 行，再找第 1 列。两者交叉的格子是 1。</div><div class="nt" data-s="1-1">把行号和列号互换，结果一样。无向图的邻接矩阵是对称的。</div><div class="nt" data-s="2-2">这个 0 只说明没有直达的边。</div><div class="nt" data-s="3-3">第 0 行能找到 2，第 2 行又能找到 4，所以仍然<b>可以到达</b>。</div></div></aside></div></div></section>
+<section class="slide " data-sec="2" data-steps="3"><h1>6. 从边的列表建立邻接表</h1><div class="sub">顶点编号从 0 到 n − 1，每对编号 [u, v] 表示一条无向边</div><div class="bd"><div class="split"><div class="codebox" data-code="build" data-langs="py,java,cpp" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">n 是顶点数，edges 里每一项都是一条边。</div><div class="nt" data-s="1-1">每个顶点都要有自己独立的空列表。</div><div class="nt" data-s="2-2">先把 v 写进 u 的邻居名单。</div><div class="nt" data-s="3-3">无向边还要反过来记一次。处理完所有边后，返回 g。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="4"><h1>7. 为什么要记住已经发现的点？</h1><div class="sub">先试着每次都走向名单里的第一个邻居</div><div class="bd"><div class="split heap"><div class="model" data-model="12"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先不做标记，看看会走到哪里。</div><div class="nt" data-s="1-1">1 的第一个邻居恰好是刚才的出发点。</div><div class="nt" data-s="2-2">回到了起点。继续按原规则走，就会一直来回重复。</div><div class="nt" data-s="3-3">用 seen 记录已经发现的点。看到 0 已有标记，就跳过它。</div><div class="nt" data-s="4-4">遍历时，每个点只在<b>第一次发现</b>时登记。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="4"><h1>8. 广度优先搜索 BFS，先看离起点近的点</h1><div class="sub">队列左边先出，右边后进。浅蓝色表示已入队，粉色表示正在处理</div><div class="bd"><div class="split heap"><div class="model" data-model="13"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">队列里放的是<b>已经发现、还没处理</b>的点。</div><div class="nt" data-s="1-1">0 已经出队，接下来依次检查 1 和 2。</div><div class="nt" data-s="2-2">从 0 走一条边就能到 1，所以 1 的距离是 1。</div><div class="nt" data-s="3-3">1 和 2 都离起点一步。先发现的 1 排在前面。</div><div class="nt" data-s="4-4">2 先入队，所以即使刚发现 3，也要先处理 2。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="4"><h1>9. 两条路都通往 4，为什么只入队一次？</h1><div class="sub">承接上一页，刚处理完 1，队列中依次是 2 和 3</div><div class="bd"><div class="split heap"><div class="model" data-model="14"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">2 距起点一步，3 距起点两步。</div><div class="nt" data-s="1-1">从 0 到 2 走一步，再去 4 走一步，距离为 2。</div><div class="nt" data-s="2-2">如果等到出队才登记，3 可能把 4 再放进队列一次。</div><div class="nt" data-s="3-3">4 的邻居是 2 和 3，本轮不用再添加顶点。</div><div class="nt" data-s="4-4">出队顺序是 0、1、2、3、4。同一层内的顺序取决于邻居名单。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="3"><h1>10. 怎样从搜索结果还原回宿舍的路线？</h1><div class="sub">第一次发现一个点时，记下是谁发现了它。这个点叫前驱</div><div class="bd"><div class="split heap"><div class="model" data-model="15"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">出队顺序里可能有不相邻的点。要找路线，得查<b>前驱</b>。</div><div class="nt" data-s="1-1">查第 4 列，前驱是 2。</div><div class="nt" data-s="2-2">从终点往回读，得到 4、2、0。</div><div class="nt" data-s="3-3">BFS 逐层扩展。每条边都算一步时，第一次发现就给出了最少步数。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="4"><h1>11. 深度优先搜索 DFS，先沿一条路往下走</h1><div class="sub">按邻接表里的顺序挑邻居。调用栈的最右边是当前正在执行的函数</div><div class="bd"><div class="split heap"><div class="model" data-model="16"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">每到一个新顶点，就调用一次 dfs，检查它的邻居。</div><div class="nt" data-s="1-1">0 暂停在第一个邻居 1 上，等这一层返回再继续。</div><div class="nt" data-s="2-2">0 已经登记过，下一个没访问的邻居是 3。</div><div class="nt" data-s="3-3">这条路可以到达宿舍，但刚才 BFS 找到的路线只要 2 步。</div><div class="nt" data-s="4-4">如果任务是访问所有能到达的点，找到宿舍后还要继续。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="5"><h1>12. 没有新邻居时，递归怎样返回？</h1><div class="sub">调用结束会移出栈，已经访问过的标记仍然保留</div><div class="bd"><div class="split heap"><div class="model" data-model="17"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">最右边的 dfs(2) 没有新的邻居可以继续。</div><div class="nt" data-s="1-1">栈里少了 2，访问记录里的 2 还在。</div><div class="nt" data-s="2-2">4 剩下的邻居 3 已经访问过。</div><div class="nt" data-s="3-3">回到上一次暂停的位置，继续检查剩下的邻居。</div><div class="nt" data-s="4-4">0 还要检查第二个邻居 2。它刚刚从 4 那边访问过了。</div><div class="nt" data-s="5-5">所有调用都结束了，返回过程不会增加首次访问的次数。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="4"><h1>13. BFS 和 DFS 在哪里分开了？</h1><div class="sub">同一张无向图，从 0 出发，按相同的邻居顺序搜索</div><div class="bd"><table class="t"><tr><th>比较项</th><th>广度优先搜索 BFS</th><th>深度优先搜索 DFS</th></tr><tr data-c="0:lit;1:"><td>发现第一个邻居后</td><td>先排好 1，再检查 2</td><td>先进入 1，稍后再检查 2</td></tr><tr data-c="1:lit;2:"><td>访问顺序</td><td>0、1、2、3、4</td><td>0、1、3、4、2</td></tr><tr data-c="2:lit;3:"><td>首次到达 4 的路径</td><td>0 → 2 → 4，共 2 步</td><td>0 → 1 → 3 → 4，共 3 步</td></tr><tr data-c="3:lit;4:"><td>如何记住进度</td><td>队列，先入先出</td><td>递归调用栈，后进先出</td></tr><tr data-c="4:lit;5:"><td>适用场景</td><td>判断能否到达、求无权图最少步数</td><td>判断能否到达、遍历连通块</td></tr></table></div></section>
+<section class="slide " data-sec="3" data-steps="4"><h1>14. BFS 怎样记录最少步数？</h1><div class="sub">dist 同时记录距离和访问状态，−1 表示尚未发现</div><div class="bd"><div class="split"><div class="codebox" data-code="bfs" data-langs="py,java,cpp" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">g 是邻接表，s 是起点。给每个顶点的距离先填 −1。</div><div class="nt" data-s="1-1">到自己需要走 0 步。先登记起点，再入队。</div><div class="nt" data-s="2-2">只要队列里还有点，就从队首取出一个 u。</div><div class="nt" data-s="3-3">逐个检查邻居 v，只处理距离仍然为 −1 的点。</div><div class="nt" data-s="4-4">先写 dist[v]，再入队。队列清空后返回整张距离表。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="5"><h1>15. 把代码里的距离表跑一遍</h1><div class="sub">从 0 出发，队首在左，队尾在右</div><div class="bd"><div class="split heap"><div class="model" data-model="20"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">起点已登记，先把 0 放进队列。</div><div class="nt" data-s="1-1">dist[1] 和 dist[2] 都等于 0 + 1。</div><div class="nt" data-s="2-2">0 的距离已经是 0，所以只更新 3。</div><div class="nt" data-s="3-3">4 第一次有了距离，之后就不再改写。</div><div class="nt" data-s="4-4">从 3 再走一步要 3 步。代码跳过 4，保留先前的结果。</div><div class="nt" data-s="5-5">看第 4 格就知道，从校门到宿舍最少走 2 步。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="3"><h1>16. DFS 怎样记住已经访问过的点？</h1><div class="sub">调用前准备好全为 false 的 seen，所有递归调用共用同一份记录</div><div class="bd"><div class="split"><div class="codebox" data-code="dfs" data-langs="py,java,cpp" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">g 是邻接表，u 是当前顶点，seen 由所有调用共享。</div><div class="nt" data-s="1-1">进入函数立刻登记 u，防止邻居沿原路再次进入 u。</div><div class="nt" data-s="2-2">检查 u 的每个邻居，访问过的直接跳过。</div><div class="nt" data-s="3-3">递归返回后继续循环。邻居全部检查完，函数自然结束。</div></div></aside></div></div></section>
+<section class="slide " data-sec="3" data-steps="3"><h1>17. 一次完整遍历要花多少时间？</h1><div class="sub">V 是顶点数，E 是边数。按无向图计算，每个顶点只处理一次</div><div class="bd"><table class="t"><tr><th>存法</th><th>存图空间</th><th>检查一个点的邻居</th><th>遍历整张图</th></tr><tr data-c="0:lit;1:"><td>邻接表</td><td>O(V + E)</td><td>O(1 + 该点的度)</td><td>O(V + E)</td></tr><tr data-c="1:lit;2:"><td>邻接矩阵</td><td>O(V²)</td><td>O(V)</td><td>O(V²)</td></tr><tr data-c="2:lit;3:"><td>校园图的邻接表</td><td>5 行，10 个邻居编号</td><td>第 0 行有 2 个邻居</td><td>检查 10 个邻居编号</td></tr><tr data-c="3:lit;4:"><td>校园图的邻接矩阵</td><td>5 行 × 5 列</td><td>第 0 行有 5 个格子</td><td>检查 25 个格子</td></tr></table></div></section>
+<section class="slide " data-sec="4" data-steps="5"><h1>18. LeetCode 1971　寻找图中是否存在路径</h1><div class="sub">无向图有 5 个顶点，起点是 0，终点是 4。先封闭通往宿舍的两条路</div><div class="bd"><div class="split heap"><div class="model" data-model="23"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">4 没有邻居，但它仍然是图中的一个顶点。</div><div class="nt" data-s="1-1">终点暂时还没有出现，队列里还有点要检查。</div><div class="nt" data-s="2-2">只要队列里还有点，就还有机会找到终点。</div><div class="nt" data-s="3-3">2 出队后，队列里只剩下 3。</div><div class="nt" data-s="4-4">从 0 出发能到的点都查完了，依然没有发现 4。</div><div class="nt" data-s="5-5">恢复一条边就够了。可以从 0 经过 2 到 4。</div></div></aside></div></div></section>
+<section class="slide " data-sec="4" data-steps="2"><h1>19. 怎样把距离表变成一道题的答案？</h1><div class="sub">复用第 11 页的 build 和第 19 页的 bfs，s 是起点，t 是终点</div><div class="bd"><div class="split"><div class="codebox" data-code="validPath" data-langs="py,java,cpp" data-hl="0:a;1:b/l;2:c/p"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先按无向边建立邻接表，孤立点也要保留。</div><div class="nt" data-s="1-1">从 s 做一次 BFS，得到所有顶点到起点的步数。</div><div class="nt" data-s="2-2">只要 dist[t] 不等于 −1，就能到达。起点和终点相同时，距离为 0。</div></div></aside></div></div></section>
+<section class="slide " data-sec="4" data-steps="5"><h1>20. LeetCode 547　省份数量</h1><div class="sub">直接或间接相连的城市属于同一个省份。矩阵的行号和列号从 0 开始</div><div class="bd"><div class="split heap"><div class="model" data-model="25"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">题目规定对角线全是 1，表示城市和自己相连。</div><div class="nt" data-s="1-1">从 0 发起第一次搜索，先把 0 标记好。</div><div class="nt" data-s="2-2">虽然 0 和 3 没有直达的路，但它们能通过 1 相连。</div><div class="nt" data-s="3-3">一次搜索能找到这一整组。扫到已经标记的 1 时，直接跳过。</div><div class="nt" data-s="4-4">如果 2 属于第一组，上一轮就应该找到它。</div><div class="nt" data-s="5-5">3 和 4 已经有标记，无需再发起搜索。</div></div></aside></div></div></section>
+<section class="slide " data-sec="4" data-steps="3"><h1>21. 先用 DFS 找齐一个省份的城市</h1><div class="sub">矩阵 a 已经给出了连接关系，直接检查当前城市所在的行</div><div class="bd"><div class="split"><div class="codebox" data-code="visit" data-langs="py,java,cpp" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先标记当前城市 u。这样即使 a[u][u] 为 1，也不会重复访问自己。</div><div class="nt" data-s="1-1">逐列扫描第 u 行。列号 v 代表一座可能相连的城市。</div><div class="nt" data-s="2-2">同时满足两个条件才进入 v，既有直达的路，又没访问过。</div><div class="nt" data-s="3-3">沿着新发现的城市继续查，直到整组城市都有标记。</div></div></aside></div></div></section>
+<section class="slide " data-sec="4" data-steps="3"><h1>22. 省份数应该在哪里加一？</h1><div class="sub">外层循环找新起点，内层搜索负责标记整个连通分量</div><div class="bd"><div class="split"><div class="codebox" data-code="count" data-langs="py,java,cpp" data-hl="0:a;1:b/l;2:c/p;3:d/g"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">seen 只在循环开始前创建一次，ans 从 0 开始。</div><div class="nt" data-s="1-1">按编号检查每座城市，跳过已经归入某个省份的城市。</div><div class="nt" data-s="2-2">遇到一个未访问的起点才加 1，然后标记整组城市。</div><div class="nt" data-s="3-3">返回发起搜索的次数。n 座城市共扫描 n² 个格子。</div></div></aside></div></div></section>
+<section class="slide " data-sec="4" data-steps="3"><h1>23. 只加一条路，省份数量怎么变？</h1><div class="sub">原来有两组城市，分别是 {0, 1, 3} 和 {2, 4}</div><div class="bd"><div class="split heap"><div class="model" data-model="28"></div><aside class="note"><div class="k">这一步</div><div class="stack"><div class="nt" data-s="0-0">先猜一下，加一条路就一定会少一个省份吗？</div><div class="nt" data-s="1-1">0 原本就能经过 1 到达 3。新路让它们可以直达。</div><div class="nt" data-s="2-2">撤掉刚才假设的新路，改看 3 和 4。</div><div class="nt" data-s="3-3">从 0 出发就能找到全部城市，外层循环只需发起一次搜索。</div></div></aside></div></div></section>
+<section class="slide " data-sec="4" data-steps="3"><h1>今天学了什么</h1><div class="sub">从校园里的两条路线，回到图的存储和遍历</div><div class="bd plain"><div class="rows"><div class="row now" data-s="0"><div class="num">01</div><div><h3>顶点表示对象，边表示对象之间的关系</h3><p>邻接表列出每个点的邻居，邻接矩阵记录每对点是否直连。</p></div></div><div class="row now" data-s="1"><div class="num">02</div><div><h3>BFS 按层搜索，DFS 沿一条路深入再返回</h3><p>每条边都算一步时，BFS 能找到步数最少的路径。</p></div></div><div class="row now" data-s="2"><div class="num">03</div><div><h3>判断能否到达，从起点搜一次就够了</h3><p>统计无向图的连通分量，每找到一个没访问过的新起点就加一。</p></div></div></div><div class="note-line" data-s="3"><span class="lead">下一天</span>Day 15 双指针，两根指针怎样一起缩小查找范围？</div></div></section>
+<section class="slide " data-sec="5" data-steps="0"><h1>LeetCode 题单 · 课后必做</h1><div class="sub">先复现两道例题，再把搜索方法用到房间和网格里</div><div class="bd"><table class="t"><tr><th style="width:10%">题号</th><th style="width:34%">题目</th><th style="width:11%">难度</th><th style="width:45%">练什么</th></tr><tr><td class="mono">1971</td><td><a href="https://leetcode.cn/problems/find-if-path-exists-in-graph/" target="_blank" rel="noopener noreferrer">寻找图中是否存在路径</a></td><td class="lv">简单</td><td>从起点搜索，检查终点的标记。</td></tr><tr><td class="mono">547</td><td><a href="https://leetcode.cn/problems/number-of-provinces/" target="_blank" rel="noopener noreferrer">省份数量</a></td><td class="lv m">中等</td><td>扫描矩阵，统计连通分量。</td></tr><tr><td class="mono">841</td><td><a href="https://leetcode.cn/problems/keys-and-rooms/" target="_blank" rel="noopener noreferrer">钥匙和房间</a></td><td class="lv m">中等</td><td>把钥匙看成通往房间的有向边。</td></tr><tr><td class="mono">733</td><td><a href="https://leetcode.cn/problems/flood-fill/" target="_blank" rel="noopener noreferrer">图像渲染</a></td><td class="lv">简单</td><td>沿上下左右寻找原来同色的像素。</td></tr><tr><td class="mono">200</td><td><a href="https://leetcode.cn/problems/number-of-islands/" target="_blank" rel="noopener noreferrer">岛屿数量</a></td><td class="lv m">中等</td><td>每遇到一片新陆地，就标记整座岛。</td></tr></table></div></section>
+<section class="slide " data-sec="5" data-steps="0"><h1>LeetCode 题单 · 课后拓展</h1><div class="sub">先判断题目需要距离、连通性，还是每个点的分组信息</div><div class="bd"><table class="t"><tr><th style="width:10%">题号</th><th style="width:34%">题目</th><th style="width:11%">难度</th><th style="width:45%">练什么</th></tr><tr><td class="mono">994</td><td><a href="https://leetcode.cn/problems/rotting-oranges/" target="_blank" rel="noopener noreferrer">腐烂的橘子</a></td><td class="lv m">中等</td><td>让所有腐烂的橘子同时入队。</td></tr><tr><td class="mono">542</td><td><a href="https://leetcode.cn/problems/01-matrix/" target="_blank" rel="noopener noreferrer">01 矩阵</a></td><td class="lv m">中等</td><td>从所有 0 出发，计算最近距离。</td></tr><tr><td class="mono">1091</td><td><a href="https://leetcode.cn/problems/shortest-path-in-binary-matrix/" target="_blank" rel="noopener noreferrer">二进制矩阵中的最短路径</a></td><td class="lv m">中等</td><td>检查八个方向，按经过的格子数计长。</td></tr><tr><td class="mono">785</td><td><a href="https://leetcode.cn/problems/is-graph-bipartite/" target="_blank" rel="noopener noreferrer">判断二分图</a></td><td class="lv m">中等</td><td>给相邻顶点分配不同颜色。</td></tr><tr><td class="mono">133</td><td><a href="https://leetcode.cn/problems/clone-graph/" target="_blank" rel="noopener noreferrer">克隆图</a></td><td class="lv m">中等</td><td>用映射记录原节点和副本的对应关系。</td></tr></table></div></section><script>const CFG={"day": "14", "title": "图", "secs": ["概念与应用", "图的存储", "图的遍历", "经典例题", "LeetCode"]};
+const CODE={"build": {"py": "def build(n, edges):¦a\n    g = [[] for _ in range(n)]¦b\n    for u, v in edges:¦c\n        g[u].append(v)¦c\n        g[v].append(u)¦d\n    return g¦d", "java": "List<List<Integer>> build(¦a\n    int n, int[][] edges) {¦a\n    List<List<Integer>> g =¦b\n        new ArrayList<>();¦b\n    for (int i=0; i<n; i++)¦b\n        g.add(new ArrayList<>());¦b\n    for (int[] e : edges) {¦c\n        int u=e[0], v=e[1];¦c\n        g.get(u).add(v);¦c\n        g.get(v).add(u);¦d\n    }¦d\n    return g;¦d\n}¦d", "cpp": "using Graph =¦a\n    vector<vector<int>>;¦a\nGraph build(int n,¦a\n    const Graph& edges) {¦a\n    Graph g(n);¦b\n    for (auto& e : edges) {¦c\n        int u=e[0], v=e[1];¦c\n        g[u].push_back(v);¦c\n        g[v].push_back(u);¦d\n    }¦d\n    return g;¦d\n}¦d"}, "bfs": {"py": "from collections import deque¦a\n¦a\ndef bfs(g, s):¦a\n    dist = [-1] * len(g)¦a\n    dist[s] = 0¦b\n    q = deque([s])¦b\n    while q:¦c\n        u = q.popleft()¦c\n        for v in g[u]:¦d\n            if dist[v] == -1:¦d\n                dist[v] = dist[u] + 1¦e\n                q.append(v)¦e\n    return dist¦e", "java": "int[] bfs(¦a\n    List<List<Integer>> g,¦a\n    int s) {¦a\n    int[] dist = new int[g.size()];¦a\n    Arrays.fill(dist, -1);¦a\n    dist[s] = 0;¦b\n    Queue<Integer> q =¦b\n        new ArrayDeque<>();¦b\n    q.add(s);¦b\n    while (!q.isEmpty()) {¦c\n        int u = q.remove();¦c\n        for (int v : g.get(u)) {¦d\n            if (dist[v] == -1) {¦d\n                dist[v] = dist[u] + 1;¦e\n                q.add(v);¦e\n            }¦e\n        }¦e\n    }¦e\n    return dist;¦e\n}¦e", "cpp": "vector<int> bfs(¦a\n    const Graph& g, int s) {¦a\n    vector<int> dist(g.size(), -1);¦a\n    dist[s] = 0;¦b\n    queue<int> q;¦b\n    q.push(s);¦b\n    while (!q.empty()) {¦c\n        int u = q.front();¦c\n        q.pop();¦c\n        for (int v : g[u]) {¦d\n            if (dist[v] == -1) {¦d\n                dist[v] = dist[u] + 1;¦e\n                q.push(v);¦e\n            }¦e\n        }¦e\n    }¦e\n    return dist;¦e\n}¦e"}, "dfs": {"py": "def dfs(g, u, seen):¦a\n    seen[u] = True¦b\n    for v in g[u]:¦c\n        if not seen[v]:¦c\n            dfs(g, v, seen)¦d", "java": "void dfs(List<List<Integer>> g,¦a\n         int u, boolean[] seen) {¦a\n    seen[u] = true;¦b\n    for (int v : g.get(u)) {¦c\n        if (!seen[v])¦c\n            dfs(g, v, seen);¦d\n    }¦d\n}¦d", "cpp": "void dfs(const Graph& g, int u,¦a\n         vector<bool>& seen) {¦a\n    seen[u] = true;¦b\n    for (int v : g[u]) {¦c\n        if (!seen[v])¦c\n            dfs(g, v, seen);¦d\n    }¦d\n}¦d"}, "validPath": {"py": "def validPath(n, edges, s, t):¦a\n    g = build(n, edges)¦a\n    dist = bfs(g, s)¦b\n    return dist[t] != -1¦c", "java": "boolean validPath(int n,¦a\n    int[][] edges, int s, int t) {¦a\n    var g = build(n, edges);¦a\n    int[] dist = bfs(g, s);¦b\n    return dist[t] != -1;¦c\n}¦c", "cpp": "bool validPath(int n,¦a\n    Graph& edges, int s, int t) {¦a\n    auto g = build(n, edges);¦a\n    auto dist = bfs(g, s);¦b\n    return dist[t] != -1;¦c\n}¦c"}, "visit": {"py": "def visit(a, u, seen):¦a\n    seen[u] = True¦a\n    for v in range(len(a)):¦b\n        if a[u][v] and not seen[v]:¦c\n            visit(a, v, seen)¦d", "java": "void visit(int[][] a, int u,¦a\n           boolean[] seen) {¦a\n    seen[u] = true;¦a\n    for (int v=0; v<a.length; v++) {¦b\n        if (a[u][v] == 1 && !seen[v])¦c\n            visit(a, v, seen);¦d\n    }¦d\n}¦d", "cpp": "void visit(const Graph& a, int u,¦a\n           vector<bool>& seen) {¦a\n    seen[u] = true;¦a\n    for (int v=0; v<a.size(); v++) {¦b\n        if (a[u][v] && !seen[v])¦c\n            visit(a, v, seen);¦d\n    }¦d\n}¦d"}, "count": {"py": "def findCircleNum(a):¦a\n    n = len(a)¦a\n    seen = [False] * n¦a\n    ans = 0¦a\n    for u in range(n):¦b\n        if not seen[u]:¦b\n            ans += 1¦c\n            visit(a, u, seen)¦c\n    return ans¦d", "java": "int findCircleNum(int[][] a) {¦a\n    int n = a.length;¦a\n    boolean[] seen = new boolean[n];¦a\n    int ans = 0;¦a\n    for (int u=0; u<n; u++) {¦b\n        if (!seen[u]) {¦b\n            ans++;¦c\n            visit(a, u, seen);¦c\n        }¦c\n    }¦c\n    return ans;¦d\n}¦d", "cpp": "int findCircleNum(Graph& a) {¦a\n    int n = a.size();¦a\n    vector<bool> seen(n, false);¦a\n    int ans = 0;¦a\n    for (int u=0; u<n; u++) {¦b\n        if (!seen[u]) {¦b\n            ans++;¦c\n            visit(a, u, seen);¦c\n        }¦c\n    }¦c\n    return ans;¦d\n}¦d"}};
+const SCENES={"5": [{"names": true, "e": "", "cur": 0, "cap": "校门、食堂、花园、图书馆、宿舍"}, {"names": true, "e": "01 02", "hot": "01 02", "cur": 0, "cap": "从校门可以直接到食堂或花园"}, {"names": true, "hot": "13 34 24", "cap": "五个地点，五条双向通行的路"}, {"cur": 0, "hot": "02 24", "good": "024", "done": true, "cap": "0 → 2 → 4，共走 2 条边"}], "7": [{"e": "01", "cur": 1, "hot": "01", "cap": "无向边，0 和 1 可以互相到达"}, {"e": "01", "direct": true, "cur": 0, "hot": "01", "cap": "有向边，只允许从 0 走到 1"}, {"weight": true, "hot": "02 24", "good": "024", "cur": 4, "done": true, "cap": "经过花园，2 条边，5 + 5 = 10 分钟"}, {"weight": true, "hot": "01 13 34", "good": "0134", "cur": 4, "done": true, "cap": "经过食堂，3 条边，2 + 2 + 2 = 6 分钟"}], "8": [{"cur": 0, "hot": "01 02", "wait": "12", "cap": "0 的邻居是 1 和 2，度为 2"}, {"cur": 4, "hot": "01 13 34", "good": "0134", "done": true, "cap": "路径 0 → 1 → 3 → 4，长度为 3"}, {"hot": "01 13 34 24 02", "good": "01234", "cur": 0, "done": true, "cap": "0 → 1 → 3 → 4 → 2 → 0，形成一个环"}], "9": [{"panel": "list", "e": "", "cur": 0, "cap": "先为 5 个顶点各留一行"}, {"panel": "list", "e": "01", "hot": "01", "cur": 0, "cap": "加入 0 和 1 之间的路，更新两行"}, {"panel": "list", "e": "01 02", "hot": "02", "cur": 2, "cap": "g[0] = [1, 2]，g[2] = [0]"}, {"panel": "list", "hot": "13 24 34", "cur": 4, "done": true, "cap": "5 条无向边，一共记录 10 个邻居编号"}], "10": [{"panel": "matrix", "cur": 0, "cell": [0, 1], "hot": "01", "cap": "第 0 行、第 1 列是 1"}, {"panel": "matrix", "cur": 1, "cell": [1, 0], "hot": "01", "cap": "反过来查，第 1 行、第 0 列也是 1"}, {"panel": "matrix", "cur": 0, "cell": [0, 4], "cap": "第 0 行、第 4 列是 0，不能一步到达"}, {"panel": "matrix", "cur": 4, "hot": "02 24", "good": "024", "cell": [2, 4], "also": [[0, 2]], "done": true, "cap": "0 → 2 → 4，中间经过一个点"}], "12": [{"label": "走过", "cur": 0, "seq": "0", "q": null, "hot": "", "good": "", "cap": "从 0 出发，第一位邻居是 1"}, {"label": "走过", "cur": 1, "seq": "01", "q": null, "hot": "01", "good": "", "cap": "到达 1，它的名单是 [0, 3]"}, {"label": "走过", "cur": 0, "seq": "010", "q": null, "hot": "10", "good": "", "cap": "再走下去会重复 0 → 1 → 0"}, {"label": "走过", "cur": 1, "seq": "01", "q": null, "hot": "01", "good": "01", "skip": "10", "cap": "重新出发，把 0 和 1 都标记为已发现"}, {"label": "走过", "cur": 3, "seq": "013", "q": null, "hot": "13", "good": "013", "done": true, "cap": "跳过 0，就能从 1 继续走到 3"}], "13": [{"label": "出队顺序", "cur": 0, "seq": "", "q": "0", "hot": "", "good": "", "wait": "0", "initial": true, "cap": "先登记起点 0，再把它放进队列"}, {"label": "出队顺序", "cur": 0, "seq": "0", "q": "", "hot": "", "good": "", "cap": "取出队首 0，查看它的邻居"}, {"label": "出队顺序", "cur": 0, "seq": "0", "q": "1", "hot": "01", "good": "", "wait": "1", "cap": "发现 1，登记后放到队尾"}, {"label": "出队顺序", "cur": 0, "seq": "0", "q": "12", "hot": "02", "good": "", "wait": "12", "cap": "再发现 2，排在 1 后面"}, {"label": "出队顺序", "cur": 1, "seq": "01", "q": "23", "hot": "13", "good": "0", "wait": "23", "cap": "处理 1，跳过 0，把 3 加到队尾"}], "14": [{"label": "出队顺序", "cur": 1, "seq": "01", "q": "23", "hot": "13", "good": "01", "wait": "23", "done": true, "cap": "队首是 2，队尾是 3"}, {"label": "出队顺序", "cur": 2, "seq": "012", "q": "34", "hot": "24", "good": "01", "wait": "34", "cap": "处理 2，第一次发现 4，立即登记"}, {"label": "出队顺序", "cur": 3, "seq": "0123", "q": "4", "hot": "34", "good": "012", "wait": "4", "skip": "34", "cap": "处理 3 时，4 还在排队，但已经登记过"}, {"label": "出队顺序", "cur": 4, "seq": "01234", "q": "", "hot": "24 34", "good": "0123", "cap": "处理 4，它的两个邻居都已登记"}, {"label": "出队顺序", "cur": 4, "seq": "01234", "q": "", "hot": "01 02 13 24", "good": "01234", "done": true, "cap": "队列已空，从 0 能到的点全部处理完毕"}], "15": [{"panel": "parent", "cur": 4, "seq": "", "q": "", "hot": "", "good": "01234", "done": true, "cap": "先从终点 4 往回找"}, {"panel": "parent", "cur": 2, "seq": "", "q": null, "hot": "42", "good": "4", "mark": "4", "cap": "4 是从 2 发现的"}, {"panel": "parent", "cur": 0, "seq": "", "q": null, "hot": "42 20", "good": "42", "mark": "2", "cap": "2 是从 0 发现的，已经回到起点"}, {"panel": "parent", "cur": 4, "seq": "", "q": null, "hot": "02 24", "good": "024", "done": true, "mark": "024", "cap": "从起点读，最少走 2 步，0 → 2 → 4"}], "16": [{"stack": true, "label": "首次访问", "cur": 0, "seq": "0", "q": "0", "hot": "", "good": "", "cap": "从 0 开始，先登记 0"}, {"stack": true, "label": "首次访问", "cur": 1, "seq": "01", "q": "01", "hot": "01", "good": "0", "cap": "从 0 进入 1，0 还没有检查完"}, {"stack": true, "label": "首次访问", "cur": 3, "seq": "013", "q": "013", "hot": "13", "good": "01", "cap": "在 1 跳过 0，接着进入 3"}, {"stack": true, "label": "首次访问", "cur": 4, "seq": "0134", "q": "0134", "hot": "34", "good": "013", "cap": "第一次走到 4，用了 3 步"}, {"stack": true, "label": "首次访问", "cur": 2, "seq": "01342", "q": "01342", "hot": "42", "good": "0134", "cap": "继续遍历，从 4 进入 2"}], "17": [{"stack": true, "label": "首次访问", "cur": 2, "seq": "01342", "q": "01342", "hot": "", "good": "0134", "cap": "2 的邻居是 0 和 4，都已访问"}, {"stack": true, "label": "首次访问", "cur": 4, "seq": "01342", "q": "0134", "hot": "24", "good": "01234", "back": true, "cap": "dfs(2) 结束，回到调用它的 dfs(4)"}, {"stack": true, "label": "首次访问", "cur": 3, "seq": "01342", "q": "013", "hot": "43", "good": "01234", "back": true, "cap": "4 也检查完了，返回 3"}, {"stack": true, "label": "首次访问", "cur": 1, "seq": "01342", "q": "01", "hot": "31", "good": "01234", "back": true, "cap": "3 的邻居都已检查，返回 1"}, {"stack": true, "label": "首次访问", "cur": 0, "seq": "01342", "q": "0", "hot": "10", "good": "01234", "back": true, "skip": "02", "cap": "回到 0，原来排在后面的 2 已经访问过"}, {"stack": true, "label": "首次访问", "cur": null, "seq": "01342", "q": "", "hot": "", "good": "01234", "done": true, "cap": "调用栈已空，首次访问顺序是 0、1、3、4、2"}], "20": [{"panel": "dist", "cur": 0, "seq": "", "q": "0", "hot": "", "good": "", "wait": "0", "initial": true, "dist": [0, -1, -1, -1, -1], "cap": "dist[0] = 0，其余位置为 −1"}, {"panel": "dist", "cur": 0, "seq": "", "q": "12", "hot": "01 02", "good": "", "wait": "12", "dist": [0, 1, 1, -1, -1], "cap": "处理 0，两个邻居的距离都是 1"}, {"panel": "dist", "cur": 1, "seq": "", "q": "23", "hot": "13", "good": "0", "wait": "23", "dist": [0, 1, 1, 2, -1], "cap": "处理 1，dist[3] = 1 + 1 = 2"}, {"panel": "dist", "cur": 2, "seq": "", "q": "34", "hot": "24", "good": "01", "wait": "34", "dist": [0, 1, 1, 2, 2], "cap": "处理 2，dist[4] = 1 + 1 = 2"}, {"panel": "dist", "cur": 3, "seq": "", "q": "4", "hot": "34", "good": "012", "wait": "4", "skip": "34", "dist": [0, 1, 1, 2, 2], "cap": "检查 4 时，它的距离已经是 2"}, {"panel": "dist", "cur": 4, "seq": "", "q": "", "hot": "", "good": "01234", "done": true, "dist": [0, 1, 1, 2, 2], "cap": "返回 [0, 1, 1, 2, 2]"}], "23": [{"panel": "dist", "e": "01 02 13", "cur": 0, "seq": "", "q": "0", "hot": "", "good": "", "initial": true, "wait": "0", "dist": [0, -1, -1, -1, -1], "cap": "输入边 [0, 1]、[0, 2]、[1, 3]"}, {"panel": "dist", "e": "01 02 13", "cur": 0, "seq": "", "q": "12", "hot": "01 02", "good": "", "wait": "12", "dist": [0, 1, 1, -1, -1], "cap": "0 能直接到达 1 和 2"}, {"panel": "dist", "e": "01 02 13", "cur": 1, "seq": "", "q": "23", "hot": "13", "good": "0", "wait": "23", "dist": [0, 1, 1, 2, -1], "cap": "从 1 还能走到 3"}, {"panel": "dist", "e": "01 02 13", "cur": 2, "seq": "", "q": "3", "hot": "", "good": "01", "wait": "3", "dist": [0, 1, 1, 2, -1], "cap": "2 只连着 0，没有新邻居"}, {"panel": "dist", "e": "01 02 13", "cur": 3, "seq": "", "q": "", "hot": "", "good": "0123", "dist": [0, 1, 1, 2, -1], "fail": true, "cap": "队列已空，dist[4] = −1，返回 false"}, {"panel": "dist", "e": "01 02 13 24", "cur": 4, "seq": "", "q": "", "hot": "02 24", "good": "024", "dist": [0, 1, 1, 2, 2], "done": true, "cap": "重新开放 2 和 4 之间的路，再搜索，返回 true"}], "25": [{"panel": "matrix", "e": "01 13 24", "province": true, "cur": 0, "cell": [0, 0], "count": 0, "cap": "5 个城市，先从编号 0 开始"}, {"panel": "matrix", "e": "01 13 24", "province": true, "cur": 0, "good": "0", "cell": [0, 1], "count": 1, "cap": "0 还没访问，省份数加 1"}, {"panel": "matrix", "e": "01 13 24", "province": true, "cur": 1, "good": "01", "hot": "01", "cell": [1, 3], "count": 1, "cap": "从 0 找到 1，再从 1 找到 3"}, {"panel": "matrix", "e": "01 13 24", "province": true, "cur": 3, "good": "013", "hot": "01 13", "cell": [3, 1], "count": 1, "done": true, "cap": "第一个连通分量是 {0, 1, 3}"}, {"panel": "matrix", "e": "01 13 24", "province": true, "cur": 2, "good": "013", "second": "2", "cell": [2, 4], "count": 2, "cap": "2 还没访问，省份数再加 1"}, {"panel": "matrix", "e": "01 13 24", "province": true, "cur": 4, "good": "013", "second": "24", "hot": "24", "cell": [4, 2], "count": 2, "done": true, "cap": "第二组是 {2, 4}，共 2 个省份"}], "28": [{"e": "01 13 24", "good": "013", "second": "24", "count": 2, "cap": "两组城市，省份数为 2"}, {"e": "01 13 24 03", "good": "013", "second": "24", "count": 2, "hot": "03", "cur": 3, "cap": "方案一，连接 0 和 3，仍有 2 个省份"}, {"e": "01 13 24", "good": "013", "second": "24", "count": 2, "cap": "回到原图，换一个修路方案"}, {"e": "01 13 24 34", "good": "01234", "count": 1, "hot": "34", "cur": 4, "done": true, "cap": "方案二，连接 3 和 4，只剩 1 个省份"}]};
+</script>
+<div class="overlay" id="ov"><h2>全部页面（点击跳转，按 O 或 Esc 关闭）</h2><div class="ovgrid"></div></div>
+<div class="overlay" id="help"><h2>演示快捷键</h2><div class="keys">
+<kbd>→ / ↓ / 空格 / PageDown / 单击</kbd><span>下一步（翻页笔的“下一页”也可以）</span>
+<kbd>← / ↑ / PageUp</kbd><span>上一步</span>
+<kbd>1 / 2 / 3 / 0</kbd><span>放大 Python / Java / C++ 或恢复三栏</span><kbd>R</kbd><span>本页动画从头重播</span>
+<kbd>O</kbd><span>页面总览，点击跳转</span>
+<kbd>F</kbd><span>全屏 / 退出全屏</span>
+<kbd>B 或 .</kbd><span>黑屏（再按一次恢复）</span>
+<kbd>Home / End</kbd><span>第一页 / 最后一页</span>
+<kbd>H 或 ?</kbd><span>打开 / 关闭这张说明</span>
+</div><p style="font-size:22px;color:#77736b;margin-top:30px">点击顶部分段可跳页。刷新后保留当前页和动画进度。</p></div>
+<div id="black"></div>
+</main></div>
+<script>
+(function(){
+const deck=document.getElementById('deck');
+const slides=[...deck.querySelectorAll('.slide')];
+const LANGS=[['py','Python'],['java','Java'],['cpp','C++']];
+let page=0, step=0;
+let lang=(function(){try{return localStorage.getItem('dsa-lang')||'py'}catch(e){return 'py'}})();
+document.title=`25天算法必修课 · Day ${CFG.day} · ${CFG.title}`;
+deck.querySelector('#top .day').textContent=`DSA / ${CFG.day}`;
+deck.querySelector('#foot .tagline').textContent=`25天算法必修课 · Lesson ${CFG.day} · ${CFG.title}`;
+
+const MAP=[
+ [['阶段一','基础数据结构',['线性表与数组','链表','栈','队列','字符串','哈希表'],1],
+  ['阶段二','查找与排序',['查找算法','排序算法','递归与分治'],7],
+  ['阶段三','非线性数据结构',['树与二叉树','搜索树','堆','字典树','图'],10]],
+ [['阶段四','常用算法技巧',['双指针','滑动窗口','前缀和与差分'],15],
+  ['阶段五','核心算法思想',['回溯算法','贪心算法','动态规划','位运算'],18],
+  ['阶段六','高级数据结构与算法',['并查集','图论进阶','高级数据结构','高级算法'],22]]];
+const TODAY=+CFG.day;
+deck.querySelectorAll('[data-map]').forEach(m=>{
+  m.innerHTML=MAP[+m.dataset.map].map(([si,h,ls,start])=>`<div class="stg"><div class="si">${si}</div><h2>${h}</h2>${
+    ls.map((t,i)=>{const no=start+i;const c=no<TODAY?'past':no===TODAY?'today':'';
+      return `<div class="les ${c}"><span class="no">${String(no).padStart(2,'0')}</span><span>${t}</span><span class="chip"></span></div>`}).join('')}</div>`).join('');
+});
+
+function drawModel(sl,st){
+ const root=sl.querySelector('.model'); if(!root)return;
+ const f=SCENES[root.dataset.model][st];
+ const anim=!deck.classList.contains('instant')&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const prior=new Map([...root.querySelectorAll('[data-key]')].map(e=>[e.dataset.key,e]));
+ const prevPos=root.dataset.cursor?JSON.parse(root.dataset.cursor):null;
+ const ink='#2B2B2B',muted='#686868',wine='#8B3343',green='#17634F',blue='#286DA0',pale='#E3F5FF',yellow='#FFF5C8',pink='#FFE8F0',gray='#EFF0F1',purple='#F1EBFF';
+ const E=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const text=(x,y,t,sz=30,c=ink,w=500,anchor='middle')=>`<text x="${x}" y="${y}" style="text-anchor:${anchor}" fill="${c}" font-size="${sz}" font-weight="${w}">${E(t)}</text>`;
+ const rect=(x,y,w,h,fill,rx=10,stroke='none',sw=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+ const line=(x,y,X,Y,c='#B7B7B7',sw=3,extra='')=>`<path d="M${x},${y} L${X},${Y}" stroke="${c}" stroke-width="${sw}" fill="none" stroke-linecap="round" ${extra}/>`;
+ const badge=(x,y,t,bg=yellow,fg=green,w=150)=>rect(x-w/2,y-22,w,44,bg,8)+text(x,y,t,24,fg,700);
+ const circle=(x,y,r,bg,stroke='none',sw=0)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${bg}" stroke="${stroke}" stroke-width="${sw}"/>`;
+ let g='',edges='',nodes='',front='',cursor=null;
+ function wrap(key,body){return `<g data-key="${E(key)}">${body}</g>`}
+ const tip=(x,y,c=wine,dir=1)=>`<path d="M${x} ${y-36*dir} v${34*dir} m-9 ${-10*dir} l9 ${10*dir} l9 ${-10*dir}" fill="none" stroke="${c}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+ const key=root.dataset.model,pageNo=+key;
+ const panel=f.panel,compact=['matrix','list'].includes(panel),hasRows=('seq' in f||panel==='parent')&&!(pageNo===12);
+ const pts=compact?[[65,265],[228,109],[228,421],[408,109],[408,421]]:hasRows?[[176,184],[470,76],[470,292],[855,76],[855,292]]:[[160,250],[470,105],[470,395],[863,105],[863,395]];
+ const N=['校门','食堂','花园','图书馆','宿舍'];
+ const es=(f.e??'01 02 13 24 34').split(' ').filter(Boolean);
+ const contains=(s,i)=>String(s??'').includes(String(i));
+ const member=(s,p)=>contains(s,p)||contains(s,p[1]+p[0]);
+ const r=compact?40:f.names?70:hasRows?46:54;
+ const cur=f.cur,pass=f.done||f.back;
+ const edgeKey=p=>p.split('').sort().join('');
+ const old=st>0?SCENES[key][st-1]:null;
+ const arrow=(x,y,X,Y,c,sw=5,size=17)=>{
+  let a=Math.atan2(Y-y,X-x),dx=size*Math.cos(a),dy=size*Math.sin(a);
+  return line(x,y,X,Y,c,sw)+line(X-dx+dy*.82,Y-dy-dx*.82,X,Y,c,sw)+line(X-dx-dy*.82,Y-dy+dx*.82,X,Y,c,sw)
+ };
+ for(let p of es){
+  const hot=member(f.hot,p),skip=member(f.skip,p);
+  if(contains(f.hot,p[1]+p[0]))p=p[1]+p[0];
+  let [a,b]=pts[p[0]],[u,v]=pts[p[1]],len=Math.hypot(u-a,v-b);
+  const dx=(u-a)/len,dy=(v-b)/len;
+  const w=skip?wine:hot?green:'#ACB1B4',t=r+5;
+  const x=a+dx*t,y=b+dy*t,X=u-dx*t,Y=v-dy*t;
+  const ek='edge-'+edgeKey(p);
+  edges+=wrap(ek,line(x,y,X,Y,'#B8BDC0',3));
+  if(hot||skip){
+   const stroke=line(x,y,X,Y,w,6.5,skip?'stroke-dasharray="13 11"':'pathLength="1" data-draw="1"');
+   edges+=wrap('hl-'+p+(skip?'x':''),stroke+(f.direct?arrow(X-dx*25,Y-dy*25,X,Y,w,6,20):''));
+  }
+  let mx=(x+X)/2,my=(y+Y)/2;
+  if(skip)front+=wrap('skip'+p,circle(mx,my,23,'#fff')+text(mx,my-1,'×',42,wine,700));
+  if(f.weight){
+   let wt=['02','24'].includes(edgeKey(p))?5:2;
+   front+=wrap('cost'+p,rect(mx-62,my-24,124,48,'white',0)+text(mx,my,wt+' 分钟',29,hot?green:muted,hot?700:500))
+  }
+ }
+ pts.forEach(([x,y],i)=>{
+   const focus=cur===i,good=contains(f.good,i),wait=contains(f.wait,i),second=contains(f.second,i);
+   const on=focus&&!pass&&!f.initial,cl=on?pink:second?purple:good||focus&&pass?yellow:wait?pale:gray;
+   const fg=on?wine:second?'#604297':good||pass&&focus?green:wait?blue:ink;
+   nodes+=wrap('node'+i,circle(x,y,r,cl)+text(x,y,f.names?N[i]:i,f.names?34:compact?36:42,fg,700));
+   if(pageNo===5&&!f.names)nodes+=text(x,(i===1||i===3)?y-r-27:y+r+31,N[i],27,muted);
+   if(focus){
+    let vx=(i===0?-1:i===3||i===4?1:0),vy=(i===1?-1:i===2?1:0);
+    if(!hasRows&&!compact&&i===1){vx=-.8;vy=-.6}
+    if(pageNo===5&&i===2){vx=-1;vy=0}
+    if(hasRows&&(i===1||i===2)){vx=1;vy=-0.75;vx/=1.25;vy/=1.25}
+    if(compact&&i===0){vx=0;vy=-1}
+    let xx=x+vx*(r+9),yy=y+vy*(r+9);
+    const len=compact?38:43;
+    cursor=[xx,yy];front+='<g data-glide>'+arrow(xx+vx*len,yy+vy*len,xx,yy,pass?green:wine,5,13)+'</g>';
+   }
+ });
+ const row=(label,s,y,id,step=104)=>{
+   const data=String(s??'').split(''),x0=341;
+   let a=text(237,y,label,30,muted,500,'end');
+   if(!data.length)return a+text(x0,y,'空',30,muted);
+   data.forEach((v,i)=>{
+    const x=x0+i*step,hot=id==='q'&&(f.stack?i===data.length-1:i===0);
+    const color=id==='q'?(f.stack?(hot?pink:purple):pale):yellow;
+    a+=wrap(id+v+'-'+data.slice(0,i).filter(t=>t===v).length,rect(x-40,y-32,80,64,color,7)+text(x,y,v,35,id==='q'?hot&&f.stack?wine:blue:green,700));
+   });
+   if(id==='q'&&!f.stack)a+=text(x0+(data.length-1)*step+76,y,'← 队尾入',24,muted,500,'start');
+   if(id==='q'&&f.stack)a+=text(x0+(data.length-1)*step+67,y,'栈顶',25,wine,500,'start');
+   return a;
+ };
+ if(compact){
+  const adj=Array.from({length:5},()=>[]);
+  es.forEach(([a,b])=>{adj[a].push(+b);adj[b].push(+a)});
+  if(panel==='list'){
+   g+=text(590,43,'顶点',28,muted)+text(832,43,'邻居名单',28,muted);
+   adj.forEach((list,i)=>{
+    let y=116+i*91;
+    g+=wrap('idx'+i,rect(550,y-33,80,66,i===cur?pink:gray,7)+text(590,y,i,33,i===cur?wine:ink,700));
+    g+=arrow(651,y,702,y,muted,3,11);
+    if(!list.length)g+=text(780,y,'空',29,muted);
+    list.forEach((v,j)=>{
+     let x=780+j*105,isNew=member(f.hot,''+i+v);
+     g+=wrap('pair'+i+v,rect(x-44,y-33,88,66,isNew?yellow:pale,7)+text(x,y,v,34,isNew?green:ink,700));
+    });
+   });
+  }else{
+   const [a,b]=f.cell, xx=634,yy=132,gap=79;
+   g+=text(547,53,'行 / 列',24,muted);
+   for(let i=0;i<5;i++){
+    g+=text(xx+gap*i,53,i,32,i===b?wine:muted,700)+text(547,yy+gap*i,i,32,i===a?wine:muted,700);
+    for(let j=0;j<5;j++){
+     const x=xx+j*gap,y=yy+i*gap,hit=i===a&&j===b,yes=adj[i].includes(j)||(i===j&&!!f.province);
+     const extra=f.also?.some(([l,m])=>l===i&&m===j);
+     g+=wrap('m'+i+j,rect(x-36,y-36,72,72,hit||extra?yellow:i===a||j===b?pale:'#f5f6f7',6)+text(x,y,+yes,32,hit||extra?green:yes?ink:muted,hit||extra?700:500));
+    }
+   }
+  }
+ }else if(panel==='parent'){
+  g+=text(240,423,'顶点',29,muted,500,'end')+text(240,508,'前驱',29,muted,500,'end');
+  ['—',0,0,1,2].forEach((p,i)=>{
+   let x=339+i*105;
+   g+=text(x,423,i,32,ink,600)+wrap('p'+i,rect(x-42,470,84,76,contains(f.mark,i)?yellow:gray,6)+text(x,508,p,34,contains(f.mark,i)?green:ink,700));
+  });
+ }else if(panel==='dist'){
+   g+=row('队列',f.q,378,'q');
+   g+=text(237,458,'顶点',26,muted,500,'end')+text(237,521,'距离',29,muted,500,'end');
+   f.dist.forEach((d,i)=>{
+    const x=341+i*104,isNew=d!==old?.dist?.[i]&&d>=0;
+    g+=text(x,458,i,26,muted)+wrap('dist'+i,rect(x-40,489,80,64,d<0?f.fail&&i===4?pink:gray:isNew?yellow:pale,7)+text(x,521,d,31,d>=0?green:i===4&&f.fail?wine:muted,700));
+   });
+ }else if(f.seq!=null){
+   if(f.q!=null)g+=row(f.stack?'调用栈':'队列',f.q,407,'q');
+   g+=f.seq?row(f.label,f.seq,508,'order'):text(237,508,f.label,30,muted,500,'end')+text(341,508,'空',30,muted);
+ }
+ if(f.count!=null)g+=wrap('count',text(compact?231:515,compact?532:530,'省份数  '+f.count,35,green,700));
+ const footer=text(520,599,f.cap,Math.min(34,Math.floor(987/[...f.cap].reduce((n,c)=>n+(c.charCodeAt(0)<128?.56:1),0))),wine,700);
+ root.innerHTML='<svg viewBox="0 0 1040 636" role="img" aria-label="'+E(f.cap)+'">'+edges+g+nodes+front+'<g class="front">'+footer+'</g></svg>';
+ root.dataset.cursor=JSON.stringify(cursor);
+ if(!anim)return;
+ const ease='cubic-bezier(.26,.75,.22,1)';
+ const move=(el,x,y,d=525)=>el.animate([{transform:'translate('+x+'px,'+y+'px)'},{transform:'translate(0px,0px)'}],{duration:d,easing:ease});
+ const fade=el=>el.animate([{opacity:0},{opacity:1}],{duration:390});
+ fade(root.querySelector('.front'));
+ if(prevPos&&cursor)move(root.querySelector('[data-glide]'),prevPos[0]-cursor[0],prevPos[1]-cursor[1],545);
+ for(const el of root.querySelectorAll('[data-key]')){
+  const k=el.dataset.key,was=prior.get(k),draw=el.querySelector('[data-draw]');
+  if(!was){
+   if(draw)draw.animate([{strokeDasharray:'1',strokeDashoffset:1},{strokeDasharray:'1',strokeDashoffset:0}],{duration:550,easing:ease});
+   else if(k.startsWith('q')||k.startsWith('order')||k.startsWith('pair')){move(el,55,0);fade(el)}
+   else fade(el);
+  }else{
+   const a=el.firstElementChild,b=was.firstElementChild;
+   if(a.tagName==='rect'&&b.tagName==='rect'&&+b.getAttribute('x')!==+a.getAttribute('x'))move(el,+b.getAttribute('x')-a.getAttribute('x'),0);
+   if(a.getAttribute('fill')!==b.getAttribute('fill')&&a.hasAttribute('fill')&&b.hasAttribute('fill'))a.animate([{fill:b.getAttribute('fill')},{fill:a.getAttribute('fill')}],{duration:390});
+   if(was.textContent!==el.textContent)fade(el);
+  }
+ }
+ for(const [key,el] of prior){
+   if(!key.startsWith('q')||root.querySelector('[data-key="'+key+'"]'))continue;
+   if(!old||old.q==null)continue;
+   el.removeAttribute('data-key');root.querySelector('svg').append(el);
+   const out=el.animate([{opacity:.88,transform:'translateY(0)'},{opacity:0,transform:'translateY(-52px)'}],{duration:270,fill:'forwards'});
+   out.onfinish=()=>el.remove();
+ }
+}
+/* ---------- code highlighting ---------- */
+const KW={py:'def return if elif else while for in and or not is None True False import from class pass break continue lambda self',
+ java:'public private protected static var return if else while for new class import final this null true false void',
+ cpp:'return if else while for const auto using namespace class public private struct new this nullptr true false void'};
+const TY={py:'int float str list dict set len print range max min deque',
+ java:'int long double boolean char String Integer Long List ArrayList Deque ArrayDeque Queue LinkedList TreeNode Math TreeMap TreeSet Map HashMap System',
+ cpp:'int long double bool char vector stack queue string TreeNode max min map set'};
+const kwS={},tyS={};for(const k in KW){kwS[k]=new Set(KW[k].split(' '));tyS[k]=new Set(TY[k].split(' '))}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src,lg){
+  let out='',i=0;const n=src.length,kw=kwS[lg],ty=tyS[lg];let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if((lg==='py'&&c==='#')||(lg!=='py'&&rest.startsWith('//'))){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(lg==='cpp'&&(m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+(\.\d+)?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0],after=src.slice(i+w.length);let cls='';
+      if(kw.has(w))cls='kw';else if(ty.has(w))cls='ty';else if(/^\s*\(/.test(after))cls='fn';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+function buildCode(box){
+  const src=CODE[box.dataset.code];
+  if(!src){box.textContent='missing code: '+box.dataset.code;return}
+  /* 参照 Day 08 紧凑版：三种语言并排三栏，各有一条彩色栏头 */
+  const want=(box.dataset.langs||'py,java,cpp').split(',');   /* 长代码拆页：data-langs="py,java" / "cpp" */
+  const have=LANGS.filter(([k])=>src[k]&&want.includes(k));
+  const grid=document.createElement('div');grid.className='codegrid cols'+have.length;box.append(grid);
+  const tabs={addEventListener(){}};
+  /* 每栏宽度按这门语言最长的一行分配，少折行 */
+  const clean=ln=>{const p=ln.indexOf('¦');return (p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2')};
+  const wid=have.map(([k])=>Math.max(24,...src[k].split('\n').map(l=>clean(l).length)));
+  grid.style.gridTemplateColumns=wid.map(w=>`minmax(0,${w+4}fr)`).join(' ');
+  for(const [k,label] of have){
+    const col=document.createElement('div');col.className='codecol';col.innerHTML=`<h2>${label}</h2>`;grid.append(col);
+    const pre=document.createElement('pre');pre.className='code';pre.dataset.lang=k;
+    const lines=src[k].replace(/^\n+/,'').replace(/\s+$/,'').split('\n');
+    pre.innerHTML=lines.map((ln,ix)=>{const p=ln.indexOf('¦');const tags=p>=0?ln.slice(p+1).trim():'';const code=(p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2');
+      return `<div class="cl" data-tags="${tags}"><span class="n">${ix+1}</span><span class="c">${hilite(code,k)||' '}</span></div>`}).join('');
+    col.append(pre);
+  }
+  tabs.addEventListener('click',e=>{const t=e.target.closest('.tab');if(t){e.stopPropagation();setLang(t.dataset.lang)}});
+}
+
+/* ---------- step machinery ---------- */
+function parseMap(s){return s.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf(':');return [parseInt(x.slice(0,i),10),x.slice(i+1).trim()]}).sort((a,b)=>a[0]-b[0])}
+function pick(list,st){let v=null;for(const [k,val] of list){if(k<=st)v=val;else break}return v}
+function parseRange(s){const i=s.indexOf('-');if(i<0)return [+s,Infinity];const a=s.slice(0,i),b=s.slice(i+1);return [a===''?0:+a,b===''?Infinity:+b]}
+function countSteps(sl){
+  if(sl.dataset.steps)return +sl.dataset.steps;
+  let mx=0;
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);mx=Math.max(mx,a,isFinite(b)?b:0)});
+  sl.querySelectorAll('[data-c],[data-p],[data-hl]').forEach(e=>{for(const at of ['c','p','hl']){if(e.dataset[at])parseMap(e.dataset[at]).forEach(([k])=>mx=Math.max(mx,k))}});
+  sl.querySelectorAll('[data-t]').forEach(e=>Object.keys(JSON.parse(e.dataset.t)).forEach(k=>mx=Math.max(mx,+k)));
+  return mx;
+}
+function langFor(box){const have=[...box.querySelectorAll('pre.code')].map(p=>p.dataset.lang);return have.includes(lang)?lang:have[0]}
+function applyCode(box,st){
+  const v=box.dataset.hl?pick(parseMap(box.dataset.hl),st):null;
+  let tags=[],col='';
+  if(v&&v!=='-'){const parts=v.split('/');tags=parts[0].split(',').map(s=>s.trim());col=parts[1]||''}
+  const L=langFor(box);
+  box.querySelectorAll('pre.code').forEach(pre=>{
+    let any=false;
+    pre.querySelectorAll('.cl').forEach(cl=>{const ts=cl.dataset.tags.split(',');const on=tags.length>0&&tags.some(t=>ts.includes(t));
+      cl.className='cl'+(on?' hl'+(col?' '+col:''):'');if(on)any=true});
+    pre.classList.toggle('focus',any);
+  });
+  box.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.lang===L));
+}
+function apply(sl,st){
+  drawModel(sl,st);
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);e.classList.toggle('off',!(st>=a&&st<=b))});
+  sl.querySelectorAll('[data-c]').forEach(e=>{const m=parseMap(e.dataset.c);m.forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&e.classList.remove(c)));const v=pick(m,st);if(v)v.split(/\s+/).forEach(c=>c&&e.classList.add(c))});
+  sl.querySelectorAll('[data-p]').forEach(e=>{if(e.dataset.ol===undefined){e.dataset.ol=e.style.left;e.dataset.ot=e.style.top}
+    const v=pick(parseMap(e.dataset.p),st);if(v){const [x,y]=v.split(',');e.style.left=x+'px';e.style.top=y+'px'}else{e.style.left=e.dataset.ol;e.style.top=e.dataset.ot}});
+  sl.querySelectorAll('[data-t]').forEach(e=>{const o=JSON.parse(e.dataset.t);if(e.dataset.originalText===undefined)e.dataset.originalText=e.innerHTML;let v=e.dataset.originalText;Object.keys(o).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k<=st)v=o[k]});if(e.innerHTML!==v)e.innerHTML=v});
+  sl.querySelectorAll('[data-code]').forEach(b=>applyCode(b,st));
+}
+
+/* ---------- init ---------- */
+deck.querySelectorAll('[data-code]').forEach(buildCode);
+deck.querySelectorAll('.split').forEach(s=>{if(s.querySelector(':scope>.codebox'))s.classList.add('codeslide')});
+deck.querySelectorAll('.bd,.bx,.tab,.note .k,.row .tag,.note-line .lead,.cols3>div,.stg,.cv').forEach(e=>e.classList.add('rb'));
+const steps=slides.map(countSteps);
+const secBox=deck.querySelector('#top .secs');
+/* 每个章节一种颜色：进度条在本章节内由浅到深 */
+/* 参照 Day 08：每个章节一组，一页一格；已过 = 中色，当前 = 深色，未到 = 浅色 */
+const NAVC=['nav-a','nav-b','nav-c','nav-d','nav-e'];
+const secOf=slides.map((s,i)=>Math.max(1,+(s.dataset.sec||0)));   /* 开场页并入第一章 */
+const isCover=slides.map(s=>s.classList.contains('cover'));
+secBox.innerHTML=CFG.secs.map((s,i)=>{const cells=slides.map((_,k)=>k).filter(k=>!isCover[k]&&secOf[k]===i+1);
+  return `<div class="sec navgroup ${NAVC[i%NAVC.length]}" data-i="${i+1}" style="flex:${Math.max(2,cells.length)}"><div class="navlabel"><span class="nav-dot"></span>${s}</div><div class="navtrack">${cells.map(k=>`<i class="navcell" data-k="${k}"></i>`).join('')}</div></div>`}).join('');
+function setProg(){secBox.querySelectorAll('.navcell').forEach(c=>{const k=+c.dataset.k;c.className='navcell'+(k<page?' done':k===page?' here':'')})}
+/* 示意图自动放大：把每个 .stage 的内容按所有步骤的外框放大到填满（代码不受影响） */
+function fitSlide(sl){
+  if(sl.dataset.fit)return;sl.dataset.fit='1';
+  sl.querySelectorAll('svg .w').forEach(e=>{try{e.style.setProperty('--len',(e.getTotalLength()+2).toFixed(1))}catch(_){}});
+  /* 代码三栏：字号从 24 往下调，直到不超出高度（最小 15） */
+  /* 代码三栏：优先选“不折行且放得下”的最大字号（24→15）；实在做不到，再退而求“放得下”的最大字号 */
+  sl.querySelectorAll('.codebox').forEach(cb=>{const set=f=>cb.style.setProperty('--fs',f+'px');
+    const over=()=>cb.scrollHeight>cb.clientHeight+1;
+    const wraps=()=>[...cb.querySelectorAll('.cl')].filter(l=>l.offsetHeight>parseFloat(getComputedStyle(l).lineHeight)*1.5).length;
+    let pick=0,fit=0;for(let f=26;f>=14;f--){set(f);const o=over();if(!o&&!fit)fit=f;if(!o&&wraps()<=0&&f>=15){pick=f;break}}
+    set(pick||fit||14)});
+  const stgs=[...sl.querySelectorAll('.stage')];if(!stgs.length)return;
+  const idx=slides.indexOf(sl);
+  const boxes=stgs.map(stg=>{let w=stg.querySelector(':scope>.fit');if(!w){w=document.createElement('div');w.className='fit';while(stg.firstChild)w.appendChild(stg.firstChild);stg.appendChild(w)}w.style.transform='none';return {stg,w,b:[1e9,1e9,-1e9,-1e9]}});
+  for(let st=0;st<=steps[idx];st++){apply(sl,st);
+    boxes.forEach(o=>{const S=o.stg.getBoundingClientRect(),k=S.width/o.stg.offsetWidth||1,W=S.width,H=S.height;
+      o.w.querySelectorAll('*').forEach(e=>{if(e.tagName==='svg'||e.tagName==='g'||e.tagName==='defs'||e.closest('defs,marker'))return;const r=e.getBoundingClientRect();if(r.width<=0&&r.height<=0)return;if(r.width>=W*.97&&r.height>=H*.97)return;
+        const b=o.b;b[0]=Math.min(b[0],(r.left-S.left)/k);b[1]=Math.min(b[1],(r.top-S.top)/k);b[2]=Math.max(b[2],(r.right-S.left)/k);b[3]=Math.max(b[3],(r.bottom-S.top)/k)})})}
+  boxes.forEach(o=>{const [x0,y0,x1,y1]=o.b;if(x1<=x0)return;const W=o.stg.offsetWidth,H=o.stg.offsetHeight,pad=14;
+    let sc=Math.min((W-2*pad)/(x1-x0),(H-2*pad)/(y1-y0),1.4);if(sc<1.03)return;
+    const tx=(W-(x1-x0)*sc)/2-x0*sc,ty=(H-(y1-y0)*sc)/2-y0*sc;o.w.style.transform=`translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${sc.toFixed(3)})`;o.w.dataset.sc=sc.toFixed(3)});
+}
+const dotsBox=deck.querySelector('#foot .dots'),pgBox=deck.querySelector('#foot .pg');
+const ov=document.getElementById('ov'),help=document.getElementById('help'),black=document.getElementById('black');
+ov.querySelector('.ovgrid').innerHTML=slides.map((s,i)=>{const h=s.querySelector('h1');const t=s.dataset.title||(h?h.textContent:'');return `<button data-go="${i}"><b>${String(i+1).padStart(2,'0')}</b>${t}</button>`}).join('');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');e.stopPropagation();if(b){ov.classList.remove('show');show(+b.dataset.go,0,false)}});
+help.addEventListener('click',e=>{e.stopPropagation();help.classList.remove('show')});
+
+function show(p,s,animate){
+  const changed=p!==page; if(changed&&page>=0&&slides[page]?.querySelector('.solo'))zoomCode(0);
+  page=Math.max(0,Math.min(slides.length-1,p));
+  step=Math.max(0,Math.min(steps[page],s));
+  const instant=!animate||changed;
+  if(instant)deck.classList.add('instant');
+  slides.forEach((x,i)=>x.classList.toggle('active',i===page));
+  if(!slides[page].dataset.fit){deck.classList.add('instant');fitSlide(slides[page]);if(!instant)deck.classList.remove('instant')}
+  apply(slides[page],step);setProg();
+  const sl=slides[page],sec=secOf[page];
+  deck.classList.toggle('is-cover',sl.classList.contains('cover'));
+  secBox.querySelectorAll('.sec').forEach(x=>x.classList.toggle('on',+x.dataset.i===sec));
+  dotsBox.innerHTML=Array.from({length:steps[page]},(_,i)=>`<span class="sdot${i<step?' on':''}"></span>`).join('');
+  pgBox.textContent=`${page+1} / ${slides.length}`;
+  ov.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===page));
+  try{history.replaceState(null,'',`#${page+1}.${step}`)}catch(e){}
+  if(instant){void deck.offsetWidth;requestAnimationFrame(()=>requestAnimationFrame(()=>deck.classList.remove('instant')))}
+}
+function zoomCode(n){
+ const cb=slides[page].querySelector('.codebox');if(!cb)return;
+ const grid=cb.querySelector('.codegrid');
+ if(grid.children[n-1]?.classList.contains('chosen'))n=0;
+ if(!cb.dataset.normal)cb.dataset.normal=cb.style.getPropertyValue('--fs');
+ grid.classList.toggle('solo',!!n);
+ [...grid.children].forEach((col,i)=>col.classList.toggle('chosen',i+1===n));
+ cb.style.setProperty('--fs',cb.dataset.normal);
+ if(n){
+ const col=grid.children[n-1], lines=col.querySelectorAll('.cl');
+ if(lines.length>=16){
+  col.classList.add('long');
+  const first=[...lines].find(l=>l.dataset.tags==='d');
+  if(first)first.classList.add('break');
+ }
+}
+ if(n)for(let fs=38;fs>=16;fs--){
+  cb.style.setProperty('--fs',fs+'px');
+  if(grid.querySelector('.chosen pre').scrollWidth>grid.querySelector('.chosen pre').clientWidth+2)continue;
+  if([...grid.querySelectorAll('.chosen .cl')].some(l=>l.offsetHeight>parseFloat(getComputedStyle(l).lineHeight)*1.4))continue;
+  if(grid.getBoundingClientRect().height<=cb.getBoundingClientRect().height+1)break;
+ }
+}
+
+function next(){if(step<steps[page])show(page,step+1,true);else if(page<slides.length-1)show(page+1,0,false)}
+function prev(){if(step>0)show(page,step-1,false);else if(page>0)show(page-1,steps[page-1],false)}
+function setLang(k){lang=k;try{localStorage.setItem('dsa-lang',k)}catch(e){}slides[page].querySelectorAll('[data-code]').forEach(b=>applyCode(b,step))}
+function cycleLang(d){const ks=LANGS.map(x=>x[0]);setLang(ks[(ks.indexOf(lang)+d+ks.length)%ks.length])}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){}}
+function resize(){deck.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  const aliases={Left:'ArrowLeft',Up:'ArrowUp',Right:'ArrowRight',Down:'ArrowDown',Spacebar:' '};
+  const codes={37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',32:' ',33:'PageUp',34:'PageDown',8:'Backspace'};
+  const k=aliases[e.key]||((!e.key||e.key==='Unidentified')?codes[e.keyCode||e.which]:e.key)||codes[e.keyCode||e.which];
+  if(ov.classList.contains('show')||help.classList.contains('show')){if(['Escape','o','O','h','H','?'].includes(k)){ov.classList.remove('show');help.classList.remove('show')}return}
+  if(black.classList.contains('show')&&!['b','B','.'].includes(k)){black.classList.remove('show');return}
+  if(['1','2','3','0'].includes(k)&&slides[page].querySelector('.codebox')){e.preventDefault();zoomCode(+k);return}
+  if([' ','ArrowRight','ArrowDown','PageDown','Enter'].includes(k)){e.preventDefault();e.stopImmediatePropagation();next()}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();e.stopImmediatePropagation();prev()}
+  else if(k==='Home'){e.preventDefault();show(0,0,false)}
+  else if(k==='End'){e.preventDefault();show(slides.length-1,0,false)}
+  else if(k==='Tab'){e.preventDefault();cycleLang(e.shiftKey?-1:1)}
+  else if(k==='f'||k==='F'){full()}
+  else if(k==='r'||k==='R'){show(page,0,false)}
+  else if(k==='o'||k==='O'){ov.classList.add('show')}
+  else if(k==='b'||k==='B'||k==='.'){black.classList.toggle('show')}
+  else if(k==='h'||k==='H'||k==='?'){help.classList.add('show')}
+},true);
+deck.addEventListener('click',e=>{if(e.target.closest('.tab,.overlay,a,button'))return;const h=e.target.closest('.codecol h2');if(h){zoomCode([...h.parentNode.parentNode.children].indexOf(h.parentNode)+1);return}const cell=e.target.closest('.navcell');if(cell){show(+cell.dataset.k,0,false);return}next()});
+/* 鼠标按下不让浏览器放光标、选文字；双击也不会选中 */
+deck.addEventListener('mousedown',e=>{if(!e.target.closest('.overlay'))e.preventDefault()});
+document.addEventListener('selectstart',e=>e.preventDefault());
+/* 鼠标 2 秒不动就隐藏指针，一动就出现 */
+let idleT;function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2000)}
+addEventListener('mousemove',wake);wake();
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);
+resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+page=-1;show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={show,steps,slides,next,prev,get state(){return {page,step}}};
+})();
+</script>
+</body>
+</html>

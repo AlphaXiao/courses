@@ -1,0 +1,1617 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>25天算法必修课</title>
+<style>
+@property --f{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --s{syntax:'<color>';inherits:true;initial-value:#2B2B2B}
+:root{
+  --ink:#2B2B2B;--muted:#6E6E6E;--faint:#A3A3A3;--line:#2F2F2F;
+  --paper:#FFFCF8;--panel:#FFFFFF;--card:#FFFFFF;
+  --gray:#E7E7E5;--gb:#DDE4ED;--olive:#FFF2BC;
+  --blue:#B4E3FF;--blue2:#B4E3FF;--green:#FFEAA6;--green2:#FFEAA6;--gtext:#8A651B;
+  --red:#8B3343;--yellow:#FFEBAD;
+  --sans:"TeX Gyre Heros",Arial,"Helvetica Neue","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --num:var(--sans);--hand:var(--sans);
+  --math:"Latin Modern Math","CMU Serif","Times New Roman",serif;
+  --mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1d1d;color:var(--ink);font-family:var(--sans)}
+/* 演示时点到文字不出现闪烁的输入光标，也不会选中文字 */
+*{caret-color:transparent}
+#deck,#deck *{-webkit-user-select:none;user-select:none}
+#deck:focus,#deck *:focus{outline:none}
+body.idle,body.idle *{cursor:none!important}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{width:1600px;height:900px;position:relative;flex:none;background:var(--paper);overflow:hidden;transform-origin:center center}
+.instant *,.instant *::before,.instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- 手绘描边：所有 .rb 元素的边框画在 ::before 上，再加一点抖动 ---------- */
+.rb{isolation:isolate;--f:transparent;--s:var(--line)}
+.rb::before{content:"";position:absolute;inset:0;border:var(--bw,2px) var(--bs,solid) var(--s);border-radius:inherit;background:var(--f);filter:none;z-index:-1;pointer-events:none;
+  transition:--f .3s,--s .3s}
+.rg{filter:none}
+
+/* ---------- frame ---------- */
+#top{position:absolute;left:64px;right:64px;top:22px;height:30px;display:flex;align-items:center;z-index:30;font-size:18px;color:var(--muted)}
+#top .day{font-family:var(--num);font-weight:400;color:var(--ink)}
+#top .sec{display:none}
+#top .sec.on{display:inline}
+#top .sec.on::before{content:"·";margin:0 10px;color:var(--red);font-weight:700}
+#foot{position:absolute;left:64px;right:64px;bottom:14px;height:30px;display:flex;align-items:center;justify-content:space-between;font-size:16px;color:var(--faint);z-index:30}
+#foot .r{display:flex;align-items:center;gap:18px}
+#foot .pg{font-family:var(--num);color:var(--ink);font-size:18px}
+#foot .dots{display:flex;gap:6px}
+.sdot{width:9px;height:9px;border:1.5px solid #bdbdbd;border-radius:50%;transition:background-color .2s,border-color .2s}
+.sdot.on{background:var(--blue);border-color:var(--line)}
+#deck.is-cover #top,#deck.is-cover #foot{display:none}
+
+/* ---------- slide ---------- */
+.slide{position:absolute;inset:0;display:none;flex-direction:column;padding:62px 64px 52px}
+.slide.active{display:flex}
+.slide>h1{margin:0;font-size:40px;line-height:1.25;font-weight:700;flex:none;letter-spacing:.5px}
+.slide>h1 .no{font-family:var(--num);font-weight:400;color:var(--ink);margin-right:10px}
+.slide>.sub{margin:6px 0 0;font-size:24px;line-height:1.4;color:var(--red);font-weight:700;flex:none}
+.bd{flex:1;min-height:0;position:relative;margin-top:18px;display:flex;flex-direction:column;border-radius:22px;padding:24px 32px;--f:var(--panel)}
+.bd.plain{--f:transparent;padding:10px 4px}
+.bd.plain::before{display:none}
+
+[data-s]{transition:opacity .35s ease,transform .35s ease,visibility .35s}
+[data-s].off{opacity:0;visibility:hidden}
+.bd [data-s].off:not(.bx):not(.lbl){transform:translateY(8px)}
+svg [data-s].off{transform:none!important}
+
+/* ---------- stage ---------- */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:1fr 360px;gap:0}
+.split.wide{grid-template-columns:1fr 320px}
+.split>.note,.split>aside{border-left:2px solid #d6d1c6;padding-left:28px;margin-left:28px}
+.col{display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1;min-height:0}
+.bx{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--ink);font-size:28px;line-height:1.25;padding:4px 10px;white-space:nowrap;border-radius:10px;
+  --f:var(--gray);--s:var(--line);
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),width .6s,height .6s,color .3s,opacity .35s,transform .35s}
+.bx.node{--f:var(--card);border-radius:50%;font-family:var(--num);font-weight:400;font-size:32px;padding:0}
+/* 状态色 = 代码高亮色：淡底 + 同色系深色描边 */
+.bx.cur{--f:#B4E3FF;--s:#286DA0;--bw:3px}
+.bx.done{--f:#FFEAA6;--s:#8A651B;--bw:2.5px}
+.bx.wait{--f:#DDE4ED;--s:#697988;--bw:2.5px}
+.bx.olive{--f:var(--olive)}
+.bx.white{--f:var(--card)}
+.bx.ghost{--f:transparent;--s:#a8a8a8;color:#a8a8a8}
+.bx.hot{--f:#FFFFFF;--s:var(--red);--bw:3.6px;color:var(--red);font-weight:700}
+.bx.yel{--f:#FFEBAD;--s:#896015;--bw:2.5px}
+.bx.small{font-size:24px}
+.bx.xs{font-size:20px}
+.bx.mono{font-family:var(--mono)}
+.bx.card{flex-direction:column;font-size:21px;line-height:1.35}
+.bx.card b{font-size:26px}
+.bx sup{align-self:flex-start;font-size:.62em;line-height:1;margin-top:.25em}
+.lbl{position:absolute;font-size:23px;color:var(--muted);white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),opacity .35s,transform .35s}
+.lbl.red{color:var(--red);font-weight:700}
+.lbl.green{color:var(--gtext);font-weight:700}
+.lbl.ink{color:var(--ink)}
+.lbl.big{font-size:28px}
+.lbl.hand{font-family:var(--num)}
+.lbl.math{font-family:var(--math);font-style:italic;font-size:30px;color:var(--ink)}
+.redbox{position:absolute;border:3.5px solid var(--red);border-radius:12px;pointer-events:none;transition:left .6s,top .6s,width .6s,height .6s,opacity .35s}
+svg.wires{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.w{stroke:var(--line);stroke-width:2.2;fill:none;stroke-linecap:round;transition:stroke .3s,opacity .35s}
+.w.red{stroke:var(--red);stroke-width:3.6}.w.green{stroke:var(--gtext)}.w.dash{}.w.gray{stroke:#a8a8a8}.w.thick{stroke-width:3.5}
+.w.blue{stroke:#286DA0;stroke-width:3.5}
+.w.ghost{stroke:#c8c8c8}
+svg.wires text{font-family:var(--sans);font-size:21px;fill:var(--muted)}
+svg.wires text.red{fill:var(--red);font-weight:700}
+svg.wires text.mid{text-anchor:middle}
+
+/* ---------- note ---------- */
+.note{display:flex;flex-direction:column;min-height:0}
+.note .k{align-self:flex-start;font-size:18px;color:var(--ink);padding:3px 14px;border-radius:8px;margin-bottom:14px;--f:var(--gray);position:relative}
+.stack{display:grid}
+.stack>*{grid-area:1/1}
+.nt{font-size:26px;line-height:1.6}
+.nt b{color:var(--red);font-weight:700}
+.nt .g{color:var(--gtext);font-weight:700}
+.nt code,.cap code,.para code,.t code,.row code{font-family:var(--mono);font-size:.88em;background:#EFEAE0;padding:0 .25em;border-radius:4px}
+.legend{margin-top:auto;font-size:18px;line-height:2;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin:0 6px 0 0;border:1.6px solid var(--line);border-radius:4px}
+.legend i+span{margin-right:14px}
+.lg-cur{background:#B4E3FF;border-color:#286DA0!important}.lg-wait{background:#DDE4ED;border-color:#697988!important}.lg-done{background:#FFEAA6;border-color:#8A651B!important}.lg-gray{background:var(--gray)}
+.cap{flex:none;min-height:50px;font-size:25px;padding-top:10px}
+.cap b{color:var(--red);font-weight:700}
+mark{background:none;color:var(--red);font-weight:700;padding:0}
+.hb{font-weight:700}
+
+/* ---------- code ---------- */
+.codebox{display:flex;flex-direction:column;min-height:0;--fs:24px}
+.tabs{display:flex;align-items:flex-end;gap:10px;padding:0 2px 10px;flex:none}
+.tab{position:relative;font-size:17px;padding:3px 14px;color:var(--muted);cursor:pointer;user-select:none;border-radius:8px;--f:transparent;--s:#bdbdbd}
+.tab.on{color:var(--ink);font-weight:700;--f:var(--blue2);--s:var(--line)}
+.tabs .hint{margin-left:auto;align-self:center;font-size:14px;color:#b3aea2}
+pre.code{position:relative;margin:0;padding:14px 0 16px;font-family:var(--mono);font-size:var(--fs);line-height:1.6;overflow:hidden;flex:1;border-radius:14px;--f:var(--card)}
+pre.code[hidden]{display:none}
+.cl{display:grid;grid-template-columns:2.4em 1fr;padding-right:18px;white-space:pre;transition:background-color .25s,opacity .25s,box-shadow .25s}
+.cl .n{color:#bdb8ac;text-align:right;padding-right:.8em;font-size:.66em;align-self:center}
+.cl.hl{background:var(--blue2);box-shadow:inset 5px 0 #286DA0}
+.cl.hl.g{background:var(--green2);box-shadow:inset 5px 0 var(--gtext)}
+.cl.hl.p{background:#FFC7DB;box-shadow:inset 5px 0 var(--red)}
+.cl.hl.y{background:#FFEBAD;box-shadow:inset 5px 0 #896015}
+.cl.hl.l{background:#DDE4ED;box-shadow:inset 5px 0 #697988}
+pre.code.focus .cl:not(.hl){opacity:.38}
+.kw{color:#2D5C9A;font-weight:700}.ty{color:#7A4E9E}.st{color:#8A651B}.nu{color:#B0522B}.cm{color:#9A968C;font-style:italic}.fn{color:var(--ink)}.dc{color:#9A968C}
+.codecol{display:flex;flex-direction:column;min-height:0;gap:14px}
+
+/* ---------- text ---------- */
+.rows{display:flex;flex-direction:column;margin:auto 0}
+.row{display:grid;grid-template-columns:110px 1fr;align-items:baseline;gap:18px;padding:20px 6px;border-bottom:1.5px solid #e2ddd2;transition:opacity .35s,transform .35s}
+.row:last-child{border-bottom:0}
+.row .num{font:400 48px/1 var(--num);color:#c9c3b5;transition:color .3s}
+.row h3{margin:0;font-size:32px;line-height:1.3;font-weight:700}
+.row p{margin:6px 0 0;font-size:25px;line-height:1.5;color:var(--muted)}
+.row.now .num{color:var(--red)}
+.rows.tight .row{padding:11px 6px}
+.rows.tight .row h3{font-size:30px}
+.rows.tight .row p{margin-top:2px;font-size:23px}
+.row .tag{display:inline-block;position:relative;font-size:17px;color:var(--ink);padding:1px 12px;border-radius:7px;margin-bottom:6px;--f:var(--blue2)}
+.para{font-size:28px;line-height:1.6}
+.note-line{font-size:26px;line-height:1.6;padding:12px 0 0}
+.note-line .lead{display:inline-block;position:relative;font-size:19px;padding:1px 12px;border-radius:7px;margin-right:12px;--f:var(--yellow);vertical-align:2px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:auto 0}
+.cols3>div{position:relative;border-radius:16px;padding:20px 24px;--f:var(--card)}
+.big-t{font-size:18px;color:var(--muted);font-family:var(--hand)}
+.big-h{font-size:32px;font-weight:700;margin:4px 0 8px}
+.big-p{font-size:23px;line-height:1.5;margin:0;color:var(--muted)}
+table.t{width:100%;border-collapse:collapse;font-size:26px}
+.t th{font-weight:700;color:var(--ink);font-size:21px;text-align:left;padding:10px 16px 10px 0;border-bottom:2.5px solid var(--line)}
+.t td{padding:13px 16px 13px 0;border-bottom:1.5px solid #e2ddd2;line-height:1.38}
+.t tr:last-child td{border-bottom:0}
+.t td.mono{font-family:var(--mono);font-size:24px}
+.t .lv{font-size:21px;color:var(--gtext);font-weight:700}
+.t .lv.m{color:var(--red);font-weight:700}
+.t .r{color:var(--red);font-weight:700}
+.t .g{color:var(--gtext);font-weight:700}
+
+/* ---------- cover ---------- */
+.slide.cover{padding:46px 56px}
+.cv{position:relative;flex:1;border-radius:28px;padding:44px 64px 36px;display:flex;flex-direction:column;--f:var(--panel)}
+.cv-kicker{color:var(--muted);font-size:20px}
+.cv-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.cv-day{font:400 170px/1 var(--num);color:var(--red)}
+.cv-title{font-size:92px;line-height:1.1;margin:6px 0 10px;font-weight:700;letter-spacing:3px}
+.cv-eng{font-size:30px;color:var(--muted);font-family:var(--hand)}
+.cv-tag{font-size:28px;line-height:1.55;margin:36px 0 0}
+.cv-art svg{width:100%;height:auto;overflow:visible}
+.cv-art text{font-family:var(--num);font-size:30px;fill:var(--ink);font-weight:400}
+.cv-art .pop{animation:pop .5s ease both}
+@keyframes pop{from{opacity:0}to{opacity:1}}
+.cv-foot{display:flex;justify-content:space-between;font-size:18px;color:var(--muted)}
+
+/* ---------- course map ---------- */
+.map{display:grid;grid-template-columns:1fr 1fr 1fr;gap:30px;margin:auto 0}
+.stg{position:relative;border-radius:16px;padding:16px 22px 10px;--f:var(--card)}
+.stg .si{font-size:17px;color:var(--muted);font-family:var(--hand)}
+.stg h2{font-size:27px;margin:2px 0 8px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+.les{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1.5px solid #e6e1d6;font-size:25px;color:var(--muted)}
+.les:last-child{border-bottom:0}
+.les .no{font:400 21px var(--num);color:#b6b0a3;width:36px}
+.les .chip{margin-left:auto;width:22px;height:22px;border-radius:5px;border:1.6px solid #c4beb1}
+.les.past{color:var(--ink)}
+.les.past .chip{background:var(--green);border-color:var(--line)}
+.les.today{color:var(--red);font-weight:700}
+.les.today .chip{background:var(--blue);border-color:var(--line)}
+.legendline{font-size:19px;color:var(--muted);margin-top:22px}
+.legendline i{display:inline-block;width:18px;height:18px;border:1.6px solid var(--line);border-radius:4px;vertical-align:-3px;margin:0 6px 0 18px}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;z-index:100;background:var(--paper);display:none;padding:50px 60px;overflow:auto}
+.overlay.show{display:block}
+.overlay h2{margin:0 0 22px;font-size:30px;padding-bottom:14px;border-bottom:2px solid var(--line)}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:40px}
+.ovgrid button{all:unset;cursor:pointer;padding:9px 4px;font-size:19px;line-height:1.35;border-bottom:1.5px solid #e6e1d6}
+.ovgrid button b{color:var(--faint);margin-right:10px;font-family:var(--num);font-weight:400}
+.ovgrid button.cur{color:var(--red);font-weight:700}
+.ovgrid button:hover{background:var(--panel)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 30px;font-size:25px;max-width:900px}
+.keys kbd{font:21px var(--mono);border-bottom:2px solid var(--ink);padding:0 4px;white-space:nowrap}
+#black{position:absolute;inset:0;background:#000;z-index:120;display:none}
+#black.show{display:block}
+/* ---- 纯色块重点（无边框）+ 普通页全白 ---- */
+#deck{background:#FFFFFF}
+.overlay{background:#FFFFFF}
+.slide.cover{background:var(--paper)}
+.row .tag,.note .k,.note-line .lead,.tab.on{--bw:0px;border-radius:4px}
+.row .tag{padding:2px 10px;font-size:19px}
+.row:nth-child(4n+1) .tag{--f:#B4E3FF}.row:nth-child(4n+2) .tag{--f:#FFEBAD}.row:nth-child(4n+3) .tag{--f:#E1D4FF}.row:nth-child(4n+4) .tag{--f:#FFEAA6}
+.row .num{font:400 26px/1.6 var(--mono);color:#A3A3A3}
+.note .k{--f:#DDE4ED}
+.bx.cur,.bx.done,.bx.wait,.bx.yel{--bw:0px}
+.legend i,.legendline i{border:0!important;border-radius:3px}
+.les .chip{border:0;background:#EDEDED}
+.les.past .chip{background:var(--green)}.les.today .chip{background:var(--blue)}
+.bx.cur{--f:#B4E3FF}.bx.done{--f:#FFEAA6}.bx.wait{--f:#DDE4ED}.bx.yel{--f:#FFEBAD}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}/* ---- 简约分割：居中章节导航 + 细浅分隔线，去掉大框 ---- */
+#top{top:10px;height:50px;justify-content:center;border-bottom:1.5px solid #EDEDED}
+#top .day{position:absolute;left:0;font-size:16px;color:var(--faint)}
+#top .secs{display:flex;gap:46px}
+#top .sec,#top .sec.on{display:inline-block;position:relative;font-size:19px;color:#9A9A9A;padding:4px 0}
+#top .sec.on{color:var(--ink)}
+#top .sec.on::before{content:none}
+#top .sec.on::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:4px;border-radius:2px;background:#B4E3FF}
+.slide{padding:76px 64px 46px}
+.bd{margin-top:12px}.bd::before{border-width:0!important}
+.split>.note,.split>aside{border-left:1.5px solid #EDEDED}
+.tab{--bw:0px}
+pre.code::before{border:1.5px solid #E6E6E6!important}
+.cols3>div::before,.stg::before{border:1.5px solid #E6E6E6!important}
+.row,.t td,.les{border-bottom-color:#EEEEEE!important}
+#foot{border-top:1.5px solid #F0F0F0}/* ---- 顶部通栏导航 + 分章节进度条 ---- */
+#top{left:0;right:0;top:0;height:60px;background:#FFFFFF;border-bottom:0;justify-content:center}
+#top .day{left:36px}
+#top .secs{gap:54px}
+#top .sec,#top .sec.on{font-size:20px}
+#top .sec.on::after{background:var(--c);height:3px;bottom:-3px;opacity:.85}
+#top .prog{position:absolute;left:0;right:0;bottom:0;height:6px;display:flex;gap:3px;background:#FFFFFF}
+#top .prog .seg{position:relative;background:#F1F1F1;overflow:hidden}
+#top .prog .seg i{position:absolute;inset:0;clip-path:inset(0 100% 0 0);transition:clip-path .6s ease}
+/* ---- 放大：留白收紧、文字加大（代码字号不变） ---- */
+.slide{padding:82px 46px 42px}
+.slide>h1{font-size:48px}
+.slide>.sub{font-size:28px;margin-top:8px}
+.bd{padding:14px 18px}
+.split{grid-template-columns:1fr 400px}.split.wide{grid-template-columns:1fr 370px}
+.nt{font-size:30px}
+.note .k{font-size:21px}
+.cap{font-size:29px}
+.legend{font-size:20px}
+.row h3{font-size:38px}.row p{font-size:28px}.row .tag{font-size:22px}.row .num{font-size:30px}
+.para{font-size:32px}.note-line{font-size:30px}.note-line .lead{font-size:22px}
+table.t{font-size:30px}.t th{font-size:24px}.t td.mono{font-size:27px}.t .lv{font-size:24px}
+.big-h{font-size:38px}.big-p{font-size:27px}.big-t{font-size:21px}
+.fit{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
+/* ---- 封面（参照之前的封面） ---- */
+.slide.cover{background:#FFFFFF;padding:40px 60px}
+.cv2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.cv2-k{font-size:27px;letter-spacing:9px;color:#6E6E6E}
+.cv2-t{font-size:124px;line-height:1.1;font-weight:700;color:#2B2B2B;letter-spacing:6px;margin:22px 0 6px}
+.cv2-e{font-size:38px;color:#6E6E6E}
+.cv2-bar{width:124px;height:5px;border-radius:3px;background:#B4E3FF;margin:26px 0 26px}
+.cv2-art{width:1240px;height:341px;overflow:visible}
+.cv2-art text{font-family:var(--sans)}
+.cv2-art .pop{animation:pop .5s ease both}
+.cv2-s{font-size:32px;color:#6E6E6E;margin-top:30px}
+.cv2-f{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#6E6E6E}/* ==== 参照 Day 08（代码紧凑版）==== */
+/* 顶部：分章节、一页一格的进度导航 */
+#top{left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:block;border-bottom:1px solid #e6e6e6;background:#fff}
+#top .day,#top .prog{display:none}
+#top .secs{display:flex;gap:9px;align-items:flex-end;height:100%;width:100%}
+#top .sec,#top .sec.on{display:flex;flex-direction:column;gap:9px;min-width:0;padding:0;font-size:23px;color:#787878}
+#top .sec.on::after,#top .sec::after{content:none}
+.navlabel{display:flex;align-items:center;justify-content:center;gap:6px;font-size:23px;line-height:1.15;font-weight:500;white-space:nowrap;height:28px;color:#787878}
+#top .sec.on .navlabel{color:#303030;font-weight:800}
+.nav-dot{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--nav-color);flex:none}
+.navtrack{height:12px;display:flex;border-radius:2px;overflow:hidden;background:#f2f2f2;gap:1px}
+.navcell{flex:1;min-width:0;background:var(--nav-pale);transition:background-color .32s ease}
+.navcell.done{background:var(--nav-color)}
+.navcell.here{background:var(--nav-deep)}
+.nav-a{--nav-pale:#E3F5FF;--nav-color:#B4E3FF;--nav-deep:#286DA0}
+.nav-b{--nav-pale:#FFE8F0;--nav-color:#FFC7DB;--nav-deep:#8b3343}
+.nav-c{--nav-pale:#F1EBFF;--nav-color:#E1D4FF;--nav-deep:#7452A4}
+.nav-d{--nav-pale:#FFF7D6;--nav-color:#FFEAA6;--nav-deep:#765719}
+.nav-e{--nav-pale:#FFF0E5;--nav-color:#FFD6BC;--nav-deep:#9C582C}
+/* 底部：细线 + 左课程名 + 右页码 */
+#foot{left:30px;right:30px;bottom:0;height:46px;border-top:1px solid #e6e6e6;font-size:23px;color:#666;background:#fff}
+#foot .dots{display:none}
+#foot .pg{font-family:var(--sans);font-size:23px;color:#666;font-variant-numeric:tabular-nums}
+/* 标题居中 */
+.slide{padding:87px 30px 57px}
+.slide>h1{font-size:58px;line-height:1.16;margin:5px 0 8px;text-align:center}
+.slide>h1 .no{font-weight:700}
+.slide>.sub{font-size:33px;line-height:1.28;margin:0 0 10px;text-align:center;color:#666;font-weight:400}
+.bd{padding:4px 6px;margin-top:4px}
+/* 右侧说明栏 */
+.split{grid-template-columns:1fr 470px}.split.wide{grid-template-columns:1fr 440px}
+.split>.note,.split>aside{border-left:1px solid #e6e6e6;padding:22px 16px 12px 26px;margin-left:24px}
+.note .k{--f:transparent!important;padding:0;font-size:26px;color:#666;margin-bottom:22px;border-radius:0}
+.nt{font-size:33px;line-height:1.48;font-weight:600}
+.legend{font-size:23px;color:#666}
+.cap{font-size:33px;text-align:center}
+/* 示意图：淡彩填充 + 细灰边框，数字用 Consolas */
+.bx{--s:#a5a5a5}
+.bx.node{font-family:Consolas,var(--mono)}
+.bx.cur{--f:#B4E3FF!important;--bw:2px!important;--s:#a5a5a5}
+.bx.wait{--f:#F2F2F2!important;--bw:2px!important;--s:#c9c9c9}
+.bx.done{--f:#FFEAA6!important;--bw:2px!important;--s:#B48B32;color:#59451C}
+.bx.yel{--f:#FFEBAD!important;--bw:2px!important;--s:#A67B20}
+.bx.hot{--f:#FFC7DB!important;--bw:2.5px!important;--s:#B44B70}
+.lg-cur{background:#B4E3FF!important;border:1px solid #a5a5a5!important}.lg-wait{background:#F2F2F2!important;border:1px solid #c9c9c9!important}.lg-done{background:#FFEAA6!important;border:1px solid #B48B32!important}
+/* 代码：三语言并排，紧凑，可自动换行 */
+.split.codeslide{display:flex;flex-direction:column}
+.codeslide>.codebox{flex:1;min-height:0;overflow:hidden}
+.codeslide>aside{border-left:0!important;margin:10px 0 0!important;padding:0!important;flex:none;text-align:center}
+.codeslide .note .k{display:none}
+.codeslide .nt{font-size:30px;font-weight:400;line-height:1.4}
+.codegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;align-items:start}
+.codegrid.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}.codegrid.cols1{grid-template-columns:1fr}
+.codecol{min-width:0;overflow:hidden;border-top:1px solid #aaa;border-bottom:1px solid #aaa;background:#fafafa}
+.codecol h2{font-size:28px;padding:6px 15px 8px;margin:0;border-bottom:1px solid #e6e6e6;background:#B4E3FF;font-weight:600}
+.codecol:nth-child(2) h2{background:#E1D4FF}.codecol:nth-child(3) h2{background:#FFEAA6}
+.codecol pre.code{padding:8px 2px 10px;border-radius:0;background:none;line-height:1.38;flex:none}
+.codecol pre.code::before{display:none}
+.codecol .cl{white-space:pre-wrap;overflow-wrap:anywhere;grid-template-columns:2em minmax(0,1fr);padding-right:4px;tab-size:4}
+/* 表格 */
+.t th{background:#fafafa;color:#666;font-weight:400;border-top:1px solid #999;border-bottom:1px solid #aaa!important;padding:18px 14px}
+.t td{padding:18px 14px}
+/* 目录 / 小结行：大号编号 + 左侧色带 */
+.bd.plain{display:flex;flex-direction:column}
+.rows{flex:1;display:grid;grid-auto-rows:1fr;gap:12px;margin:10px 4px 14px}
+.row{grid-template-columns:130px 1fr;align-items:center;padding:16px 21px;background:#fafafa;border-bottom:1px solid #e6e6e6!important;--wash:#B4E3FF}
+.row:nth-child(4n+2){--wash:#FFEBAD}.row:nth-child(4n+3){--wash:#E1D4FF}.row:nth-child(4n+4){--wash:#FFEAA6}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+.row .num{font:64px/1 Consolas,var(--mono);text-align:center;color:#777}
+.row.now .num{color:#303030}
+.row h3{font-size:44px;line-height:1.22}
+.row p{font-size:32px;line-height:1.45}.codegrid{gap:12px}
+.codecol h2{font-size:24px;padding:4px 12px 5px}
+.codecol pre.code{line-height:1.32;padding:6px 2px 8px}
+.codecol .cl{grid-template-columns:1.7em minmax(0,1fr)}
+.codeslide .nt{font-size:28px;line-height:1.35}.codecol .cl .c{padding-left:2ch;text-indent:-2ch}
+.row .num{white-space:nowrap;font-size:58px}
+/* 红线：Day 08 的深酒红，出现时从头到尾“画”出来 */
+.w.red{stroke:var(--red);stroke-width:3.4;stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .7s ease-out both}
+.w.red.off{animation:none}
+@keyframes drawin{from{stroke-dashoffset:var(--len,2000)}to{stroke-dashoffset:0}}
+.redbox{border-width:3px}
+/* 议程/小结：数字落在左侧色块正中 */
+.row{padding-left:0}
+/* 辅助箭头：蓝色走向箭头（遍历），灰色说明箭头；出现时同样画出来 */
+.w.draw{stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .6s ease-out both}
+.w.draw.off{animation:none}
+.w.walk{stroke:#286DA0;stroke-width:3.4}
+.w.draw.green{stroke-width:3.2}
+.w.draw.red{stroke-width:3.4}
+.w.hint{stroke:#8a8a8a;stroke-width:2.6}
+/* 无边框视觉版：只用淡色填充表达节点与讲解状态。 */
+.rb::before{border:0!important;box-shadow:none!important}
+.bd,.cv,.stg,.cols3>div,.codecol,pre.code,.note,.tab{border:0!important;box-shadow:none!important;outline:none!important}
+.split>.note,.split>aside,.codeslide>aside{border:0!important}
+.stg h2,.codecol h2{border:0!important}
+.codecol pre.code::before{border:0!important;display:none!important}
+.codecol{background:#fafafa}
+.bx.node,.bx.white{--f:#E1E6EB}
+.bx.ghost{--f:#F5F5F5;color:#999}
+.bx.cur{--f:#B4E3FF!important}.bx.done{--f:#FFEAA6!important}.bx.wait{--f:#DDE4ED!important}.bx.hot{--f:#FFC7DB!important}.bx.yel{--f:#FFEBAD!important}
+.legend i,.legendline i,.les .chip{border:0!important}
+.cl.hl{box-shadow:none!important}
+.row{border:0!important}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+/* 原来的红色区域外框改为半透明淡粉色背景，置于节点、文字与连线下方。 */
+.stage,.fit{isolation:isolate}
+.redbox{border:0!important;background:#FFC7DB;opacity:.66;z-index:-1;border-radius:8px}
+.redbox.off{opacity:0!important}
+
+
+/* 录课对比度：不增加边框，仅提高状态填充的色彩区分。 */
+.bx.cur{--f:#B4E3FF!important}
+.bx.done{--f:#FFEAA6!important}
+.bx.wait{--f:#DDE4ED!important}
+.bx.hot{--f:#FFC7DB!important}
+.bx.yel{--f:#FFEBAD!important}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}
+.redbox{background:#FFC7DB;opacity:.75}.redbox.off{opacity:0!important}
+.cl.hl{background:#B4E3FF}.cl.hl.g{background:#FFEAA6}.cl.hl.p{background:#FFC7DB}.cl.hl.y{background:#FFEBAD}.cl.hl.l{background:#DDE4ED}
+
+/* 与顶部进度条共用色值；深色状态块配白字，浅色用于代码底色。 */
+:root{--state-blue:#286DA0;--state-pink:#8b3343;--state-purple:#7452A4;--state-green:#765719;--state-orange:#9C582C;--state-yellow:#896015;--blue:#286DA0;--green:#765719;--blue2:#E3F5FF;--green2:#FFF7D6}
+.bx.cur{--f:var(--state-blue)!important;color:#fff!important}
+.bx.done{--f:var(--state-green)!important;color:#fff!important}
+.bx.hot{--f:var(--state-pink)!important;color:#fff!important}
+.bx.yel{--f:var(--state-orange)!important;color:#fff!important}
+.bx.olive{--f:#FFF7D6;color:var(--ink)}
+.lg-cur{background:var(--state-blue)!important}.lg-done{background:var(--state-green)!important}
+.redbox{background:#FFE8F0;opacity:.9}.redbox.off{opacity:0!important}
+.cl.hl{background:#E3F5FF}.cl.hl.g{background:#FFF7D6}.cl.hl.p{background:#FFE8F0}.cl.hl.y{background:#FFF0E5}.cl.hl.l{background:#F1EBFF}
+.codecol h2{background:var(--state-blue);color:#fff}.codecol:nth-child(2) h2{background:var(--state-purple);color:#fff}.codecol:nth-child(3) h2{background:var(--state-green);color:#fff}
+.row{--wash:#E3F5FF}.row:nth-child(4n+2){--wash:#FFF0E5}.row:nth-child(4n+3){--wash:#F1EBFF}.row:nth-child(4n+4){--wash:#FFF7D6}
+.row:nth-child(4n+1) .tag{--f:#E3F5FF}.row:nth-child(4n+2) .tag{--f:#FFF0E5}.row:nth-child(4n+3) .tag{--f:#F1EBFF}.row:nth-child(4n+4) .tag{--f:#FFF7D6}
+.cv2-bar{background:var(--state-blue)}
+
+/* 第四页编号同款淡色：原始色值，不再额外提高饱和度。 */
+:root{--state-blue:#E3F5FF;--state-pink:#FFE8F0;--state-purple:#F1EBFF;--state-green:#FFF7D6;--state-orange:#FFF0E5;--state-yellow:#FFF0E5;--blue:#E3F5FF;--green:#FFF7D6;--blue2:#E3F5FF;--green2:#FFF7D6;--olive:#FFF7D6;--yellow:#FFF0E5}
+.bx.cur,.bx.done,.bx.hot,.bx.yel{color:var(--ink)!important}
+.bx.wait{--f:#F1EBFF!important;color:var(--ink)!important}
+.lg-wait{background:#F1EBFF!important}
+.bx.node,.bx.white{--f:#F0F0F0}
+.redbox{background:#FFE8F0;opacity:.9}
+.codecol h2,.codecol:nth-child(2) h2,.codecol:nth-child(3) h2{color:var(--ink)}
+.cl.hl.l{background:#F1EBFF}
+
+</style>
+</head>
+<body>
+<div id="viewport"><main id="deck" aria-label="课堂演示">
+<div id="top"><span class="day"></span><span class="secs"></span><div class="prog"></div></div>
+<div id="foot"><span class="tagline"></span><span class="r"><span class="dots"></span><span class="pg"></span></span></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<filter id="rough" filterUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="1400"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>
+<marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#2F2F2F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahr" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8B3343" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahg" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8A651B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahk" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahb" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#286DA0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs></svg>
+
+<!-- ===================== 1 封面 ===================== -->
+<section class="slide cover" data-sec="0" data-title="封面">
+ <div class="cv2">
+  <div class="cv2-k">DATA STRUCTURES &amp; ALGORITHMS</div>
+  <div class="cv2-t">搜索树</div>
+  <div class="cv2-e">Binary Search Tree</div>
+  <div class="cv2-bar"></div>
+  <svg class="cv2-art" viewBox="0 0 1040 286">
+   <g class="pop" style="animation-delay:.1s" stroke="none">
+    <rect x="40" y="96" width="56" height="56" fill="#F1EBFF"/><rect x="106" y="96" width="56" height="56" fill="#FFE8F0"/><rect x="172" y="96" width="56" height="56" fill="#FFF0E5"/>
+    <rect x="238" y="96" width="56" height="56" fill="#E3F5FF"/><rect x="304" y="96" width="56" height="56" fill="#FFF7D6"/><rect x="370" y="96" width="56" height="56" fill="#FFF0E5"/>
+   </g>
+   <g class="pop" style="animation-delay:.1s" font-size="28" fill="#2B2B2B" text-anchor="middle">
+    <text x="68" y="134">5</text><text x="134" y="134">3</text><text x="200" y="134">8</text><text x="266" y="134">1</text><text x="332" y="134">4</text><text x="398" y="134">9</text>
+   </g>
+   <g class="pop" style="animation-delay:.5s">
+    <text x="528" y="106" font-size="22" fill="#6E6E6E" text-anchor="middle">左小右大</text>
+    <line x1="478" y1="124" x2="578" y2="124" stroke="#6E6E6E" stroke-width="2"/><path d="M566,114 L580,124 L566,134" fill="none" stroke="#6E6E6E" stroke-width="2"/>
+   </g>
+   <g class="pop" style="animation-delay:.8s">
+    <g stroke="#9A9A9A" stroke-width="1.8"><line x1="820" y1="40" x2="730" y2="128"/><line x1="820" y1="40" x2="910" y2="128"/><line x1="730" y1="128" x2="685" y2="216"/><line x1="730" y1="128" x2="775" y2="216"/><line x1="910" y1="128" x2="955" y2="216"/></g>
+    <g stroke="none">
+     <circle cx="820" cy="40" r="28" fill="#F1EBFF"/><circle cx="730" cy="128" r="28" fill="#FFE8F0"/><circle cx="910" cy="128" r="28" fill="#FFF0E5"/>
+     <circle cx="685" cy="216" r="28" fill="#E3F5FF"/><circle cx="775" cy="216" r="28" fill="#FFF7D6"/><circle cx="955" cy="216" r="28" fill="#FFF0E5"/>
+    </g>
+    <g font-size="26" fill="#2B2B2B" text-anchor="middle"><text x="820" y="49">5</text><text x="730" y="137">3</text><text x="910" y="137">8</text><text x="685" y="225">1</text><text x="775" y="225">4</text><text x="955" y="225">9</text></g>
+   </g>
+   <g font-size="24" fill="#555555" text-anchor="middle"><text x="233" y="282">一串乱序的数</text><text x="820" y="282">二叉搜索树：左边小，右边大</text></g>
+  </svg>
+  <div class="cv2-s">概念 · 动态演示 · 三语言实现 · 刷题题单</div>
+  <div class="cv2-f">25天算法必修课 · Lesson 11 · Python / Java / C++</div>
+ </div>
+</section>
+
+<!-- ===================== 2-3 目录 ===================== -->
+<section class="slide" data-sec="0">
+ <h1>课程目录　01—14</h1>
+ <div class="sub">阶段三第二课：搜索树</div>
+ <div class="bd"><div class="map" data-map="0"></div><div class="legendline"><i style="background:var(--green)"></i>已学<i style="background:var(--blue)"></i>今天<i></i>后续课程</div></div>
+</section>
+
+<section class="slide" data-sec="0">
+ <h1>课程目录　15—25</h1>
+ <div class="sub">今天的“左小右大”，就是第 7 天二分查找的树版本</div>
+ <div class="bd"><div class="map" data-map="1"></div><div class="legendline"><i style="background:var(--green)"></i>已学<i style="background:var(--blue)"></i>今天<i></i>后续课程</div></div>
+</section>
+
+<!-- ===================== 4 三个问题 ===================== -->
+<section class="slide" data-sec="0">
+ <h1>今天解决三个问题</h1>
+ <div class="bd plain">
+  <div class="rows">
+   <div class="row" data-c="1:now;2:"><div class="num">01</div><div><div class="tag">规矩</div><h3>二叉搜索树是什么？为什么中序遍历出来是有序的？</h3><p>先看数组和链表各自的短板，再看搜索树怎么取长补短</p></div></div>
+   <div class="row" data-c="2:now;3:"><div class="num">02</div><div><div class="tag">增删查</div><h3>在搜索树里怎么查找、插入、删除？</h3><p>查找和插入顺着“左小右大”往下走；删除要分三种情况</p></div></div>
+   <div class="row" data-c="3:now"><div class="num">03</div><div><div class="tag">平衡与应用</div><h3>树为什么会变慢？怎么用好现成的工具？</h3><p>退化与平衡、各语言自带的有序集合、两道经典题</p></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 5 动机 ===================== -->
+<section class="slide" data-sec="1">
+ <h1><span class="no">1.</span>为什么需要搜索树？数组和链表各有短板</h1>
+ <div class="sub">我们想要一个结构：查找快，插入也快</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div class="lbl ink" style="left:0;top:10px">有序数组</div>
+   <div class="bx node" style="left:120px;top:0;width:70px;height:60px;border-radius:8px">1</div>
+   <div class="bx node" style="left:200px;top:0;width:70px;height:60px;border-radius:8px">3</div>
+   <div class="bx node" style="left:280px;top:0;width:70px;height:60px;border-radius:8px">4</div>
+   <div class="bx node" style="left:360px;top:0;width:70px;height:60px;border-radius:8px" data-p="2:440,0" data-c="2:wait">6</div>
+   <div class="bx node" style="left:440px;top:0;width:70px;height:60px;border-radius:8px" data-p="2:520,0" data-c="2:wait">7</div>
+   <div class="bx node" style="left:520px;top:0;width:70px;height:60px;border-radius:8px" data-p="2:600,0" data-c="2:wait">8</div>
+   <div class="bx node" style="left:600px;top:0;width:70px;height:60px;border-radius:8px" data-p="2:680,0" data-c="2:wait">10</div>
+   <div class="bx node cur" style="left:360px;top:0;width:70px;height:60px;border-radius:8px" data-s="2">5</div>
+   <div class="lbl green" style="left:120px;top:80px" data-s="1">查找：二分，O(log n) ✓</div>
+   <div class="lbl red" style="left:120px;top:120px" data-s="2">插入 5：后面的都要往后挪一格，O(n) ✗</div>
+
+   <div data-s="3">
+    <div class="lbl ink" style="left:0;top:250px">链表</div>
+    <svg class="wires"><g class="rg">
+     <line class="w" x1="182" y1="270" x2="214" y2="270" marker-end="url(#ah)"/><line class="w" x1="282" y1="270" x2="314" y2="270" marker-end="url(#ah)"/><line class="w" x1="382" y1="270" x2="414" y2="270" marker-end="url(#ah)"/>
+     <line class="w" x1="482" y1="270" x2="514" y2="270" marker-end="url(#ah)"/><line class="w" x1="582" y1="270" x2="614" y2="270" marker-end="url(#ah)"/><line class="w" x1="682" y1="270" x2="714" y2="270" marker-end="url(#ah)"/></g></svg>
+    <div class="bx node" style="left:120px;top:240px;width:60px;height:60px;border-radius:8px">1</div><div class="bx node" style="left:220px;top:240px;width:60px;height:60px;border-radius:8px">3</div>
+    <div class="bx node" style="left:320px;top:240px;width:60px;height:60px;border-radius:8px">4</div><div class="bx node" style="left:420px;top:240px;width:60px;height:60px;border-radius:8px">6</div>
+    <div class="bx node" style="left:520px;top:240px;width:60px;height:60px;border-radius:8px">7</div><div class="bx node" style="left:620px;top:240px;width:60px;height:60px;border-radius:8px">8</div>
+    <div class="bx node" style="left:720px;top:240px;width:60px;height:60px;border-radius:8px">10</div>
+    <div class="lbl green" style="left:120px;top:320px">插入：改两个指针，O(1) ✓</div>
+    <div class="lbl red" style="left:120px;top:360px">查找：只能从头一个个走，O(n) ✗</div>
+   </div>
+   <div class="lbl red big" style="left:120px;top:460px" data-s="4">能不能查找和插入都快？→ 二叉搜索树，都是 O(log n)</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">我们要存一堆数，经常要<b>查找</b>，也经常要<b>插入</b>新数。<br>先看有序数组。</div>
+    <div class="nt" data-s="1-1">有序数组可以<b>二分查找</b>（第 7 天学的），很快。</div>
+    <div class="nt" data-s="2-2">但要插入 5，为了保持有序，6、7、8、10 全部要往后挪。<br>数很多时，挪得很慢。</div>
+    <div class="nt" data-s="3-3">链表反过来：插入只要改指针，很快；<br>但不能二分，查找只能从头一个个走。</div>
+    <div class="nt" data-s="4-4">能不能把两个优点合在一起？<br>答案就是今天的主角：<b>二叉搜索树</b>。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 6 定义 ===================== -->
+<section class="slide" data-sec="1">
+ <h1><span class="no">2.</span>二叉搜索树：左边都比我小，右边都比我大</h1>
+ <div class="sub">英文 Binary Search Tree，简称 BST</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[8,3,10,1,6,null,14,null,null,4,7,null,null,13],"w":800,"x0":0,"top":45,"gap":115,"r":60,
+     "c":{"0":"1:cur;3:done","1":"1:done;3:cur;4:done","3":"1:done;3:done;4:done","4":"1:done;3:done;4:done","9":"1:done;4:done","10":"1:done;4:done","2":"2:wait;4:done","6":"2:wait;4:done","13":"2:wait;4:done"}}'></div>
+   <div class="redbox" style="left:50px;top:118px;width:350px;height:312px" data-s="1-2"></div>
+   <div class="lbl red" style="left:50px;top:442px" data-s="1-2">左子树：1 3 4 6 7，全都比 8 小</div>
+   <div class="redbox" style="left:555px;top:118px;width:200px;height:312px" data-s="2-2"></div>
+   <div class="lbl red" style="left:520px;top:442px" data-s="2-2">右子树：10 13 14，全都比 8 大</div>
+   <div class="redbox" style="left:60px;top:118px;width:330px;height:312px" data-s="3-3"></div>
+   <div class="lbl red" style="left:50px;top:442px" data-s="3-3">以 3 为根：左边 1 &lt; 3，右边 4 6 7 &gt; 3 ✓</div>
+   <div class="lbl green big" style="left:50px;top:442px" data-s="4">每一个节点都满足“左小右大”</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">二叉搜索树就是二叉树加一条规矩。<br>看这棵树，根是 8。</div>
+    <div class="nt" data-s="1-1">规矩上半句：<b>左子树里所有的数，都比根小</b>。<br>注意是“所有”，不只是左孩子。</div>
+    <div class="nt" data-s="2-2">规矩下半句：<b>右子树里所有的数，都比根大</b>。</div>
+    <div class="nt" data-s="3-3">而且这条规矩对<b>每一个节点</b>都成立。<br>比如以 3 为根的子树，也是左小右大。</div>
+    <div class="nt" data-s="4-4">所以说：二叉搜索树的左子树和右子树，<b>本身也是二叉搜索树</b>。<br>又是递归。<br>今天先约定：树里没有重复的数。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 7 反例 ===================== -->
+<section class="slide" data-sec="1">
+ <h1><span class="no">3.</span>小心：只比较父子是不够的</h1>
+ <div class="sub">这是一个经典的坑，LeetCode 98 会专门考</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[8,3,10,1,9],"w":700,"x0":40,"top":60,"gap":150,"r":64,
+     "c":{"0":"1:done;2:","1":"1:done;2:","2":"1:done;2:","3":"1:done;2:","4":"1:done;2:hot"},"ecls":{}}'></div>
+   <div class="lbl green" style="left:20px;top:150px" data-s="1-1">3 &lt; 8 ✓</div><div class="lbl green" style="left:600px;top:150px" data-s="1-1">10 &gt; 8 ✓</div>
+   <div class="lbl green" style="left:0;top:395px" data-s="1-1">1 &lt; 3 ✓</div><div class="lbl green" style="left:350px;top:300px" data-s="1-1">9 &gt; 3 ✓</div>
+   <div class="redbox" style="left:80px;top:166px;width:280px;height:236px" data-s="2"></div>
+   <div class="lbl red big" style="left:80px;top:420px" data-s="2">9 在 8 的左子树里，却比 8 大 ✗</div>
+   <div class="lbl ink big" style="left:80px;top:480px" data-s="3">这不是二叉搜索树</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">这棵树是不是二叉搜索树？</div>
+    <div class="nt" data-s="1-1">只看每一对父子：<br>左孩子都比父亲小，右孩子都比父亲大。<br>好像都对？</div>
+    <div class="nt" data-s="2-2">但是看 9：它在 3 的右边没问题，可它也在 <b>8 的左子树</b>里。<br>8 的左子树必须<b>全都</b>比 8 小，9 不行。</div>
+    <div class="nt" data-s="3-3">所以判断时，要看<b>整棵子树</b>，不能只看孩子。<br>后面写 LeetCode 98 时会讲怎么判断。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 8 中序有序 ===================== -->
+<section class="slide" data-sec="1">
+ <h1><span class="no">4.</span>神奇的性质：中序遍历出来是从小到大</h1>
+ <div class="sub">中序 = 左、根、右；搜索树里 左 &lt; 根 &lt; 右</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[8,3,10,1,6,null,14,null,null,4,7,null,null,13],"w":800,"x0":0,"top":30,"gap":105,"r":58,"trav":"in","start":1,"out":{"x":90,"y":470,"gap":64,"w":54,"label":"输出","lw":90}}'></div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">昨天学的中序遍历：<b>左、根、右</b>。<br>对这棵搜索树做一次中序遍历，看看会输出什么。</div>
+    <div class="nt" data-s="1-1">一路往左走到底：1。<br>它是整棵树里最小的数。</div>
+    <div class="nt" data-s="2-2">1 没有右孩子，回到 3：输出 3。</div>
+    <div class="nt" data-s="3-3">去 3 的右子树：6 先往左，输出 4。</div>
+    <div class="nt" data-s="4-4">回到 6，输出 6。</div>
+    <div class="nt" data-s="5-5">6 的右孩子：输出 7。</div>
+    <div class="nt" data-s="6-6">左子树全部完成，输出根 8。</div>
+    <div class="nt" data-s="7-7">去右子树：10 没有左孩子，输出 10。</div>
+    <div class="nt" data-s="8-8">14 先往左：输出 13。</div>
+    <div class="nt" data-s="9-9">最后输出 14。<br><span class="g">1 3 4 6 7 8 10 13 14：从小到大！</span><br>因为每一处都是“左边小的先出，再出自己，再出右边大的”。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 9 查找动画 ===================== -->
+<section class="slide" data-sec="2">
+ <h1><span class="no">5.</span>查找：比根小往左走，比根大往右走</h1>
+ <div class="sub">例子：在树里找 7</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[8,3,10,1,6,null,14,null,null,4,7,null,null,13],"w":800,"x0":0,"top":45,"gap":115,"r":60,
+     "c":{"0":"1:cur;2:wait","1":"2:cur;3:wait","4":"3:cur;4:wait","10":"4:done"},
+     "ec":{"1":"2:red","4":"3:red","10":"4:red"}}'></div>
+   <div class="lbl red" style="left:450px;top:2px" data-s="1-1">7 &lt; 8，往左</div>
+   <div class="lbl red" style="left:20px;top:100px" data-s="2-2">7 &gt; 3，往右</div>
+   <div class="lbl red" style="left:345px;top:228px" data-s="3-3">7 &gt; 6，往右</div>
+   <div class="lbl green big" style="left:400px;top:372px" data-s="4">找到 7 ✓</div>
+   <div class="redbox" style="left:520px;top:110px;width:240px;height:320px" data-s="1-4"></div>
+   <div class="lbl red" style="left:560px;top:442px" data-s="1-4">整个右边不用看了</div>
+   <div class="redbox" style="left:50px;top:228px;width:100px;height:100px" data-s="2-4"></div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">要找 7。从根出发，每到一个节点，就拿 7 和它比一下。</div>
+    <div class="nt" data-s="1-1">7 比 8 小。右子树全都比 8 大，所以 7 不可能在右边。<br><b>往左走</b>，右边一整片都不用看了。</div>
+    <div class="nt" data-s="2-2">到了 3。7 比 3 大，<b>往右走</b>。<br>3 的左边（1）也被排除了。</div>
+    <div class="nt" data-s="3-3">到了 6。7 比 6 大，往右走。</div>
+    <div class="nt" data-s="4-4">到了 7，相等，<b>找到了</b>。<br>9 个节点只看了 4 个。<br>如果一路走到空节点还没找到，就说明<b>不存在</b>。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 10 查找代码 ===================== -->
+<section class="slide" data-sec="2">
+ <h1><span class="no">6.</span>代码：在搜索树中查找</h1>
+ <div class="sub">LeetCode 700 · 简单。找到就返回那个节点，找不到返回空</div>
+ <div class="bd"><div class="split wide">
+  <div class="codebox" data-code="search" data-hl="0:def;1:loop;2:found/g;3:left;4:right;5:none/y" style="--fs:23px;align-self:start"></div>
+  <aside class="note"><div class="k">这一部分</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">函数 <code>searchBST</code>：参数 <code>root</code> 是根，<code>val</code> 是要找的值。</div>
+    <div class="nt" data-s="1-1">用一个变量 <code>node</code> 从根出发；只要还没走到空，就一直走。</div>
+    <div class="nt" data-s="2-2">相等：找到了，返回这个节点。</div>
+    <div class="nt" data-s="3-3">要找的比当前小：往左走。</div>
+    <div class="nt" data-s="4-4">否则就是比当前大：往右走。</div>
+    <div class="nt" data-s="5-5">走到空了还没找到：返回空。<br>这里用循环，不用递归，额外空间 O(1)。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 11 插入动画 ===================== -->
+<section class="slide" data-sec="2">
+ <h1><span class="no">7.</span>插入：像查找一样往下走，走到空位就挂上去</h1>
+ <div class="sub">例子：插入 2</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[8,3,10,1,6,null,14,null,2,4,7,null,null,13],"w":800,"x0":0,"top":45,"gap":115,"r":60,
+     "c":{"0":"1:cur;2:wait","1":"2:cur;3:wait","3":"3:cur;4:wait","8":"4:done"},
+     "s":{"8":"4"},"es":{"8":"4"},
+     "ec":{"1":"2:red","3":"3:red","8":"4:red"}}'></div>
+   <div class="bx ghost xs" style="left:120px;top:360px;width:60px;height:60px;border-radius:50%" data-s="3-3">空</div>
+   <div class="lbl red" style="left:450px;top:2px" data-s="1-1">2 &lt; 8，往左</div>
+   <div class="lbl red" style="left:20px;top:100px" data-s="2-2">2 &lt; 3，往左</div>
+   <div class="lbl red" style="left:0;top:440px" data-s="3-3">2 &gt; 1，往右：可是右边是空的</div>
+   <div class="lbl green big" style="left:100px;top:428px" data-s="4">↑ 挂在这里</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">插入一个新数，要保证插完以后<b>还是左小右大</b>。<br>办法：先像查找一样往下走。</div>
+    <div class="nt" data-s="1-1">2 比 8 小，往左。</div>
+    <div class="nt" data-s="2-2">2 比 3 小，往左。</div>
+    <div class="nt" data-s="3-3">2 比 1 大，应该往右走。<br>可是 1 的右边是<b>空</b>的。</div>
+    <div class="nt" data-s="4-4">走到空位，就新建一个节点挂在这里。<br><span class="g">新节点总是挂成一片新叶子</span>，原来的节点一个都不用动。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 12 插入代码 ===================== -->
+<section class="slide" data-sec="2">
+ <h1><span class="no">8.</span>代码：在搜索树中插入（递归）</h1>
+ <div class="sub">LeetCode 701 · 中等。返回插入后的根</div>
+ <div class="bd"><div class="split wide">
+  <div class="codebox" data-code="insert" data-langs="py,java" data-hl="0:def;1:base/y;2:left;3:right;4:ret/g" style="--fs:23px;align-self:start"></div>
+  <aside class="note"><div class="k">这一部分</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">函数 <code>insertIntoBST</code>：把 <code>val</code> 插进以 <code>root</code> 为根的树，返回插完后的根。</div>
+    <div class="nt" data-s="1-1">终止条件：走到空位了，新建一个节点返回。<br>这个新节点就是要挂上去的叶子。</div>
+    <div class="nt" data-s="2-2">比当前小：插到左子树里。<br>注意 <code>root.left = …</code>：把左子树插完后的根，重新接回来。</div>
+    <div class="nt" data-s="3-3">比当前大：插到右子树里，同样接回来。</div>
+    <div class="nt" data-s="4-4">返回当前的根。<br>“接回来”这一步，让新节点和父亲连上了。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<section class="slide" data-sec="2">
+ <h1><span class="no">8.</span>代码：在搜索树中插入 · C++ 版</h1>
+ <div class="sub">结构和上一页完全一样，只是写法不同</div>
+ <div class="bd"><div class="split wide">
+  <div class="codebox" data-code="insert" data-langs="cpp" style="--fs:23px;align-self:start"></div>
+  <aside class="note"><div class="k">这一部分</div>
+   <div class="stack">
+    <div class="nt">C++ 一样用 <code>new</code> 新建节点；节点是指针，访问成员用箭头 <code>-&gt;</code>，空是 <code>nullptr</code>。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 13 建树 ===================== -->
+<section class="slide" data-sec="2">
+ <h1><span class="no">9.</span>一个一个插入，就建出一棵搜索树</h1>
+ <div class="sub">插入顺序：5，3，7，2，4，6，8</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div class="lbl ink" style="left:0;top:12px">待插入</div>
+   <div class="bx node small" style="left:110px;top:0;width:54px;height:54px" data-c="1:cur;2:done">5</div>
+   <div class="bx node small" style="left:174px;top:0;width:54px;height:54px" data-c="2:cur;3:done">3</div>
+   <div class="bx node small" style="left:238px;top:0;width:54px;height:54px" data-c="3:cur;4:done">7</div>
+   <div class="bx node small" style="left:302px;top:0;width:54px;height:54px" data-c="4:cur;5:done">2</div>
+   <div class="bx node small" style="left:366px;top:0;width:54px;height:54px" data-c="5:cur;6:done">4</div>
+   <div class="bx node small" style="left:430px;top:0;width:54px;height:54px" data-c="6:cur;7:done">6</div>
+   <div class="bx node small" style="left:494px;top:0;width:54px;height:54px" data-c="7:cur">8</div>
+   <div style="position:absolute;inset:0" data-tree='{"v":[5,3,7,2,4,6,8],"w":720,"x0":0,"top":140,"gap":140,"r":64,
+     "s":{"0":"1","1":"2","2":"3","3":"4","4":"5","5":"6","6":"7"},"es":{"1":"2","2":"3","3":"4","4":"5","5":"6","6":"7"},
+     "c":{"0":"1:cur;2:","1":"2:cur;3:","2":"3:cur;4:","3":"4:cur;5:","4":"5:cur;6:","5":"6:cur;7:","6":"7:cur"}}'></div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">从一棵空树开始，按顺序插入 7 个数。</div>
+    <div class="nt" data-s="1-1">5：树是空的，5 就是根。</div>
+    <div class="nt" data-s="2-2">3：比 5 小，挂到 5 的左边。</div>
+    <div class="nt" data-s="3-3">7：比 5 大，挂到右边。</div>
+    <div class="nt" data-s="4-4">2：比 5 小往左，比 3 小往左。</div>
+    <div class="nt" data-s="5-5">4：比 5 小往左，比 3 大往右。</div>
+    <div class="nt" data-s="6-6">6：比 5 大往右，比 7 小往左。</div>
+    <div class="nt" data-s="7-7">8：比 5 大往右，比 7 大往右。<br>得到一棵 3 层的满二叉树，很矮。<br>插入顺序不同，树的形状也不同。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 14 退化 ===================== -->
+<section class="slide" data-sec="2">
+ <h1><span class="no">10.</span>如果按从小到大的顺序插入呢？</h1>
+ <div class="sub">插入顺序：1，2，3，4，5</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <svg class="wires"><g class="rg">
+    <line class="w" x1="128" y1="80" x2="222" y2="158" data-s="2"/><line class="w" x1="258" y1="180" x2="352" y2="258" data-s="3"/>
+    <line class="w" x1="388" y1="280" x2="482" y2="358" data-s="4"/><line class="w" x1="518" y1="380" x2="612" y2="458" data-s="5"/></g></svg>
+   <div class="bx node" style="left:70px;top:30px;width:64px;height:64px" data-s="1" data-c="1:cur;2:">1</div>
+   <div class="bx node" style="left:200px;top:130px;width:64px;height:64px" data-s="2" data-c="2:cur;3:">2</div>
+   <div class="bx node" style="left:330px;top:230px;width:64px;height:64px" data-s="3" data-c="3:cur;4:">3</div>
+   <div class="bx node" style="left:460px;top:330px;width:64px;height:64px" data-s="4" data-c="4:cur;5:">4</div>
+   <div class="bx node hot" style="left:590px;top:430px;width:64px;height:64px" data-s="5">5</div>
+   <div class="lbl red big" style="left:640px;top:120px" data-s="5">每个节点都只有右孩子</div>
+   <div class="lbl red big" style="left:640px;top:170px" data-s="5">= 一条链表，5 层</div>
+   <div class="lbl ink" style="left:640px;top:240px" data-s="6">找 5：要走 5 步 → O(n)</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">如果数据本来就是排好序的，一个个插进去，会怎么样？</div>
+    <div class="nt" data-s="1-1">1 是根。</div>
+    <div class="nt" data-s="2-2">2 比 1 大，挂到右边。</div>
+    <div class="nt" data-s="3-3">3 比 1 大、比 2 大，一路往右。</div>
+    <div class="nt" data-s="4-4">4 还是一路往右。</div>
+    <div class="nt" data-s="5-5">5 也一样。<br>树<b>退化</b>成了一条链表，就是昨天说的“斜树”。</div>
+    <div class="nt" data-s="6-6">这时查找要从头走到尾，又回到了 O(n)。<br>搜索树快不快，取决于<b>树有多高</b>。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 15 删除：三种情况 ===================== -->
+<section class="slide" data-sec="3">
+ <h1><span class="no">11.</span>删除：要删的节点有几个孩子？</h1>
+ <div class="sub">先像查找一样找到它，再分三种情况处理</div>
+ <div class="bd plain">
+  <div class="rows">
+   <div class="row" data-s="1" data-c="1:now;2:"><div class="num">0 个</div><div><div class="tag">叶子</div><h3>直接删掉</h3><p>它下面没东西，删了不影响别人</p></div></div>
+   <div class="row" data-s="2" data-c="2:now;3:"><div class="num">1 个</div><div><div class="tag">只有一边</div><h3>让唯一的孩子顶上来</h3><p>孩子带着它下面的整棵子树，接到被删节点的位置</p></div></div>
+   <div class="row" data-s="3" data-c="3:now"><div class="num">2 个</div><div><div class="tag">左右都有</div><h3>找一个“接班人”替它</h3><p>接班人 = 右子树里最小的那个，叫“后继”</p></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 16 删叶子 & 一个孩子 ===================== -->
+<section class="slide" data-sec="3">
+ <h1><span class="no">12.</span>情况一和情况二：删 1，删 10</h1>
+ <div class="sub">叶子直接删；只有一个孩子，就让孩子顶上来</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[8,3,10,1,6,null,14,null,null,4,7,null,null,13],"w":800,"x0":0,"top":45,"gap":115,"r":60,
+     "c":{"3":"1:hot","2":"3:hot","6":"3:wait;4:done","13":"3:wait;4:done"},
+     "s":{"3":"0-1","2":"0-3"},"es":{"3":"0-1","13":"0-3"},
+     "p":{"6":"4:570,130","13":"4:670,245"}}'></div>
+   <div class="lbl red" style="left:0;top:340px" data-s="1-1">叶子：直接删</div>
+   <div class="lbl ink" style="left:0;top:340px" data-s="2-">1 删掉了</div>
+   <div class="lbl red" style="left:640px;top:80px" data-s="3-3">10 只有一个孩子</div>
+   <div class="lbl green" style="left:640px;top:80px" data-s="4">14 带着 13 顶上来</div>
+   <div class="lbl green big" style="left:50px;top:450px" data-s="5">删完以后，还是左小右大 ✓</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">先删 1，再删 10。</div>
+    <div class="nt" data-s="1-1">1 是叶子，没有孩子。</div>
+    <div class="nt" data-s="2-2">直接删掉：把父亲 3 的左指针设成空就行了。</div>
+    <div class="nt" data-s="3-3">再删 10。10 只有一个右孩子 14，14 下面还有 13。</div>
+    <div class="nt" data-s="4-4">让 14 直接接到 10 原来的位置，13 跟着一起上来。<br>相当于父亲 8 的右指针，改成指向 14。</div>
+    <div class="nt" data-s="5-5">为什么还是对的？14 和 13 本来就在 8 的右边，都比 8 大，换个位置也没问题。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 17 删两个孩子 ===================== -->
+<section class="slide" data-sec="3">
+ <h1><span class="no">13.</span>情况三：删 3，它有两个孩子</h1>
+ <div class="sub">找右子树里最小的数（后继），用它顶替</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[8,3,10,1,6,null,14,null,null,4,7,null,null,13],"w":800,"x0":0,"top":45,"gap":115,"r":60,
+     "c":{"1":"1:hot","4":"2:wait;3:","9":"2:cur;3:done"},
+     "s":{"1":"0-2"},"es":{"9":"0-2"},
+     "ec":{"4":"2:red;3:","9":"2:red"},
+     "p":{"9":"3:170,130"}}'></div>
+   <div class="lbl red" style="left:0;top:60px" data-s="1-1">3 左右都有孩子</div>
+   <div class="lbl red" style="left:150px;top:430px" data-s="2-2">↑ 先往右到 6，再一路往左：4</div>
+   <div class="lbl green" style="left:0;top:60px" data-s="3-">4 顶替了 3 的位置</div>
+   <div class="lbl green big" style="left:0;top:450px" data-s="4">左边 1 &lt; 4，右边 6、7 &gt; 4，还是左小右大 ✓</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">3 有两个孩子：左边 1，右边 6。删掉 3 以后，谁来坐这个位置？</div>
+    <div class="nt" data-s="1-1">新来的数，必须比左边的都大，比右边的都小。<br>谁满足？<b>右子树里最小的那个</b>。</div>
+    <div class="nt" data-s="2-2">怎么找右子树里最小的？<br>先往右走一步到 6，然后<b>一路往左走到底</b>：4。<br>4 叫 3 的“后继”：比 3 大的数里最小的。</div>
+    <div class="nt" data-s="3-3">把 4 放到 3 的位置，再把原来那个 4 从右子树里删掉。<br>原来的 4 最多只有右孩子，删它就是情况一或二。</div>
+    <div class="nt" data-s="4-4">检查一下：1 比 4 小，6、7 比 4 大。<span class="g">规矩还在。</span></div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 18 删除代码 ===================== -->
+<section class="slide" data-sec="3">
+ <h1><span class="no">14.</span>代码：删除搜索树中的节点</h1>
+ <div class="sub">LeetCode 450 · 中等。今天最长的一段代码，分块看</div>
+ <div class="bd"><div class="split wide">
+  <div class="codebox" data-code="del" data-langs="py,java" data-hl="0:def;1:base/y;2:go;3:one;4:two/p;5:copy/p;6:ret/g" style="--fs:18px"></div>
+  <aside class="note"><div class="k">这一部分</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">函数 <code>deleteNode</code>：从以 <code>root</code> 为根的树里删掉 <code>key</code>，返回删完后的根。</div>
+    <div class="nt" data-s="1-1">走到空了：没找到要删的数，返回空。</div>
+    <div class="nt" data-s="2-2">先找：比当前小去左边删，比当前大去右边删。<br>删完把子树接回来，和插入一样。</div>
+    <div class="nt" data-s="3-3">找到了。左边空：返回右孩子顶上来；右边空：返回左孩子。<br>叶子两边都空，返回的是空：<b>情况一也包含在这里</b>。</div>
+    <div class="nt" data-s="4-4">两个孩子都有：从右孩子出发，一路往左，找到后继 <code>succ</code>。</div>
+    <div class="nt" data-s="5-5">把后继的值抄过来，再去右子树里把后继删掉。</div>
+    <div class="nt" data-s="6-6">返回当前的根。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<section class="slide" data-sec="3">
+ <h1><span class="no">14.</span>代码：删除搜索树中的节点 · C++ 版</h1>
+ <div class="sub">三段结构和上一页一样：先找、找到后分情况、返回根</div>
+ <div class="bd"><div class="split wide">
+  <div class="codebox" data-code="del" data-langs="cpp" style="--fs:18px"></div>
+  <aside class="note"><div class="k">这一部分</div>
+   <div class="stack">
+    <div class="nt">C++ 也一样。严格来说，删掉的节点应该用 <code>delete</code> 释放内存；LeetCode 上一般不要求，我们先不管。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 19 复杂度 ===================== -->
+<section class="slide" data-sec="4">
+ <h1><span class="no">15.</span>复杂度：一切都取决于树高 h</h1>
+ <div class="sub">查找、插入、删除，都是从根往下走一条路</div>
+ <div class="bd">
+  <table class="t">
+   <tr><th style="width:28%">操作</th><th style="width:24%">一般情况</th><th style="width:24%">树很平衡</th><th>树退化成链</th></tr>
+   <tr data-s="1"><td>查找</td><td class="mono">O(h)</td><td class="mono g">O(log n)</td><td class="mono r">O(n)</td></tr>
+   <tr data-s="1"><td>插入</td><td class="mono">O(h)</td><td class="mono g">O(log n)</td><td class="mono r">O(n)</td></tr>
+   <tr data-s="1"><td>删除</td><td class="mono">O(h)</td><td class="mono g">O(log n)</td><td class="mono r">O(n)</td></tr>
+   <tr data-s="2"><td>从小到大输出</td><td class="mono">O(n)</td><td class="mono">O(n)</td><td class="mono">O(n)</td></tr>
+  </table>
+  <div class="note-line" data-s="3" style="margin-top:auto"><span class="lead">关键</span>每走一步下降一层，最多走 h 步。所以要想办法让树<b>保持矮</b>：这就是“平衡”。</div>
+ </div>
+</section>
+
+<!-- ===================== 20 平衡 ===================== -->
+<section class="slide" data-sec="4">
+ <h1><span class="no">16.</span>平衡树：歪了就“转”一下</h1>
+ <div class="sub">了解思想即可，面试很少让你手写</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div class="lbl ink" style="left:20px;top:0">插入 3、2、1 以后</div>
+   <svg class="wires"><g class="rg"><line class="w" x1="180" y1="122" x2="130" y2="192"/><line class="w" x1="110" y1="252" x2="70" y2="322"/></g></svg>
+   <div class="bx node" style="left:160px;top:60px;width:64px;height:64px" data-c="1:hot;2:">3</div>
+   <div class="bx node" style="left:90px;top:190px;width:64px;height:64px">2</div>
+   <div class="bx node" style="left:20px;top:320px;width:64px;height:64px">1</div>
+   <div class="lbl red" style="left:240px;top:70px" data-s="1">左边高 2，右边高 0</div>
+   <div class="lbl red" style="left:240px;top:110px" data-s="1">相差 2：不平衡</div>
+   <div data-s="2">
+    <svg class="wires"><path class="w red" d="M340,250 C420,200 500,200 570,240" marker-end="url(#ahr)"/></svg>
+    <div class="lbl red big" style="left:400px;top:160px">右旋</div>
+    <svg class="wires"><g class="rg"><line class="w" x1="712" y1="122" x2="650" y2="192"/><line class="w" x1="748" y1="122" x2="810" y2="192"/></g></svg>
+    <div class="bx node done" style="left:698px;top:60px;width:64px;height:64px">2</div>
+    <div class="bx node" style="left:600px;top:190px;width:64px;height:64px">1</div>
+    <div class="bx node" style="left:796px;top:190px;width:64px;height:64px">3</div>
+    <div class="lbl green" style="left:620px;top:290px">2 层，左右一样高 ✓</div>
+   </div>
+   <div class="lbl ink" style="left:20px;top:440px" data-s="3">AVL 树：任何节点左右高度差不超过 1</div>
+   <div class="lbl ink" style="left:20px;top:485px" data-s="3">红黑树：规矩宽松一点，Java TreeMap、C++ map 用的就是它</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">按 3、2、1 的顺序插入，树歪到了左边。</div>
+    <div class="nt" data-s="1-1">看根 3：左子树高 2，右子树高 0，<b>差了 2</b>。<br>我们说它“不平衡”了。</div>
+    <div class="nt" data-s="2-2">把 2 提上来当根，3 降下去当 2 的右孩子。<br>这个动作叫<b>旋转</b>，这里是“右旋”。<br>转完以后还是左小右大：1 &lt; 2 &lt; 3。</div>
+    <div class="nt" data-s="3-3">每次插入、删除后检查一下，歪了就转，树高就一直是 O(log n)。<br>这类树叫<b>平衡二叉搜索树</b>。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 21 现成工具 ===================== -->
+<section class="slide" data-sec="4">
+ <h1><span class="no">17.</span>不用自己写：各语言自带的有序集合</h1>
+ <div class="sub">底层是平衡搜索树：增删查都是 O(log n)，而且自动排好序</div>
+ <div class="bd"><div class="split wide">
+  <div class="codebox" data-code="lib" data-hl="0:imp;1:make;2:add;3:order/g;4:find;5:del;6:extra/p" style="--fs:20px;align-self:start"></div>
+  <aside class="note"><div class="k">这一部分</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">Java 有 <code>TreeSet</code> / <code>TreeMap</code>，C++ 有 <code>set</code> / <code>map</code>。<br>Python 标准库<b>没有</b>，常用第三方库 sortedcontainers（刷 LeetCode 可以直接用）。</div>
+    <div class="nt" data-s="1-1">放进几个数，建一个有序集合。</div>
+    <div class="nt" data-s="2-2">插入 6，O(log n)。</div>
+    <div class="nt" data-s="3-3">遍历出来<b>自动是从小到大</b>，就是中序遍历。</div>
+    <div class="nt" data-s="4-4">查一个数在不在。</div>
+    <div class="nt" data-s="5-5">删除 3。</div>
+    <div class="nt" data-s="6-6">哈希表做不到的事：找“大于等于 7 的最小的数”。<br>有序，才能回答这种问题。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 22 验证 BST ===================== -->
+<section class="slide" data-sec="4">
+ <h1><span class="no">18.</span>经典题：验证二叉搜索树</h1>
+ <div class="sub">LeetCode 98：例子 [5, 1, 7, null, null, 4, 8]</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[5,1,7,null,null,4,8],"w":700,"x0":40,"top":50,"gap":150,"r":64,
+     "c":{"0":"1:done","1":"1:done","2":"1:done","5":"1:done;2:hot","6":"1:done"}}'></div>
+   <div class="lbl green" style="left:0;top:20px" data-s="1-1">只比父子：全都 ✓</div>
+   <div class="lbl red big" style="left:300px;top:420px" data-s="2-2">4 在 5 的右子树，却比 5 小 ✗</div>
+   <div class="lbl math" style="left:440px;top:30px" data-s="3">(−∞, +∞)</div>
+   <div class="lbl math" style="left:60px;top:250px" data-s="3">(−∞, 5)</div>
+   <div class="lbl math" style="left:610px;top:180px" data-s="3">(5, +∞)</div>
+   <div class="lbl math" style="left:300px;top:390px;color:var(--red);font-weight:700" data-s="3">(5, 7) ✗</div>
+   <div class="lbl math" style="left:590px;top:390px" data-s="3">(7, +∞)</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">题目：给一棵二叉树，判断它是不是二叉搜索树。</div>
+    <div class="nt" data-s="1-1">如果只检查“左孩子比我小、右孩子比我大”：1 &lt; 5，7 &gt; 5，4 &lt; 7，8 &gt; 7，全对。</div>
+    <div class="nt" data-s="2-2">但 4 在 5 的右子树里，必须比 5 大。<br>这就是前面说的坑。</div>
+    <div class="nt" data-s="3-3">正确做法：<b>带着范围往下走</b>。<br>根可以是任何数；往左走，上界变成父亲；往右走，下界变成父亲。<br>4 必须在 (5, 7) 之间，不满足。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 23 验证代码 ===================== -->
+<section class="slide" data-sec="4">
+ <h1><span class="no">19.</span>代码：验证二叉搜索树</h1>
+ <div class="sub">LeetCode 98 · 中等。low 是下界，high 是上界</div>
+ <div class="bd"><div class="split wide">
+  <div class="codebox" data-code="valid" data-hl="0:def;1:base/y;2:cmp/p;3:rec;4:start/g" style="--fs:21px;align-self:start"></div>
+  <aside class="note"><div class="k">这一部分</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">写一个帮手函数 <code>check(node, low, high)</code>：<br>检查这棵子树里的数，是不是全都在 low 和 high 之间。</div>
+    <div class="nt" data-s="1-1">空树：没有数，当然满足，返回真。</div>
+    <div class="nt" data-s="2-2">当前的值不在范围里（注意是严格大于、严格小于），返回假。</div>
+    <div class="nt" data-s="3-3">往左走：上界变成当前值；往右走：下界变成当前值。<br>两边都满足才行。</div>
+    <div class="nt" data-s="4-4">从根开始，范围是负无穷到正无穷。<br>另一种做法：中序遍历，检查是不是严格递增。Java 和 C++ 用 long，防止节点值正好是 int 的最大、最小值。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 24 LCA 动画 ===================== -->
+<section class="slide" data-sec="4">
+ <h1><span class="no">20.</span>经典题：搜索树的最近公共祖先</h1>
+ <div class="sub">LeetCode 235：找 3 和 5 的最近公共祖先</div>
+ <div class="bd"><div class="split">
+  <div class="col"><div class="stage">
+   <div style="position:absolute;inset:0" data-tree='{"v":[6,2,8,0,4,7,9,null,null,3,5],"w":800,"x0":0,"top":45,"gap":115,"r":60,
+     "cls":{"9":"yel","10":"yel"},
+     "c":{"0":"1:cur;2:wait","1":"2:cur;3:wait","4":"3:done"},
+     "ec":{"1":"2:red","4":"3:red"}}'></div>
+   <div class="lbl red" style="left:450px;top:2px" data-s="1-1">3、5 都比 6 小 → 往左</div>
+   <div class="lbl red" style="left:0;top:30px" data-s="2-2">3、5 都比 2 大 → 往右</div>
+   <div class="lbl green big" style="left:200px;top:450px" data-s="3">3 &lt; 4 &lt; 5：分岔了，答案就是 4</div>
+  </div></div>
+  <aside class="note"><div class="k">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0"><b>祖先</b>：从根走到某个节点，路上经过的节点（包括它自己）。<br>3 和 5 的<b>公共祖先</b>里，离它们最近的那个，就是答案。</div>
+    <div class="nt" data-s="1-1">从根 6 开始：3 和 5 都比 6 小，它们都在左边，往左走。</div>
+    <div class="nt" data-s="2-2">到 2：3 和 5 都比 2 大，都在右边，往右走。</div>
+    <div class="nt" data-s="3-3">到 4：3 比 4 小，5 比 4 大，一个在左一个在右，<b>在这里分岔</b>。<br>所以答案是 4。<br>如果有一个就等于当前节点，答案也是当前节点。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 25 LCA 代码 ===================== -->
+<section class="slide" data-sec="4">
+ <h1><span class="no">21.</span>代码：搜索树的最近公共祖先</h1>
+ <div class="sub">LeetCode 235 · 中等。p、q 是两个节点</div>
+ <div class="bd"><div class="split wide">
+  <div class="codebox" data-code="lca" data-hl="0:def;1:loop;2:left;3:right;4:ans/g" style="--fs:19px;align-self:start"></div>
+  <aside class="note"><div class="k">这一部分</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">从根出发，变量 <code>node</code> 表示当前走到哪里。</div>
+    <div class="nt" data-s="1-1">一直往下走。</div>
+    <div class="nt" data-s="2-2">两个都比当前小：都在左边，往左走。</div>
+    <div class="nt" data-s="3-3">两个都比当前大：都在右边，往右走。</div>
+    <div class="nt" data-s="4-4">其他情况：一左一右，或者有一个就是当前节点，答案就是 <code>node</code>。<br>只走一条路，时间 O(h)。</div>
+   </div>
+  </aside>
+ </div></div>
+</section>
+
+<!-- ===================== 26 对比 ===================== -->
+<section class="slide" data-sec="4">
+ <h1><span class="no">22.</span>放在一起比一比：什么时候用搜索树？</h1>
+ <div class="sub">n 个数，h 是树高</div>
+ <div class="bd">
+  <table class="t">
+   <tr><th style="width:24%">结构</th><th style="width:15%">查找</th><th style="width:15%">插入</th><th style="width:15%">删除</th><th>有序？</th></tr>
+   <tr data-s="1"><td>有序数组</td><td class="mono g">O(log n)</td><td class="mono r">O(n)</td><td class="mono r">O(n)</td><td>有序</td></tr>
+   <tr data-s="1"><td>链表</td><td class="mono r">O(n)</td><td class="mono">O(1)*</td><td class="mono">O(1)*</td><td>无序（* 已经找到位置时）</td></tr>
+   <tr data-s="2"><td>哈希表</td><td class="mono g">O(1)</td><td class="mono g">O(1)</td><td class="mono g">O(1)</td><td class="r">无序：不能按大小找</td></tr>
+   <tr data-s="3"><td>平衡搜索树</td><td class="mono g">O(log n)</td><td class="mono g">O(log n)</td><td class="mono g">O(log n)</td><td class="g">有序：中序遍历、找前后邻居</td></tr>
+  </table>
+  <div class="note-line" data-s="4" style="margin-top:auto"><span class="lead">口诀</span>只问“在不在” → 哈希表；还要问“比它大的最小是谁”、要按顺序输出 → 搜索树。</div>
+ </div>
+</section>
+
+<!-- ===================== 27 小结 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>今天学了什么</h1>
+ <div class="sub">三句话带走</div>
+ <div class="bd plain">
+  <div class="rows" style="margin:0">
+   <div class="row now"><div class="num">01</div><div><h3>二叉搜索树：左子树全比我小，右子树全比我大</h3><p>每个节点都成立；所以中序遍历出来，从小到大。</p></div></div>
+   <div class="row now" data-s="1"><div class="num">02</div><div><h3>增删查：顺着“左小右大”往下走一条路</h3><p>插入挂成新叶子；删除分 0、1、2 个孩子，两个孩子找右子树最小的后继。</p></div></div>
+   <div class="row now" data-s="2"><div class="num">03</div><div><h3>快不快看树高：平衡时 O(log n)，退化时 O(n)</h3><p>平时直接用 TreeMap / std::map；判断题记得带着上下界往下走。</p></div></div>
+  </div>
+  <div class="note-line" style="margin-top:24px" data-s="3"><span class="lead">下一天</span>Day 12 堆：一棵用数组存的完全二叉树，专门用来随时拿出最大（或最小）的那个数。</div>
+ </div>
+</section>
+
+<!-- ===================== 28-29 题单 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>LeetCode 题单 · 课后必做</h1>
+ <div class="sub">写之前先想：利用“左小右大”，能不能少走一半？</div>
+ <div class="bd">
+  <table class="t">
+   <tr><th style="width:10%">题号</th><th style="width:30%">题目</th><th style="width:12%">难度</th><th>练什么</th></tr>
+   <tr><td class="mono">700</td><td>二叉搜索树中的搜索</td><td class="lv">简单</td><td>小往左，大往右</td></tr>
+   <tr><td class="mono">701</td><td>二叉搜索树中的插入操作</td><td class="lv m">中等</td><td>走到空位，挂成新叶子</td></tr>
+   <tr><td class="mono">450</td><td>删除二叉搜索树中的节点</td><td class="lv m">中等</td><td>0 / 1 / 2 个孩子三种情况</td></tr>
+   <tr><td class="mono">98</td><td>验证二叉搜索树</td><td class="lv m">中等</td><td>带着上下界往下走</td></tr>
+   <tr><td class="mono">230</td><td>二叉搜索树中第 K 小的元素</td><td class="lv m">中等</td><td>中序遍历，数到第 k 个</td></tr>
+   <tr><td class="mono">235</td><td>二叉搜索树的最近公共祖先</td><td class="lv m">中等</td><td>找分岔的地方</td></tr>
+  </table>
+ </div>
+</section>
+
+<section class="slide" data-sec="5">
+ <h1>LeetCode 题单 · 课后拓展</h1>
+ <div class="sub">有余力再做；做不出来不要紧，先把必做题吃透</div>
+ <div class="bd">
+  <table class="t">
+   <tr><th style="width:10%">题号</th><th style="width:30%">题目</th><th style="width:12%">难度</th><th>练什么</th></tr>
+   <tr><td class="mono">108</td><td>将有序数组转换为二叉搜索树</td><td class="lv">简单</td><td>取中间当根，左右递归：天然平衡</td></tr>
+   <tr><td class="mono">530</td><td>二叉搜索树的最小绝对差</td><td class="lv">简单</td><td>中序遍历，比较相邻两个数</td></tr>
+   <tr><td class="mono">501</td><td>二叉搜索树中的众数</td><td class="lv">简单</td><td>中序遍历，相同的数会挨在一起</td></tr>
+   <tr><td class="mono">669</td><td>修剪二叉搜索树</td><td class="lv m">中等</td><td>太小去右边找，太大去左边找</td></tr>
+   <tr><td class="mono">538</td><td>把二叉搜索树转换为累加树</td><td class="lv m">中等</td><td>反着中序：右、根、左</td></tr>
+   <tr><td class="mono">1382</td><td>将二叉搜索树变平衡</td><td class="lv m">中等</td><td>中序得到有序数组，再用 108 的方法重建</td></tr>
+  </table>
+ </div>
+</section>
+
+<script>
+const CFG={day:'11',title:'搜索树',tag:'BINARY SEARCH TREES',secs:['搜索树的规矩','查找与插入','删除','平衡与应用','LeetCode']};
+const CODE={
+search:{py:`
+def searchBST(root, val):                  ¦def
+    node = root                            ¦loop
+    while node:                            ¦loop
+        if val == node.val:                ¦found
+            return node                    ¦found
+        if val < node.val:                 ¦left
+            node = node.left               ¦left
+        else:                              ¦right
+            node = node.right              ¦right
+    return None                            ¦none`,
+java:`
+public TreeNode searchBST(TreeNode root, int val) {   ¦def
+    TreeNode node = root;                             ¦loop
+    while (node != null) {                            ¦loop
+        if (val == node.val) return node;             ¦found
+        if (val < node.val) node = node.left;         ¦left
+        else node = node.right;                       ¦right
+    }
+    return null;                                      ¦none
+}`,
+cpp:`
+TreeNode* searchBST(TreeNode* root, int val) {    ¦def
+    TreeNode* node = root;                        ¦loop
+    while (node != nullptr) {                     ¦loop
+        if (val == node->val) return node;        ¦found
+        if (val < node->val) node = node->left;   ¦left
+        else node = node->right;                  ¦right
+    }
+    return nullptr;                               ¦none
+}`},
+
+insert:{py:`
+def insertIntoBST(root, val):                          ¦def
+    if root is None:                                   ¦base
+        return TreeNode(val)                           ¦base
+    if val < root.val:                                 ¦left
+        root.left = insertIntoBST(root.left, val)      ¦left
+    else:                                              ¦right
+        root.right = insertIntoBST(root.right, val)    ¦right
+    return root                                        ¦ret`,
+java:`
+public TreeNode insertIntoBST(TreeNode root, int val) {   ¦def
+    if (root == null) return new TreeNode(val);           ¦base
+    if (val < root.val)                                   ¦left
+        root.left = insertIntoBST(root.left, val);        ¦left
+    else                                                  ¦right
+        root.right = insertIntoBST(root.right, val);      ¦right
+    return root;                                          ¦ret
+}`,
+cpp:`
+TreeNode* insertIntoBST(TreeNode* root, int val) {      ¦def
+    if (root == nullptr) return new TreeNode(val);      ¦base
+    if (val < root->val)                                ¦left
+        root->left = insertIntoBST(root->left, val);    ¦left
+    else                                                ¦right
+        root->right = insertIntoBST(root->right, val);  ¦right
+    return root;                                        ¦ret
+}`},
+
+del:{py:`
+def deleteNode(root, key):                             ¦def
+    if root is None:                                   ¦base
+        return None                                    ¦base
+    if key < root.val:                                 ¦go
+        root.left = deleteNode(root.left, key)         ¦go
+    elif key > root.val:                               ¦go
+        root.right = deleteNode(root.right, key)       ¦go
+    else:                      # 找到了                ¦one
+        if root.left is None:                          ¦one
+            return root.right                          ¦one
+        if root.right is None:                         ¦one
+            return root.left                           ¦one
+        succ = root.right      # 两个孩子：找后继      ¦two
+        while succ.left:                               ¦two
+            succ = succ.left                           ¦two
+        root.val = succ.val                            ¦copy
+        root.right = deleteNode(root.right, succ.val)  ¦copy
+    return root                                        ¦ret`,
+java:`
+public TreeNode deleteNode(TreeNode root, int key) {      ¦def
+    if (root == null) return null;                        ¦base
+    if (key < root.val) {                                 ¦go
+        root.left = deleteNode(root.left, key);           ¦go
+    } else if (key > root.val) {                          ¦go
+        root.right = deleteNode(root.right, key);         ¦go
+    } else {                       // 找到了              ¦one
+        if (root.left == null) return root.right;         ¦one
+        if (root.right == null) return root.left;         ¦one
+        TreeNode succ = root.right;   // 找后继           ¦two
+        while (succ.left != null) succ = succ.left;       ¦two
+        root.val = succ.val;                              ¦copy
+        root.right = deleteNode(root.right, succ.val);    ¦copy
+    }
+    return root;                                          ¦ret
+}`,
+cpp:`
+TreeNode* deleteNode(TreeNode* root, int key) {           ¦def
+    if (root == nullptr) return nullptr;                  ¦base
+    if (key < root->val) {                                ¦go
+        root->left = deleteNode(root->left, key);         ¦go
+    } else if (key > root->val) {                         ¦go
+        root->right = deleteNode(root->right, key);       ¦go
+    } else {                       // 找到了              ¦one
+        if (root->left == nullptr) return root->right;    ¦one
+        if (root->right == nullptr) return root->left;    ¦one
+        TreeNode* succ = root->right;   // 找后继         ¦two
+        while (succ->left != nullptr) succ = succ->left;  ¦two
+        root->val = succ->val;                            ¦copy
+        root->right = deleteNode(root->right, succ->val); ¦copy
+    }
+    return root;                                          ¦ret
+}`},
+
+lib:{py:`
+# 先安装第三方库：pip install sortedcontainers   ¦imp
+from sortedcontainers import SortedList          ¦imp
+
+s = SortedList([8, 3, 10, 1])                    ¦make
+s.add(6)                                         ¦add
+print(list(s))         # [1, 3, 6, 8, 10]        ¦order
+print(6 in s)          # True                    ¦find
+s.remove(3)                                      ¦del
+i = s.bisect_left(7)   # 第一个 >= 7 的位置      ¦extra
+print(s[i])            # 8                       ¦extra`,
+java:`
+import java.util.*;                                          ¦imp
+
+TreeSet<Integer> s = new TreeSet<>(List.of(8, 3, 10, 1));   ¦make
+s.add(6);                                                   ¦add
+System.out.println(s);              // [1, 3, 6, 8, 10]     ¦order
+System.out.println(s.contains(6));  // true                 ¦find
+s.remove(3);                                                ¦del
+System.out.println(s.ceiling(7));   // 8：>= 7 的最小值     ¦extra`,
+cpp:`
+#include <iostream>                                  ¦imp
+#include <set>                                       ¦imp
+using namespace std;                                 ¦imp
+
+set<int> s = {8, 3, 10, 1};                          ¦make
+s.insert(6);                                         ¦add
+for (int x : s) cout << x << " ";   // 1 3 6 8 10    ¦order
+cout << s.count(6);                 // 1：存在       ¦find
+s.erase(3);                                          ¦del
+cout << *s.lower_bound(7);          // 8：>= 7 的最小值   ¦extra`},
+
+valid:{py:`
+def isValidBST(root):                                   ¦start
+    def check(node, low, high):                         ¦def
+        if node is None:                                ¦base
+            return True                                 ¦base
+        if not (low < node.val < high):                 ¦cmp
+            return False                                ¦cmp
+        return (check(node.left, low, node.val) and     ¦rec
+                check(node.right, node.val, high))      ¦rec
+    return check(root, float('-inf'), float('inf'))     ¦start`,
+java:`
+public boolean isValidBST(TreeNode root) {                     ¦start
+    return check(root, Long.MIN_VALUE, Long.MAX_VALUE);        ¦start
+}
+
+boolean check(TreeNode node, long low, long high) {            ¦def
+    if (node == null) return true;                             ¦base
+    if (node.val <= low || node.val >= high) return false;     ¦cmp
+    return check(node.left, low, node.val)                     ¦rec
+        && check(node.right, node.val, high);                  ¦rec
+}`,
+cpp:`
+bool check(TreeNode* node, long long low, long long high) {    ¦def
+    if (node == nullptr) return true;                          ¦base
+    if (node->val <= low || node->val >= high) return false;   ¦cmp
+    return check(node->left, low, node->val)                   ¦rec
+        && check(node->right, node->val, high);                ¦rec
+}
+
+bool isValidBST(TreeNode* root) {                              ¦start
+    return check(root, LLONG_MIN, LLONG_MAX);                  ¦start
+}`},
+
+lca:{py:`
+def lowestCommonAncestor(root, p, q):                    ¦def
+    node = root                                          ¦def
+    while node:                                          ¦loop
+        if p.val < node.val and q.val < node.val:        ¦left
+            node = node.left                             ¦left
+        elif p.val > node.val and q.val > node.val:      ¦right
+            node = node.right                            ¦right
+        else:                                            ¦ans
+            return node                                  ¦ans`,
+java:`
+public TreeNode lowestCommonAncestor(TreeNode root, TreeNode p, TreeNode q) {   ¦def
+    TreeNode node = root;                                                       ¦def
+    while (node != null) {                                                      ¦loop
+        if (p.val < node.val && q.val < node.val) node = node.left;             ¦left
+        else if (p.val > node.val && q.val > node.val) node = node.right;       ¦right
+        else return node;                                                       ¦ans
+    }
+    return null;
+}`,
+cpp:`
+TreeNode* lowestCommonAncestor(TreeNode* root, TreeNode* p, TreeNode* q) {   ¦def
+    TreeNode* node = root;                                                   ¦def
+    while (node != nullptr) {                                                ¦loop
+        if (p->val < node->val && q->val < node->val) node = node->left;     ¦left
+        else if (p->val > node->val && q->val > node->val) node = node->right;  ¦right
+        else return node;                                                    ¦ans
+    }
+    return nullptr;
+}`}
+};
+
+</script>
+<div class="overlay" id="ov"><h2>全部页面（点击跳转，按 O 或 Esc 关闭）</h2><div class="ovgrid"></div></div>
+<div class="overlay" id="help"><h2>演示快捷键</h2><div class="keys">
+<kbd>→ / ↓ / 空格 / PageDown / 单击</kbd><span>下一步（翻页笔的“下一页”也可以）</span>
+<kbd>← / ↑ / PageUp</kbd><span>上一步</span>
+<kbd>R</kbd><span>本页动画从头重播</span>
+<kbd>O</kbd><span>页面总览，点击跳转</span>
+<kbd>F</kbd><span>全屏 / 退出全屏</span>
+<kbd>B 或 .</kbd><span>黑屏（再按一次恢复）</span>
+<kbd>Home / End</kbd><span>第一页 / 最后一页</span>
+<kbd>H 或 ?</kbd><span>打开 / 关闭这张说明</span>
+</div><p style="font-size:22px;color:#77736b;margin-top:30px">右下角的小圆点表示本页还剩几步动画；刷新页面会停在原来的位置。</p></div>
+<div id="black"></div>
+</main></div>
+<script>
+(function(){
+const deck=document.getElementById('deck');
+const slides=[...deck.querySelectorAll('.slide')];
+const LANGS=[['py','Python'],['java','Java'],['cpp','C++']];
+let page=0, step=0;
+let lang=(function(){try{return localStorage.getItem('dsa-lang')||'py'}catch(e){return 'py'}})();
+document.title=`25天算法必修课 · Day ${CFG.day} · ${CFG.title}`;
+deck.querySelector('#top .day').textContent=`DSA / ${CFG.day}`;
+deck.querySelector('#foot .tagline').textContent=`25天算法必修课 · Lesson ${CFG.day} · ${CFG.title}`;
+
+/* ---------- course map ---------- */
+const MAP=[
+ [['阶段一','基础数据结构',['线性表与数组','链表','栈','队列','字符串','哈希表'],1],
+  ['阶段二','查找与排序',['查找算法','排序算法','递归与分治'],7],
+  ['阶段三','非线性数据结构',['树与二叉树','搜索树','堆','字典树','图'],10]],
+ [['阶段四','常用算法技巧',['双指针','滑动窗口','前缀和与差分'],15],
+  ['阶段五','核心算法思想',['回溯算法','贪心算法','动态规划','位运算'],18],
+  ['阶段六','高级数据结构与算法',['并查集','图论进阶','高级数据结构','高级算法'],22]]];
+const TODAY=+CFG.day;
+deck.querySelectorAll('[data-map]').forEach(m=>{
+  m.innerHTML=MAP[+m.dataset.map].map(([si,h,ls,start])=>`<div class="stg"><div class="si">${si}</div><h2>${h}</h2>${
+    ls.map((t,i)=>{const no=start+i;const c=no<TODAY?'past':no===TODAY?'today':'';
+      return `<div class="les ${c}"><span class="no">${String(no).padStart(2,'0')}</span><span>${t}</span><span class="chip"></span></div>`}).join('')}</div>`).join('');
+});
+
+/* ---------- 树：按层序数组自动画（null 表示空位） ----------
+   data-tree = {v:[...], w, x0, top, gap, r,
+     c:{下标:"data-c"}, s:{下标:"data-s"}, p:{下标:"data-p"}, ec:{子下标:"data-c"}, es:{子下标:"data-s"},
+     trav:"pre|in|post|level", start:第几步开始, out:{x,y,w,gap} 输出条 } */
+function treePos(o,i){const L=Math.floor(Math.log2(i+1)),k=i-(2**L-1),n=2**L;return [o.x0+(k+.5)*o.w/n,o.top+L*o.gap]}
+function travFrames(o){
+  const v=o.v,ok=i=>i<v.length&&v[i]!=null,fr=[];const out=[];const stack=[];
+  if(o.trav==='level'){let q=[0];while(q.length){const i=q.shift();out.push(i);const nq=[...q];if(ok(2*i+1))nq.push(2*i+1);if(ok(2*i+2))nq.push(2*i+2);fr.push({cur:i,wait:nq.slice(),out:out.length});q=nq}return {fr,order:out}}
+  function go(i){if(!ok(i))return;stack.push(i);
+    if(o.trav==='pre'){out.push(i);fr.push({cur:i,wait:stack.slice(0,-1),out:out.length})}
+    go(2*i+1);
+    if(o.trav==='in'){out.push(i);fr.push({cur:i,wait:stack.slice(0,-1),out:out.length})}
+    go(2*i+2);
+    if(o.trav==='post'){out.push(i);fr.push({cur:i,wait:stack.slice(0,-1),out:out.length})}
+    stack.pop()}
+  go(0);return {fr,order:out};
+}
+/* 一条弯箭头：两端按半径缩进，bend 为正 = 往行进方向右手边弯；给 away 时自动弯向远离该点的一侧 */
+const ARM={walk:'ahb',green:'ahg',red:'ahr',hint:'ahk'};
+function arrowPath(ax,ay,bx,by,{r=0,r2,bend,away,cls='walk',s,both}={}){
+  const d=Math.hypot(bx-ax,by-ay),mx=(ax+bx)/2,my=(ay+by)/2,nx=-(by-ay)/d,ny=(bx-ax)/d;
+  if(bend==null){bend=Math.min(.28*d,60);if(away){const p=Math.hypot(mx+nx*bend-away[0],my+ny*bend-away[1]),q=Math.hypot(mx-nx*bend-away[0],my-ny*bend-away[1]);if(q>p)bend=-bend}}
+  const qx=mx+nx*bend,qy=my+ny*bend,cut=(px,py,rr)=>{const l=Math.hypot(qx-px,qy-py)||1;return [px+(qx-px)/l*rr,py+(qy-py)/l*rr]};
+  const [sx,sy]=cut(ax,ay,r),[ex,ey]=cut(bx,by,r2==null?r:r2),m=ARM[cls.split(' ')[0]]||'ahk';
+  return `<path class="w draw ${cls}" d="M${sx.toFixed(1)},${sy.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}" marker-end="url(#${m})"${both?` marker-start="url(#${m})"`:''}${s!=null?` data-s="${s}"`:''}/>`}
+function buildTree(el){
+  const o=Object.assign({w:1000,x0:0,top:40,gap:110,r:66,c:{},s:{},p:{},ec:{},es:{}},JSON.parse(el.dataset.tree));
+  const v=o.v;let svg='',nodes='';
+  if(o.trav){const {fr,order}=travFrames(o);const st=o.start||1;
+    v.forEach((x,i)=>{if(x==null)return;const parts=[];fr.forEach((f,k)=>{const done=order.slice(0,f.out).includes(i);
+      const cls=f.cur===i?'cur':f.wait.includes(i)?'wait':done?'done':'';parts.push(`${st+k}:${cls}`)});
+      o.c[i]=(o.c[i]?o.c[i]+';':'')+parts.join(';')});
+    if(o.out){const b=o.out;let s='';order.forEach((i,k)=>{s+=`<div class="bx node small" style="left:${b.x+k*(b.gap||70)}px;top:${b.y}px;width:${b.w||56}px;height:${b.w||56}px" data-s="${st+k}" data-c="${st+k}:cur${k<order.length-1?`;${st+k+1}:done`:''}">${v[i]}</div>`});
+      nodes+=s+(b.label?`<div class="lbl ink" style="left:${b.x-(b.lw||130)}px;top:${b.y+12}px">${b.label}</div>`:'')}
+    /* 走向箭头：每一步从上一个访问的节点弯向这一个 */
+    const lv=i=>Math.floor(Math.log2(i+1));
+    if(o.walk!==false)fr.forEach((f,k)=>{if(!k)return;const a=fr[k-1].cur,b=f.cur;
+      if(o.trav==='level'&&lv(b)!==lv(a)&&((b-1)>>1)!==a)return; /* 层序换行时箭头会横穿整棵树，交给队列去讲 */
+      (o.arr=o.arr||[]).push([a,b,`${st+k}-${st+k}`])});
+  }
+  /* 辅助箭头：arr = [[从下标, 到下标, "步骤", "walk|green|red|hint", 弯曲(可选)]] */
+  if(o.arr){const cx0=o.x0+o.w/2,cy0=o.top+o.gap;
+    o.arr.forEach(([a,b,s,cls,bend])=>{const [ax,ay]=treePos(o,a),[bx,by]=treePos(o,b);
+      svg+=arrowPath(ax,ay,bx,by,{r:o.r/2+5,bend,away:[cx0,cy0],cls:cls||'walk',s})})}
+  v.forEach((x,i)=>{if(x==null||i===0)return;const p=(i-1)>>1;if(v[p]==null)return;const [x1,y1]=treePos(o,p),[x2,y2]=treePos(o,i);
+    const d=Math.hypot(x2-x1,y2-y1),rr=o.r/2+2,ux=(x2-x1)/d,uy=(y2-y1)/d;
+    svg+=`<line class="w rg${o.ecls&&o.ecls[i]?' '+o.ecls[i]:''}" x1="${(x1+ux*rr).toFixed(1)}" y1="${(y1+uy*rr).toFixed(1)}" x2="${(x2-ux*rr).toFixed(1)}" y2="${(y2-uy*rr).toFixed(1)}"${o.ec[i]?` data-c="${o.ec[i]}"`:''}${o.es[i]?` data-s="${o.es[i]}"`:''}/>`});
+  v.forEach((x,i)=>{if(x==null)return;const [cx,cy]=treePos(o,i);
+    nodes+=`<div class="bx node${o.cls&&o.cls[i]?' '+o.cls[i]:''}" style="left:${cx-o.r/2}px;top:${cy-o.r/2}px;width:${o.r}px;height:${o.r}px"${o.c[i]?` data-c="${o.c[i]}"`:''}${o.s[i]?` data-s="${o.s[i]}"`:''}${o.p[i]?` data-p="${o.p[i]}"`:''}>${x}</div>`});
+  el.innerHTML=`<svg class="wires">${svg}</svg>`+nodes;
+}
+deck.querySelectorAll('[data-tree]').forEach(buildTree);
+/* 手写坐标的箭头：<svg class="wires" data-arr='[[x1,y1,x2,y2,"步骤","walk|green|red|hint",弯曲,起点缩进,终点缩进,双头]]'> */
+deck.querySelectorAll('svg[data-arr]').forEach(sv=>{JSON.parse(sv.dataset.arr).forEach(([x1,y1,x2,y2,s,cls,bend,r,r2,both])=>{
+  sv.insertAdjacentHTML('beforeend',arrowPath(x1,y1,x2,y2,{s,cls:cls||'walk',bend,r:r||0,r2,both}))})});
+
+/* ---------- code highlighting ---------- */
+const KW={py:'def return if elif else while for in and or not is None True False import from class pass break continue lambda self',
+ java:'public private protected static return if else while for new class import final this null true false void',
+ cpp:'return if else while for const auto using namespace class public private struct new this nullptr true false void'};
+const TY={py:'int float str list dict set len print range max min deque',
+ java:'int long double boolean char String Integer Long List ArrayList Deque ArrayDeque Queue LinkedList TreeNode Math TreeMap TreeSet Map HashMap System',
+ cpp:'int long double bool char vector stack queue string TreeNode max min map set'};
+const kwS={},tyS={};for(const k in KW){kwS[k]=new Set(KW[k].split(' '));tyS[k]=new Set(TY[k].split(' '))}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src,lg){
+  let out='',i=0;const n=src.length,kw=kwS[lg],ty=tyS[lg];let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if((lg==='py'&&c==='#')||(lg!=='py'&&rest.startsWith('//'))){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(lg==='cpp'&&(m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+(\.\d+)?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0],after=src.slice(i+w.length);let cls='';
+      if(kw.has(w))cls='kw';else if(ty.has(w))cls='ty';else if(/^\s*\(/.test(after))cls='fn';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+function buildCode(box){
+  const src=CODE[box.dataset.code];
+  if(!src){box.textContent='missing code: '+box.dataset.code;return}
+  /* 参照 Day 08 紧凑版：三种语言并排三栏，各有一条彩色栏头 */
+  const want=(box.dataset.langs||'py,java,cpp').split(',');   /* 长代码拆页：data-langs="py,java" / "cpp" */
+  const have=LANGS.filter(([k])=>src[k]&&want.includes(k));
+  const grid=document.createElement('div');grid.className='codegrid cols'+have.length;box.append(grid);
+  const tabs={addEventListener(){}};
+  /* 每栏宽度按这门语言最长的一行分配，少折行 */
+  const clean=ln=>{const p=ln.indexOf('¦');return (p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2')};
+  const wid=have.map(([k])=>Math.max(24,...src[k].split('\n').map(l=>clean(l).length)));
+  grid.style.gridTemplateColumns=wid.map(w=>`minmax(0,${w+4}fr)`).join(' ');
+  for(const [k,label] of have){
+    const col=document.createElement('div');col.className='codecol';col.innerHTML=`<h2>${label}</h2>`;grid.append(col);
+    const pre=document.createElement('pre');pre.className='code';pre.dataset.lang=k;
+    const lines=src[k].replace(/^\n+/,'').replace(/\s+$/,'').split('\n');
+    pre.innerHTML=lines.map((ln,ix)=>{const p=ln.indexOf('¦');const tags=p>=0?ln.slice(p+1).trim():'';const code=(p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2');
+      return `<div class="cl" data-tags="${tags}"><span class="n">${ix+1}</span><span class="c">${hilite(code,k)||' '}</span></div>`}).join('');
+    col.append(pre);
+  }
+  tabs.addEventListener('click',e=>{const t=e.target.closest('.tab');if(t){e.stopPropagation();setLang(t.dataset.lang)}});
+}
+
+/* ---------- step machinery ---------- */
+function parseMap(s){return s.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf(':');return [parseInt(x.slice(0,i),10),x.slice(i+1).trim()]}).sort((a,b)=>a[0]-b[0])}
+function pick(list,st){let v=null;for(const [k,val] of list){if(k<=st)v=val;else break}return v}
+function parseRange(s){const i=s.indexOf('-');if(i<0)return [+s,Infinity];const a=s.slice(0,i),b=s.slice(i+1);return [a===''?0:+a,b===''?Infinity:+b]}
+function countSteps(sl){
+  if(sl.dataset.steps)return +sl.dataset.steps;
+  let mx=0;
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);mx=Math.max(mx,a,isFinite(b)?b:0)});
+  sl.querySelectorAll('[data-c],[data-p],[data-hl]').forEach(e=>{for(const at of ['c','p','hl']){if(e.dataset[at])parseMap(e.dataset[at]).forEach(([k])=>mx=Math.max(mx,k))}});
+  sl.querySelectorAll('[data-t]').forEach(e=>Object.keys(JSON.parse(e.dataset.t)).forEach(k=>mx=Math.max(mx,+k)));
+  return mx;
+}
+function langFor(box){const have=[...box.querySelectorAll('pre.code')].map(p=>p.dataset.lang);return have.includes(lang)?lang:have[0]}
+function applyCode(box,st){
+  const v=box.dataset.hl?pick(parseMap(box.dataset.hl),st):null;
+  let tags=[],col='';
+  if(v&&v!=='-'){const parts=v.split('/');tags=parts[0].split(',').map(s=>s.trim());col=parts[1]||''}
+  const L=langFor(box);
+  box.querySelectorAll('pre.code').forEach(pre=>{
+    let any=false;
+    pre.querySelectorAll('.cl').forEach(cl=>{const ts=cl.dataset.tags.split(',');const on=tags.length>0&&tags.some(t=>ts.includes(t));
+      cl.className='cl'+(on?' hl'+(col?' '+col:''):'');if(on)any=true});
+    pre.classList.toggle('focus',any);
+  });
+  box.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.lang===L));
+}
+function apply(sl,st){
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);e.classList.toggle('off',!(st>=a&&st<=b))});
+  sl.querySelectorAll('[data-c]').forEach(e=>{const m=parseMap(e.dataset.c);m.forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&e.classList.remove(c)));const v=pick(m,st);if(v)v.split(/\s+/).forEach(c=>c&&e.classList.add(c))});
+  sl.querySelectorAll('[data-p]').forEach(e=>{if(e.dataset.ol===undefined){e.dataset.ol=e.style.left;e.dataset.ot=e.style.top}
+    const v=pick(parseMap(e.dataset.p),st);if(v){const [x,y]=v.split(',');e.style.left=x+'px';e.style.top=y+'px'}else{e.style.left=e.dataset.ol;e.style.top=e.dataset.ot}});
+  sl.querySelectorAll('[data-t]').forEach(e=>{const o=JSON.parse(e.dataset.t);if(e.dataset.originalText===undefined)e.dataset.originalText=e.innerHTML;let v=e.dataset.originalText;Object.keys(o).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k<=st)v=o[k]});if(e.innerHTML!==v)e.innerHTML=v});
+  sl.querySelectorAll('[data-code]').forEach(b=>applyCode(b,st));
+}
+
+/* ---------- init ---------- */
+deck.querySelectorAll('[data-code]').forEach(buildCode);
+deck.querySelectorAll('.split').forEach(s=>{if(s.querySelector(':scope>.codebox'))s.classList.add('codeslide')});
+deck.querySelectorAll('.bd,.bx,.tab,.note .k,.row .tag,.note-line .lead,.cols3>div,.stg,.cv').forEach(e=>e.classList.add('rb'));
+const steps=slides.map(countSteps);
+const secBox=deck.querySelector('#top .secs');
+/* 每个章节一种颜色：进度条在本章节内由浅到深 */
+/* 参照 Day 08：每个章节一组，一页一格；已过 = 中色，当前 = 深色，未到 = 浅色 */
+const NAVC=['nav-a','nav-b','nav-c','nav-d','nav-e'];
+const secOf=slides.map((s,i)=>Math.max(1,+(s.dataset.sec||0)));   /* 开场页并入第一章 */
+const isCover=slides.map(s=>s.classList.contains('cover'));
+secBox.innerHTML=CFG.secs.map((s,i)=>{const cells=slides.map((_,k)=>k).filter(k=>!isCover[k]&&secOf[k]===i+1);
+  return `<div class="sec navgroup ${NAVC[i%NAVC.length]}" data-i="${i+1}" style="flex:${Math.max(2,cells.length)}"><div class="navlabel"><span class="nav-dot"></span>${s}</div><div class="navtrack">${cells.map(k=>`<i class="navcell" data-k="${k}"></i>`).join('')}</div></div>`}).join('');
+function setProg(){secBox.querySelectorAll('.navcell').forEach(c=>{const k=+c.dataset.k;c.className='navcell'+(k<page?' done':k===page?' here':'')})}
+/* 示意图自动放大：把每个 .stage 的内容按所有步骤的外框放大到填满（代码不受影响） */
+function fitSlide(sl){
+  if(sl.dataset.fit)return;sl.dataset.fit='1';
+  sl.querySelectorAll('svg .w').forEach(e=>{try{e.style.setProperty('--len',(e.getTotalLength()+2).toFixed(1))}catch(_){}});
+  /* 代码三栏：字号从 24 往下调，直到不超出高度（最小 15） */
+  /* 代码三栏：优先选“不折行且放得下”的最大字号（24→15）；实在做不到，再退而求“放得下”的最大字号 */
+  sl.querySelectorAll('.codebox').forEach(cb=>{const set=f=>cb.style.setProperty('--fs',f+'px');
+    const over=()=>cb.scrollHeight>cb.clientHeight+1;
+    const wraps=()=>[...cb.querySelectorAll('.cl')].filter(l=>l.offsetHeight>parseFloat(getComputedStyle(l).lineHeight)*1.5).length;
+    let pick=0,fit=0;for(let f=24;f>=14;f--){set(f);const o=over();if(!o&&!fit)fit=f;if(!o&&wraps()<=Math.max(3,Math.round(cb.querySelectorAll('.cl').length*.2))&&f>=15){pick=f;break}}
+    set(pick||fit||14)});
+  const stgs=[...sl.querySelectorAll('.stage')];if(!stgs.length)return;
+  const idx=slides.indexOf(sl);
+  const boxes=stgs.map(stg=>{let w=stg.querySelector(':scope>.fit');if(!w){w=document.createElement('div');w.className='fit';while(stg.firstChild)w.appendChild(stg.firstChild);stg.appendChild(w)}w.style.transform='none';return {stg,w,b:[1e9,1e9,-1e9,-1e9]}});
+  for(let st=0;st<=steps[idx];st++){apply(sl,st);
+    boxes.forEach(o=>{const S=o.stg.getBoundingClientRect(),k=S.width/o.stg.offsetWidth||1,W=S.width,H=S.height;
+      o.w.querySelectorAll('*').forEach(e=>{if(e.tagName==='svg'||e.tagName==='g'||e.tagName==='defs'||e.closest('defs,marker'))return;const r=e.getBoundingClientRect();if(r.width<=0&&r.height<=0)return;if(r.width>=W*.97&&r.height>=H*.97)return;
+        const b=o.b;b[0]=Math.min(b[0],(r.left-S.left)/k);b[1]=Math.min(b[1],(r.top-S.top)/k);b[2]=Math.max(b[2],(r.right-S.left)/k);b[3]=Math.max(b[3],(r.bottom-S.top)/k)})})}
+  boxes.forEach(o=>{const [x0,y0,x1,y1]=o.b;if(x1<=x0)return;const W=o.stg.offsetWidth,H=o.stg.offsetHeight,pad=14;
+    let sc=Math.min((W-2*pad)/(x1-x0),(H-2*pad)/(y1-y0),1.4);if(sc<1.03)return;
+    const tx=(W-(x1-x0)*sc)/2-x0*sc,ty=(H-(y1-y0)*sc)/2-y0*sc;o.w.style.transform=`translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${sc.toFixed(3)})`;o.w.dataset.sc=sc.toFixed(3)});
+}
+const dotsBox=deck.querySelector('#foot .dots'),pgBox=deck.querySelector('#foot .pg');
+const ov=document.getElementById('ov'),help=document.getElementById('help'),black=document.getElementById('black');
+ov.querySelector('.ovgrid').innerHTML=slides.map((s,i)=>{const h=s.querySelector('h1');const t=s.dataset.title||(h?h.textContent:'');return `<button data-go="${i}"><b>${String(i+1).padStart(2,'0')}</b>${t}</button>`}).join('');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');e.stopPropagation();if(b){ov.classList.remove('show');show(+b.dataset.go,0,false)}});
+help.addEventListener('click',e=>{e.stopPropagation();help.classList.remove('show')});
+
+function show(p,s,animate){
+  const changed=p!==page;
+  page=Math.max(0,Math.min(slides.length-1,p));
+  step=Math.max(0,Math.min(steps[page],s));
+  const instant=!animate||changed;
+  if(instant)deck.classList.add('instant');
+  slides.forEach((x,i)=>x.classList.toggle('active',i===page));
+  if(!slides[page].dataset.fit){deck.classList.add('instant');fitSlide(slides[page]);if(!instant)deck.classList.remove('instant')}
+  apply(slides[page],step);setProg();
+  const sl=slides[page],sec=secOf[page];
+  deck.classList.toggle('is-cover',sl.classList.contains('cover'));
+  secBox.querySelectorAll('.sec').forEach(x=>x.classList.toggle('on',+x.dataset.i===sec));
+  dotsBox.innerHTML=Array.from({length:steps[page]},(_,i)=>`<span class="sdot${i<step?' on':''}"></span>`).join('');
+  pgBox.textContent=`${page+1} / ${slides.length}`;
+  ov.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===page));
+  try{history.replaceState(null,'',`#${page+1}.${step}`)}catch(e){}
+  if(instant){void deck.offsetWidth;requestAnimationFrame(()=>requestAnimationFrame(()=>deck.classList.remove('instant')))}
+}
+function next(){if(step<steps[page])show(page,step+1,true);else if(page<slides.length-1)show(page+1,0,false)}
+function prev(){if(step>0)show(page,step-1,false);else if(page>0)show(page-1,steps[page-1],false)}
+function setLang(k){lang=k;try{localStorage.setItem('dsa-lang',k)}catch(e){}slides[page].querySelectorAll('[data-code]').forEach(b=>applyCode(b,step))}
+function cycleLang(d){const ks=LANGS.map(x=>x[0]);setLang(ks[(ks.indexOf(lang)+d+ks.length)%ks.length])}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){}}
+function resize(){deck.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const aliases={Left:'ArrowLeft',Up:'ArrowUp',Right:'ArrowRight',Down:'ArrowDown',Spacebar:' '};
+  const codes={37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',32:' ',33:'PageUp',34:'PageDown',8:'Backspace'};
+  const k=aliases[e.key]||((!e.key||e.key==='Unidentified')?codes[e.keyCode||e.which]:e.key)||codes[e.keyCode||e.which];
+  if(ov.classList.contains('show')||help.classList.contains('show')){if(['Escape','o','O','h','H','?'].includes(k)){ov.classList.remove('show');help.classList.remove('show')}return}
+  if(black.classList.contains('show')&&!['b','B','.'].includes(k)){black.classList.remove('show');return}
+  if([' ','ArrowRight','ArrowDown','PageDown','Enter'].includes(k)){e.preventDefault();e.stopImmediatePropagation();next()}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();e.stopImmediatePropagation();prev()}
+  else if(k==='Home'){e.preventDefault();show(0,0,false)}
+  else if(k==='End'){e.preventDefault();show(slides.length-1,0,false)}
+  else if(k==='Tab'){e.preventDefault();cycleLang(e.shiftKey?-1:1)}
+  else if(k==='f'||k==='F'){full()}
+  else if(k==='r'||k==='R'){show(page,0,false)}
+  else if(k==='o'||k==='O'){ov.classList.add('show')}
+  else if(k==='b'||k==='B'||k==='.'){black.classList.toggle('show')}
+  else if(k==='h'||k==='H'||k==='?'){help.classList.add('show')}
+},true);
+deck.addEventListener('click',e=>{if(e.target.closest('.tab,.overlay,a,button'))return;next()});
+/* 鼠标按下不让浏览器放光标、选文字；双击也不会选中 */
+deck.addEventListener('mousedown',e=>{if(!e.target.closest('.overlay'))e.preventDefault()});
+document.addEventListener('selectstart',e=>e.preventDefault());
+/* 鼠标 2 秒不动就隐藏指针，一动就出现 */
+let idleT;function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2000)}
+addEventListener('mousemove',wake);wake();
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);
+resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+page=-1;show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={show,steps,slides,next,prev,get state(){return {page,step}}};
+})();
+</script>
+</body>
+</html>

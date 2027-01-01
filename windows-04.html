@@ -1,0 +1,1292 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天搞懂 Windows 核心编程 · Day 04 · 线程调度与用户方式同步</title>
+<style>
+:root{
+  --ink:#242321;--muted:#696762;--faint:#9d9a93;--line:#D8D5CE;--rule:#242321;
+  --accent:#A43829;--tint:#F3E6E0;--ok:#3F6654;--cell:#F0EEE8;--bord:#AAA69C;--codebg:#F3F1EB;
+  --red:#A43829;--paper:#FBFAF7;
+  --sans:Arial,"Helvetica Neue","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,"Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1c1c1c;color:var(--ink);font-family:var(--sans)}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{width:1600px;height:900px;position:relative;flex:none;background:var(--paper);overflow:hidden;transform-origin:center center}
+.instant *,.instant *::before,.instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- frame：仿 beamer 页眉页脚 ---------- */
+#top{position:absolute;left:60px;right:60px;top:0;height:62px;display:flex;align-items:flex-end;z-index:30;font-size:19px;color:var(--muted)}
+#top .day{font-weight:700}
+#top .secs{display:flex}
+#top .sec{display:none;font-weight:700}
+#top .sec.on{display:inline}
+#top .sec.on::before{content:"/";color:var(--accent);margin:0 14px}
+#foot{position:absolute;left:60px;right:60px;bottom:0;height:50px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:17px;color:var(--muted);z-index:30}
+#foot .tag{letter-spacing:1px}
+#foot .r{display:flex;justify-content:flex-end;align-items:center;gap:22px}
+#foot .pg{color:var(--ink);font-weight:700}
+#foot .dots{display:flex;gap:6px}
+.dot{width:12px;height:2px;background:var(--line);transition:background-color .2s}
+.dot.on{background:var(--muted)}
+#deck.is-cover #top,#deck.is-cover #foot{display:none}
+
+/* ---------- slide ---------- */
+.slide{position:absolute;inset:0;display:none;flex-direction:column;padding:78px 60px 60px}
+.slide.active{display:flex}
+.slide>h1{margin:0;font-size:48px;line-height:1.22;font-weight:700;flex:none}
+.slide>.sub{margin:10px 0 0;font-size:26px;line-height:1.4;color:var(--muted);flex:none}
+.bd{flex:1;min-height:0;position:relative;margin-top:28px;display:flex;flex-direction:column}
+
+/* ---------- step reveal ---------- */
+[data-s]{transition:opacity .35s ease,transform .35s ease,visibility .35s}
+[data-s].off{opacity:0;visibility:hidden}
+.bd [data-s].off:not(.bx):not(.lbl):not(tr){transform:translateY(10px)}
+svg [data-s].off{transform:none!important}
+
+/* ---------- stage：白底细框格子，只有“当前”用红色 ---------- */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:1fr 380px;gap:48px}
+.col{display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1;min-height:0}
+.bx{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--bord);background:#fff;color:var(--ink);font-size:28px;line-height:1.25;padding:4px 10px;white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),width .6s,background-color .3s,border-color .3s,color .3s,opacity .35s,transform .35s}
+.bx small{display:block;font-size:.72em;color:var(--muted);font-weight:400;margin-top:4px}
+.bx.cur small{color:var(--accent)}
+.mono{font-family:var(--mono)}
+.bx.cur{background:var(--tint);border-color:var(--accent);border-width:2.5px;color:var(--accent);font-weight:700}
+.bx.done{background:#fff;border-color:var(--ok);border-width:2px;color:var(--ok);font-weight:700}
+.bx.wait{background:#F5F3EE;border-color:var(--bord);color:var(--muted)}
+.bx.ghost{background:transparent;border-style:dashed;border-color:#cbc7be;color:#bdb9b0}
+.bx.ghost small{color:#bdb9b0}
+.bx.ink{border:2px solid var(--ink);font-weight:700}
+.bx.proc{align-items:flex-start;justify-content:flex-start;padding:8px 14px;font-size:24px;font-weight:700;background:transparent;border:1.5px solid var(--ink)}
+.bx.small{font-size:24px}
+.bx.xs{font-size:21px}
+.zone{position:absolute;z-index:0;background:var(--cell);font-size:21px;color:var(--muted);font-weight:700;padding:10px 16px;transition:opacity .35s}
+.lbl{position:absolute;z-index:2;font-size:23px;color:var(--muted);white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),opacity .35s,transform .35s}
+.lbl.red{color:var(--accent);font-weight:700}
+.lbl.green{color:var(--ok);font-weight:700}
+.lbl.ink{color:var(--ink)}
+.lbl.big{font-size:30px}
+.lbl.wrap{white-space:normal}
+.idx{position:absolute;font:19px var(--mono);color:var(--faint);text-align:center}
+svg.wires{position:absolute;z-index:1;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.w{stroke:#9a968d;stroke-width:2;fill:none}
+.w.red{stroke:var(--accent)}.w.green{stroke:var(--ok)}.w.dash{stroke-dasharray:8 8}.w.ink{stroke:var(--ink)}
+
+/* ---------- side note：“这一步” ---------- */
+.note{display:flex;flex-direction:column;min-height:0;padding-top:2px}
+.note .k,.pk{font-size:21px;color:var(--ink);font-weight:700;margin-bottom:10px}
+.stack{display:grid}
+.stack>*{grid-area:1/1}
+.nt{font-size:27px;line-height:1.6}
+.nt b{color:var(--accent)}
+.nt .g{color:var(--ok);font-weight:700}
+.side .nt{font-size:23px;line-height:1.55}
+.legend{margin-top:auto;font-size:19px;line-height:1.9;color:var(--muted)}
+.legend i{display:inline-block;width:16px;height:16px;vertical-align:-2px;margin:0 6px 0 0;border:1.5px solid}
+.legend i+span{margin-right:16px}
+.legend .lc{background:var(--tint);border-color:var(--accent);border-width:2px}
+.legend .lw{background:#F5F3EE;border-color:var(--bord)}
+.legend .ld{background:#fff;border-color:var(--ok);border-width:2px}
+mark{background:none;color:var(--accent);font-weight:700;padding:0}
+mark.g{color:var(--ok)}
+code,.c{font-family:var(--mono);font-size:.9em}
+
+/* ---------- code：浅米色底，几乎单色 ---------- */
+.codebox{display:flex;flex-direction:column;min-height:0;--fs:24px}
+.tabs{display:flex;align-items:flex-end;gap:24px;padding:0 2px 8px;flex:none}
+.tab{font-size:19px;padding:0 0 4px;color:var(--ink);font-weight:700;border-bottom:2px solid var(--accent);font-family:var(--mono)}
+.tab.bad{border-bottom-color:var(--accent);color:var(--accent);font-family:var(--sans)}
+.tab.good{border-bottom-color:var(--ok);color:var(--ok);font-family:var(--sans)}
+.tabs .copy{all:unset;margin-left:auto;cursor:pointer;font-size:17px;color:var(--muted);padding:2px 10px 3px;border:1px solid var(--bord);background:#fff;font-family:var(--sans)}
+.tabs .copy:hover{color:var(--accent);border-color:var(--accent)}
+.tabs .copy.done{color:var(--ok);border-color:var(--ok)}
+.cl.gap .n{color:var(--faint);font-size:.8em}
+pre.code{margin:0;padding:12px 0 14px;font-family:var(--mono);font-size:var(--fs);line-height:1.6;overflow:hidden;flex:none;background:var(--codebg)}
+.cl{display:grid;grid-template-columns:2.4em 1fr;padding-right:18px;white-space:pre;transition:background-color .25s,opacity .25s,box-shadow .25s}
+.cl .n{color:#b3afa6;text-align:right;padding-right:.8em;font-size:.66em;align-self:center}
+.cl.hl{background:#E7E2D6;box-shadow:inset 4px 0 var(--accent)}
+.cl.hl.g{box-shadow:inset 4px 0 var(--ok)}
+pre.code.focus .cl:not(.hl){opacity:.35}
+.nonum .cl{grid-template-columns:.8em 1fr}.nonum .cl .n{visibility:hidden}
+.kw{color:var(--ink);font-weight:700}.ty{color:var(--ink)}.st{color:var(--ok)}.nu{color:var(--ink)}.cm{color:var(--muted);font-style:italic}.fn{color:var(--ink)}
+.codecol{display:flex;flex-direction:column;min-height:0;gap:16px}
+
+/* ---------- 运行面板：变量 + 控制台 ---------- */
+.run{display:grid;grid-template-columns:1fr 430px;gap:44px;flex:1;min-height:0}
+.side{display:flex;flex-direction:column;min-height:0;gap:6px}
+.pk{border-bottom:1px solid var(--ink);padding-bottom:6px;margin:12px 0 4px;font-size:19px}
+table.wt{width:100%;border-collapse:collapse;font:20px/1.35 var(--mono)}
+.wt td{padding:7px 0;border-bottom:1px solid var(--line);transition:color .3s}
+.wt td:first-child{color:var(--muted);width:40%}
+.wt td.v{font-weight:700}
+.wt tr{transition:opacity .35s}
+.con{font:20px/1.5 var(--mono);border:1.5px solid var(--bord);background:#fff;padding:10px 14px;white-space:pre;min-height:76px;color:var(--ink)}
+.conlbl{font-size:17px;color:var(--faint);margin-top:12px}
+.hot{color:var(--accent)!important}
+.bar{position:absolute;height:12px;background:var(--ink);z-index:2;transition:opacity .35s}
+.bar.dash{background:none;height:0;border-top:3px dashed var(--bord);margin-top:5px}
+.bar.red{background:var(--accent)}
+
+/* ---------- text ---------- */
+.rows{display:flex;flex-direction:column;margin:auto 0;border-top:1px solid var(--ink)}
+.row{display:grid;grid-template-columns:120px 1fr;align-items:baseline;gap:20px;padding:22px 4px;border-bottom:1px solid var(--line);transition:opacity .35s,transform .35s}
+.row .num{font:700 52px/1 var(--sans);color:#d2cec5;transition:color .3s}
+.row h3{margin:0;font-size:34px;line-height:1.3;font-weight:700}
+.row p{margin:8px 0 0;font-size:26px;line-height:1.5;color:var(--muted)}
+.row.now .num{color:var(--accent)}
+.row .tag{font-size:19px;color:var(--muted);font-weight:700;margin-bottom:4px}
+.para{font-size:28px;line-height:1.6}
+.note-line{font-size:26px;line-height:1.6;padding:12px 0 0;border-top:1px solid var(--line)}
+.note-line .lead{display:inline-block;min-width:5.2em;font-size:22px;color:var(--accent);font-weight:700}
+.note-line .lead.g{color:var(--ok)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.cols2>*{padding:4px 40px}
+.cols2>*:first-child{padding-left:0;border-right:1px solid var(--line)}
+.cols3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-top:1px solid var(--ink)}
+.cols3>*{padding:18px 30px 14px;border-right:1px solid var(--line)}
+.cols3>*:first-child{padding-left:4px}.cols3>*:last-child{border-right:0}
+.big-h{font-size:32px;font-weight:700;margin:0 0 8px;color:var(--accent)}
+.big-p{font-size:25px;line-height:1.55;margin:0}
+table.t{width:100%;border-collapse:collapse;font-size:27px}
+.t th{font-weight:700;color:var(--ink);font-size:21px;text-align:left;padding:11px 18px 11px 0;border-top:1.5px solid var(--ink);border-bottom:1px solid var(--ink)}
+.t td{padding:12px 18px 12px 0;border-bottom:1px solid var(--line);line-height:1.35;transition:color .3s}
+.t tr:last-child td{border-bottom:1.5px solid var(--ink)}
+.t td.mono{font-family:var(--mono);color:#4a4945}
+.t tr.nowr td{color:var(--accent);font-weight:700}
+.t .red{color:var(--accent);font-weight:700}
+.t .grn{color:var(--ok);font-weight:700}
+.bigline{font:34px/1.5 var(--mono);background:var(--codebg);padding:22px 28px;white-space:pre}
+.uline{border-bottom:4px solid transparent;transition:border-color .3s,color .3s}
+.uline.on{border-bottom-color:var(--accent);color:var(--accent)}
+/* 内核对象卡片 */
+.kcard{position:absolute;z-index:2;background:#fff;border:1.5px solid var(--ink);font-size:25px}
+.kcard .h{font-weight:700;text-align:center;padding:12px;border-bottom:1.5px solid var(--ink)}
+.kcard .r{padding:9px 18px;border-bottom:1px solid var(--line);transition:color .3s}
+.kcard .r:last-child{border-bottom:0}
+.kcard .r.m{color:var(--muted)}
+.kcard .r.red{color:var(--accent);font-weight:700}
+.kcard .sep{border-bottom:1.5px solid var(--ink)}
+/* VS 监视窗口仿制 */
+.vs{border:1.5px solid var(--bord);background:#fff;font-size:22px}
+.vs .ttl{padding:8px 14px;border-bottom:1px solid var(--bord);font-weight:700;color:var(--muted);font-size:19px}
+.vs table{width:100%;border-collapse:collapse}
+.vs td,.vs th{padding:9px 14px;border-bottom:1px solid var(--line);text-align:left;font-family:var(--mono);font-size:20px}
+.vs th{font-family:var(--sans);font-size:18px;color:var(--muted);font-weight:700}
+
+/* ---------- cover：大号红色期数 ---------- */
+.slide.cover{padding:0}
+.cv{position:absolute;inset:0;padding:66px 100px 56px;display:flex;flex-direction:column}
+.cv-kicker{color:var(--muted);font-size:21px;letter-spacing:1px}
+.cv-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}
+.cv-day{font:700 200px/.9 var(--sans);color:var(--accent);letter-spacing:-6px}
+.cv-title{font-size:96px;line-height:1.08;margin:16px 0 10px;font-weight:700;letter-spacing:3px}
+.cv-eng{font-size:32px;color:var(--muted)}
+.cv-tag{font-size:30px;line-height:1.55;margin:44px 0 0}
+.cv-art svg{width:100%;height:auto}
+.cv-art text{font-family:var(--sans);font-size:26px;fill:var(--ink)}
+.cv-art .draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.cv-art .pop{opacity:0;animation:pop .5s ease forwards}
+@keyframes pop{to{opacity:1}}
+.cv-foot{display:flex;justify-content:space-between;font-size:19px;color:var(--muted)}
+
+/* ---------- course map ---------- */
+.map{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;margin:auto 0}
+.stg .si{font-size:19px;color:var(--muted)}
+.stg h2{font-size:28px;margin:6px 0 6px;padding-bottom:12px;border-bottom:1px solid var(--ink)}
+.les{display:flex;align-items:baseline;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);font-size:23px;color:var(--muted)}
+.les .no{font:22px var(--mono);color:#b6b2a9;width:32px;flex:none}
+.les .st{margin-left:auto;font-size:17px;color:var(--faint);flex:none}
+.les.today{color:var(--accent);font-weight:700}
+.les.today .no,.les.today .st{color:var(--accent)}
+.legendline{font-size:20px;color:var(--muted);margin-top:22px}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;z-index:100;background:var(--paper);display:none;padding:50px 60px;overflow:auto}
+.overlay.show{display:block}
+.overlay h2{margin:0 0 22px;font-size:32px;padding-bottom:14px;border-bottom:1px solid var(--ink)}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:40px}
+.ovgrid button{all:unset;cursor:pointer;padding:10px 4px;font-size:20px;line-height:1.35;border-bottom:1px solid var(--line)}
+.ovgrid button b{color:var(--faint);margin-right:10px;font-family:var(--mono);font-weight:400}
+.ovgrid button.cur{color:var(--accent);font-weight:700}
+.ovgrid button:hover{background:var(--cell)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 30px;font-size:26px;max-width:900px}
+.keys kbd{font:22px var(--mono);border-bottom:2px solid var(--ink);padding:0 4px;white-space:nowrap}
+#black{position:absolute;inset:0;background:#000;z-index:120;display:none}
+#black.show{display:block}
+</style>
+</head>
+<body>
+<div id="viewport"><main id="deck" aria-label="课堂演示">
+<div id="top"><span class="day">WCP / 04</span><span class="secs"></span></div>
+<div id="foot"><span>Windows 核心编程</span><span class="tag">SCHEDULING &amp; SYNC</span><span class="r"><span class="dots"></span><span class="pg"></span></span></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a968d"/></marker>
+<marker id="ahr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A43829"/></marker>
+<marker id="ahg" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3F6654"/></marker>
+<marker id="ahk" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#242321"/></marker>
+</defs></svg>
+
+<!-- ===================== 1 封面 ===================== -->
+<section class="slide cover" data-sec="0" data-title="封面">
+ <div class="cv">
+  <div class="cv-kicker">12天搞懂 Windows 核心编程　/　WINDOWS SYSTEM PROGRAMMING</div>
+  <div class="cv-grid">
+   <div>
+    <div class="cv-day">04</div>
+    <div class="cv-title" style="font-size:80px">线程调度与<br>用户方式同步</div>
+    <div class="cv-eng">Scheduling &amp; User-Mode Sync</div>
+    <p class="cv-tag">谁先用 CPU？<br><mark>两个线程抢一个变量，怎么不出错？</mark></p>
+   </div>
+   <div class="cv-art">
+    <svg viewBox="0 0 640 500">
+     <rect x="230" y="30" width="180" height="90" fill="#fff" stroke="#242321" stroke-width="2" class="pop" style="animation-delay:.1s"/>
+     <text x="320" y="84" text-anchor="middle" class="pop" style="animation-delay:.1s;font-weight:700">CPU</text>
+     <rect x="30" y="200" width="160" height="70" fill="#F3E6E0" stroke="#A43829" stroke-width="2.5" class="pop" style="animation-delay:.4s"/>
+     <text x="110" y="244" text-anchor="middle" fill="#A43829" class="pop" style="animation-delay:.4s;font-size:22px;font-weight:700">线程 A</text>
+     <rect x="450" y="200" width="160" height="70" fill="#fff" stroke="#242321" stroke-width="2" class="pop" style="animation-delay:.6s"/>
+     <text x="530" y="244" text-anchor="middle" class="pop" style="animation-delay:.6s;font-size:22px">线程 B</text>
+     <path d="M110,198 C110,140 200,90 226,80" stroke="#A43829" stroke-width="2.5" fill="none" marker-end="url(#ahr)" class="draw" style="animation-delay:.8s"/>
+     <path d="M530,198 C530,140 440,90 414,80" stroke="#9a968d" stroke-width="2" stroke-dasharray="8 8" fill="none" class="draw" style="animation-delay:1s"/>
+     <rect x="240" y="370" width="160" height="80" fill="#fff" stroke="#242321" stroke-width="2" class="pop" style="animation-delay:1.2s"/>
+     <text x="320" y="418" text-anchor="middle" class="pop" style="animation-delay:1.2s;font-family:Consolas,monospace">g_n</text>
+     <path d="M140,272 C150,350 200,400 236,405" stroke="#242321" stroke-width="2" fill="none" marker-end="url(#ahk)" class="draw" style="animation-delay:1.4s"/>
+     <path d="M500,272 C490,350 440,400 404,405" stroke="#242321" stroke-width="2" fill="none" marker-end="url(#ahk)" class="draw" style="animation-delay:1.5s"/>
+     <text x="320" y="480" text-anchor="middle" fill="#A43829" class="pop" style="animation-delay:1.8s;font-size:22px">一次只让一个进去</text>
+    </svg>
+   </div>
+  </div>
+  <div class="cv-foot"><span>EPISODE 04 / 参考书《Windows核心编程》第 7、8 章 · Windows 10/11 · Visual Studio 2022 · x64</span><span>WCP SERIES</span></div>
+ </div>
+</section>
+
+<!-- ===================== 2 课程地图 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>第 4 天：线程调度与用户方式同步</h1>
+ <div class="sub">今天回答两个问题：系统怎么决定谁用 CPU？几个线程共用一个变量，怎样才不出错？</div>
+ <div class="bd"><div class="map" data-map="0"></div><div class="legendline">红色：今天　　灰色带“已学”：学过的</div>
+  <div class="note-line" style="margin-top:26px" data-s="1"><span class="lead">接着用</span>Day 03 的 _beginthreadex、WaitForMultipleObjects、线程对象。今天的程序都用 _beginthreadex 建线程。</div>
+ </div>
+</section>
+
+<!-- ===================== 3 上千个线程 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>上千个线程，只有几个 CPU：现在是谁在跑？</h1>
+ <div class="sub">打开任务管理器 → 性能 → CPU，看右下角</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:440px">
+   <div class="vs" style="position:absolute;left:0;top:0;width:520px">
+    <div class="ttl">任务管理器 · 性能 · CPU</div>
+    <table><tr><th>项目</th><th>数值</th></tr><tr><td>利用率</td><td data-c="2:hot">7%</td></tr><tr><td>进程</td><td>280</td></tr><tr><td>线程</td><td data-c="1:hot">3500</td></tr><tr><td>逻辑处理器</td><td data-c="1:hot">8</td></tr></table>
+   </div>
+   <div class="lbl wrap" style="left:620px;top:20px;width:860px" data-s="1">3500 个线程，只有 8 个逻辑处理器：<b>同一时刻最多 8 个线程在跑</b>。</div>
+   <div class="lbl wrap" style="left:620px;top:130px;width:860px" data-s="2">可 CPU 利用率只有 7%：大部分时间，CPU 是<b>闲着</b>的。</div>
+   <div class="lbl wrap" style="left:620px;top:240px;width:860px" data-s="3">为什么？因为绝大多数线程都在<b>等</b>：等键盘、等网络、等文件、等一个时间到。等的线程，<b style="color:var(--accent)">根本不需要 CPU</b>。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 4 三种状态 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>一个线程，任何时刻只处在三种状态之一</h1>
+ <div class="sub">调度器只在“就绪”的线程里挑</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:440px">
+   <svg class="wires">
+    <path class="w red" d="M440,95 L636,95" marker-end="url(#ahr)" data-s="1"/>
+    <path class="w ink" d="M636,135 L440,135" marker-end="url(#ahk)" data-s="2"/>
+    <path class="w ink" d="M820,172 C820,300 640,340 532,340" marker-end="url(#ahk)" data-s="3"/>
+    <path class="w ink" d="M300,300 L300,176" marker-end="url(#ahk)" data-s="4"/>
+   </svg>
+   <div class="bx" style="left:100px;top:60px;width:340px;height:110px" data-c="1:cur;2:">就绪<small>万事俱备，只差 CPU</small></div>
+   <div class="bx" style="left:640px;top:60px;width:340px;height:110px" data-c="1:cur;2:">运行<small>正在某个 CPU 上执行</small></div>
+   <div class="bx" style="left:130px;top:300px;width:400px;height:110px" data-c="3:cur;4:">等待<small>Sleep、Wait、等键盘、被暂停……</small></div>
+   <div class="lbl red" style="left:470px;top:50px" data-s="1">被选中</div>
+   <div class="lbl wrap" style="left:450px;top:150px;width:200px;font-size:19px" data-s="2">时间片用完，或者被更高优先级抢走</div>
+   <div class="lbl" style="left:830px;top:260px" data-s="3">自己去等</div>
+   <div class="lbl" style="left:320px;top:220px" data-s="4">等到了</div>
+   <div class="lbl wrap" style="left:1030px;top:60px;width:450px;font-size:22px">时间片：一次最多连续跑多久，大约十几到几十毫秒。</div>
+  </div>
+  <div class="note-line" data-s="4"><span class="lead g">关键</span>等待中的线程不在候选名单里，一点 CPU 都不占。下面就来证明。</div>
+ </div>
+</section>
+
+<!-- ===================== 5 动手① ===================== -->
+<section class="slide" data-sec="1">
+ <h1>动手①：一个一直算，一个一直睡</h1>
+ <div class="sub">sleep_cpu_demo.cpp 第 15–26 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="slfunc" data-hl="0:busy;1:loop;2:sleeper" style="--fs:20px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 15–21 行 Busy：一直在算，算满 1 秒。<br>GetTickCount64：开机到现在过了多少毫秒。tEnd：1 秒以后的时刻。</div>
+    <div class="nt" data-s="1-1">第 18–19 行：时间没到，就不停地 ++x。<br>这个线程<b>一直需要 CPU</b>。<br>volatile：告诉编译器别把这个循环优化掉。</div>
+    <div class="nt" data-s="2-2">第 23–26 行 Sleeper：Sleep(1000)，睡 1 秒。<br>睡着的线程处在“等待”状态。</div>
+   </div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 6 动手② ===================== -->
+<section class="slide" data-sec="1">
+ <h1>动手②：同样过了 1 秒，各用了多少 CPU？</h1>
+ <div class="sub">sleep_cpu_demo.cpp 第 28–45 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="slmain" data-hl="0:t0,create;1:wait;2:wall;3:cpu" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 29 行：记下开始时刻 t0。<br>第 30–36 行：用 _beginthreadex 建两个线程，Busy 和 Sleeper。</div>
+    <div class="nt" data-s="1-1">第 37 行：等两个都结束（Day 03 讲过）。</div>
+    <div class="nt" data-s="2-2">第 39 行：<b>墙上时间</b>：墙上的钟走了多久。大约 1000 毫秒。</div>
+    <div class="nt" data-s="3-3">第 40–41 行：各自用了多少 <b>CPU 时间</b>：Busy 约 1000 毫秒，Sleeper 几乎是 <b>0</b>。<br><span class="g">睡着的线程不占 CPU。</span></div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出，数字会有出入）</div>
+   <div class="con" style="font-size:17px" data-t='{"0":"","2":"wall time   : 1000 ms","3":"wall time   : 1000 ms\nBusy    CPU : 1000 ms\nSleeper CPU : 0 ms"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 7 CpuMs ===================== -->
+<section class="slide" data-sec="1">
+ <h1>怎样量一个线程用了多少 CPU？GetThreadTimes</h1>
+ <div class="sub">sleep_cpu_demo.cpp 第 5–13 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="slcpu" data-hl="0:sig;1:get;2:join;3:conv" style="--fs:17px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 6 行：给一个线程句柄，返回它用了多少毫秒 CPU。</div>
+    <div class="nt" data-s="1-1">第 7–8 行：GetThreadTimes 一次给 4 个时间：创建时刻、结束时刻、<b>内核态</b>用了多久、<b>用户态</b>用了多久。<br>后两个加起来就是 CPU 时间。</div>
+    <div class="nt" data-s="2-2">第 9–11 行：FILETIME 是把一个 64 位整数拆成了高、低两个 32 位。拼回去：放进 ULARGE_INTEGER 的 LowPart、HighPart，再读 QuadPart。</div>
+    <div class="nt" data-s="3-3">第 12 行：单位是 <b>100 纳秒</b>。1 毫秒 = 10000 个 100 纳秒，所以除以 10000。</div>
+   </div>
+   <div class="pk" style="margin-top:auto">为什么不用墙上时间量性能</div>
+   <div class="nt" style="font-size:19px">墙上时间里，可能有一大半是线程在等、或者别的线程在跑。量“我这段代码有多费 CPU”，要用 CPU 时间。</div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 8 暂停计数 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>把一个线程暂停，再恢复：暂停计数</h1>
+ <div class="sub">SuspendThread 加 1，ResumeThread 减 1；不是 0 就不调度</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:420px">
+   <div class="kcard" style="left:0;top:20px;width:520px">
+    <div class="h">worker 的线程对象</div>
+    <div class="r" data-c="1:red;2:red;3:red;4:" data-t='{"0":"暂停计数：0","1":"暂停计数：1","2":"暂停计数：2","3":"暂停计数：1","4":"暂停计数：0"}'></div>
+    <div class="r" data-c="1:red;4:" data-t='{"0":"状态：可以调度","1":"状态：暂停，不会被调度","4":"状态：可以调度"}'></div>
+   </div>
+   <div class="bx mono xs" style="left:640px;top:0;width:400px;height:70px" data-s="1" data-c="1:cur;2:">SuspendThread(h)<small>返回 0（之前的计数）</small></div>
+   <div class="bx mono xs" style="left:640px;top:90px;width:400px;height:70px" data-s="2" data-c="2:cur;3:">SuspendThread(h)<small>返回 1</small></div>
+   <div class="bx mono xs" style="left:640px;top:180px;width:400px;height:70px" data-s="3" data-c="3:cur;4:">ResumeThread(h)<small>返回 2，还停着</small></div>
+   <div class="bx mono xs" style="left:640px;top:270px;width:400px;height:70px" data-s="4" data-c="4:done">ResumeThread(h)<small>返回 1，接着跑</small></div>
+   <div class="lbl wrap" style="left:1090px;top:20px;width:390px;font-size:21px">返回值都是<b>改之前</b>的计数。<br><br>暂停几次，就要恢复几次。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 9 动手③ ===================== -->
+<section class="slide" data-sec="1">
+ <h1>动手③：暂停两次，恢复两次</h1>
+ <div class="sub">suspend_demo.cpp 第 5–11、19–31 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="susp" data-hl="0:counter;1:s1,s2;2:wait;3:r1;4:r2" style="--fs:16px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 5–11 行 Counter：每 200 毫秒数一个数，数到 20。<br>主线程先让它数 1 秒（第 19 行）。</div>
+    <div class="nt" data-s="1-1">第 21–24 行：暂停两次。打印的是<b>之前</b>的计数：0，然后 1。</div>
+    <div class="nt" data-s="2-2">第 25 行：主线程睡 2 秒。这 2 秒里 worker <b>一个数都不数</b>。</div>
+    <div class="nt" data-s="3-3">第 27–28 行：恢复一次，计数 2 → 1。<br>还不是 0，worker <b>还停着</b>。</div>
+    <div class="nt" data-s="4-4">第 30–31 行：再恢复一次，计数 1 → 0，worker 从 6 接着数。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出，节选）</div>
+   <div class="con" style="font-size:14px;min-height:200px" data-t='{"0":"  worker: 1\n  …\n  worker: 5","1":"  worker: 1\n  …\n  worker: 5\nmain: SuspendThread, previous count = 0\nmain: SuspendThread, previous count = 1","3":"  worker: 1\n  …\n  worker: 5\nmain: SuspendThread, previous count = 0\nmain: SuspendThread, previous count = 1\nmain: ResumeThread,  previous count = 2","4":"  worker: 1\n  …\n  worker: 5\nmain: SuspendThread, previous count = 0\nmain: SuspendThread, previous count = 1\nmain: ResumeThread,  previous count = 2\nmain: ResumeThread,  previous count = 1\n  worker: 6\n  …"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 10 让出 CPU ===================== -->
+<section class="slide" data-sec="1">
+ <h1>主动让出 CPU：Sleep 和 SwitchToThread</h1>
+ <div class="sub">线程可以自己说：“我先不用了”</div>
+ <div class="bd">
+  <table class="t">
+   <tr><th style="width:30%">写法</th><th>意思</th></tr>
+   <tr><td class="mono">Sleep(1000)</td><td>进入“等待”，至少 1000 毫秒后才回到“就绪”。不是正好 1000：醒来后还要排队等 CPU</td></tr>
+   <tr data-c="1:nowr;2:"><td class="mono">Sleep(0)</td><td>放弃这次剩下的时间片；如果有同样或更高优先级的线程在等，就让给它</td></tr>
+   <tr data-c="1:nowr;2:"><td class="mono">SwitchToThread()</td><td>让给任何一个在等的就绪线程，优先级低的也行</td></tr>
+   <tr><td class="mono">Sleep(INFINITE)</td><td>永远睡下去。一般没人这么写</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:26px" data-s="2"><span class="lead g">记住</span>Sleep 的时间是“<b>至少</b>”，不是“正好”。别用 Sleep 来做精确计时。</div>
+ </div>
+</section>
+
+<!-- ===================== 11 0-31 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>就绪的线程那么多，系统先挑谁？</h1>
+ <div class="sub">每个线程有一个优先级：0 到 31，越大越先</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:440px">
+   <div class="lbl mono" style="left:0;top:20px">31</div>
+   <div class="bx mono xs ghost" style="left:80px;top:10px;width:500px;height:56px">（空）</div>
+   <div class="lbl mono" style="left:0;top:96px">…</div>
+   <div class="lbl mono" style="left:0;top:156px">10</div>
+   <div class="bx mono xs" style="left:80px;top:146px;width:150px;height:56px" data-c="1:cur;3:">T5</div>
+   <div class="lbl mono" style="left:0;top:236px">8</div>
+   <div class="bx mono xs" style="left:80px;top:226px;width:150px;height:56px" data-c="2:wait">T1</div>
+   <div class="bx mono xs" style="left:250px;top:226px;width:150px;height:56px" data-c="2:wait">T2</div>
+   <div class="bx mono xs" style="left:420px;top:226px;width:150px;height:56px" data-c="2:wait">T3</div>
+   <div class="lbl mono" style="left:0;top:316px">6</div>
+   <div class="bx mono xs" style="left:80px;top:306px;width:150px;height:56px" data-c="2:wait">T4</div>
+   <div class="lbl mono" style="left:0;top:386px">0</div>
+   <div class="bx mono xs ghost" style="left:80px;top:376px;width:500px;height:56px">零页线程（系统专用）</div>
+   <div class="lbl wrap" style="left:680px;top:140px;width:800px" data-s="1">规则一：总是先挑<b>优先级最高</b>的就绪线程。T5 是 10，先跑它。</div>
+   <div class="lbl wrap" style="left:680px;top:240px;width:800px" data-s="2">规则二：只要 T5 一直就绪，8 级的 T1、T2、T3 和 6 级的 T4 就<b>一直轮不上</b>，这叫“饥饿”。</div>
+   <div class="lbl wrap" style="left:680px;top:340px;width:800px" data-s="3">规则三：同一级的，<b>轮流</b>用时间片。T5 去等待了，T1、T2、T3 才轮流跑。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 12 两层 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>为什么不让你直接写 0–31？两层设定</h1>
+ <div class="sub">进程选一个“优先级类”，线程在里面选一个“相对优先级”</div>
+ <div class="bd">
+  <div class="cols2" style="margin-top:10px">
+   <div>
+    <div class="big-h">进程：6 种优先级类</div>
+    <table class="t" style="font-size:22px"><tr><th>优先级类</th><th>基准</th></tr>
+     <tr><td>Idle（空闲）</td><td>4</td></tr><tr><td>Below normal</td><td>6</td></tr><tr data-c="1:nowr"><td>Normal（默认）</td><td>8</td></tr><tr><td>Above normal</td><td>10</td></tr><tr><td>High</td><td>13</td></tr><tr><td>Realtime</td><td>24</td></tr></table>
+   </div>
+   <div data-s="2">
+    <div class="big-h">线程：7 种相对优先级</div>
+    <table class="t" style="font-size:22px"><tr><th>相对优先级</th><th>在基准上</th></tr>
+     <tr><td>Idle</td><td>降到 1</td></tr><tr><td>Lowest</td><td>−2</td></tr><tr><td>Below normal</td><td>−1</td></tr><tr data-c="2:nowr"><td>Normal（默认）</td><td>±0</td></tr><tr><td>Above normal</td><td>+1</td></tr><tr><td>Highest</td><td>+2</td></tr><tr><td>Time critical</td><td>升到 15</td></tr></table>
+   </div>
+  </div>
+  <div class="note-line" style="margin-top:16px" data-s="3"><span class="lead g">为什么</span>你只说“我比别人重要一点”，具体数字由系统决定。以后系统换了算法，你的程序不用改。</div>
+ </div>
+</section>
+
+<!-- ===================== 13 换算 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>两层合起来：Normal 进程里的线程是几级？</h1>
+ <div class="sub">我们写的程序，进程默认都是 Normal（基准 8）</div>
+ <div class="bd">
+  <table class="t" style="font-size:25px">
+   <tr><th>线程相对优先级（SetThreadPriority 的参数）</th><th style="width:20%">结果</th></tr>
+   <tr><td class="mono">THREAD_PRIORITY_IDLE</td><td>1</td></tr>
+   <tr data-c="1:nowr"><td class="mono">THREAD_PRIORITY_LOWEST</td><td>6</td></tr>
+   <tr><td class="mono">THREAD_PRIORITY_BELOW_NORMAL</td><td>7</td></tr>
+   <tr><td class="mono">THREAD_PRIORITY_NORMAL（默认）</td><td>8</td></tr>
+   <tr><td class="mono">THREAD_PRIORITY_ABOVE_NORMAL</td><td>9</td></tr>
+   <tr data-c="1:nowr"><td class="mono">THREAD_PRIORITY_HIGHEST</td><td>10</td></tr>
+   <tr><td class="mono">THREAD_PRIORITY_TIME_CRITICAL</td><td>15</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:18px" data-s="2"><span class="lead">怎么设</span>进程：SetPriorityClass(进程句柄, 类)；线程：SetThreadPriority(线程句柄, 相对优先级)。下面的程序用的是 HIGHEST（10）和 LOWEST（6）。</div>
+ </div>
+</section>
+
+<!-- ===================== 14 动手④ ===================== -->
+<section class="slide" data-sec="2">
+ <h1>动手④：让两个线程抢同一个 CPU</h1>
+ <div class="sub">priority_demo.cpp 第 5–12、24–29 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="prset" data-hl="0:stop,spin;1:loop;2:aff;3:pri" style="--fs:19px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 5 行：g_stop，主线程把它设成 true，两个线程就停。<br>第 7–12 行 Spin：参数是一个计数器的地址。</div>
+    <div class="nt" data-s="1-1">第 9–10 行：没叫停，就不停地给计数器加 1。<br>数得越多，说明<b>分到的 CPU 越多</b>。</div>
+    <div class="nt" data-s="2-2">第 24–26 行：<b>SetThreadAffinityMask</b>(句柄, 1)：只许在 0 号 CPU 上跑。<br>两个线程被关进同一个 CPU，只能<b>抢</b>。</div>
+    <div class="nt" data-s="3-3">第 27–29 行：一个设成 HIGHEST（10 级），一个设成 LOWEST（6 级）。<br>两个线程都是 CREATE_SUSPENDED 建的（第 16–19 行），设好了才放行。</div>
+   </div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 15 动手⑤ ===================== -->
+<section class="slide" data-sec="2">
+ <h1>动手⑤：抢 2 秒，看谁数得多</h1>
+ <div class="sub">priority_demo.cpp 第 31–43 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="prrun" data-hl="0:resume;1:stop,wait;2:print;3:-" style="--fs:20px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 31–32 行：先放行低的，再放行高的。</div>
+    <div class="nt" data-s="1-1">第 33–34 行：抢 2 秒，然后叫停。<br>第 35–36 行：等两个都结束。</div>
+    <div class="nt" data-s="2-2">第 38–39 行：运行。HIGHEST 数了几亿，LOWEST <b>几乎是 0</b>：<br>先放行也没用，高优先级一来，就把 CPU 全拿走了。</div>
+    <div class="nt" data-s="3-3"><b>对比实验</b>：把第 26 行删掉，让低的能去别的 CPU。再运行：两个数字<b>差不多</b>。<br><span class="g">优先级只在“抢同一个 CPU”时才起作用。</span></div>
+   </div>
+   <div class="conlbl" style="margin-top:auto" data-t='{"0":"控制台（预期输出，数字每台电脑不同）","3":"删掉第 26 行后（预期输出）"}'></div>
+   <div class="con" style="font-size:17px" data-t='{"0":"","2":"HIGHEST : 612345678\nLOWEST  : 1234","3":"HIGHEST : 598765432\nLOWEST  : 603456789"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 16 动态提升 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>系统还会悄悄调高：动态提升</h1>
+ <div class="sub">你设的是“基本优先级”，实际优先级可能临时更高</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:400px">
+   <div class="lbl" style="left:0;top:330px">时间 →</div>
+   <div class="bar" style="left:100px;top:300px;width:1380px;height:2px;background:var(--bord)"></div>
+   <div class="bar" style="left:100px;top:240px;width:200px"></div>
+   <div class="bar red" style="left:300px;top:120px;width:120px" data-s="1"></div>
+   <div class="bar red" style="left:420px;top:180px;width:120px" data-s="1"></div>
+   <div class="bar" style="left:540px;top:240px;width:300px" data-s="1"></div>
+   <div class="lbl" style="left:100px;top:200px;font-size:20px">基本优先级 8</div>
+   <div class="lbl red wrap" style="left:300px;top:40px;width:300px;font-size:20px" data-s="1">刚等到键盘输入：临时升高，赶紧响应</div>
+   <div class="lbl" style="left:560px;top:200px;font-size:20px" data-s="1">一个时间片一个时间片地降回来</div>
+   <div class="bx small" style="left:920px;top:60px;width:560px;height:150px" data-s="2">饥饿的线程也会被提升<small>一个就绪线程好几秒都没轮上，系统会临时把它提到 15，让它跑一下</small></div>
+  </div>
+  <div class="note-line" data-s="2"><span class="lead g">所以</span>刚才 LOWEST 的那个数字不是 0：它偶尔会被“饥饿提升”救一下。但别指望靠这个干活。</div>
+ </div>
+</section>
+
+<!-- ===================== 17 亲缘性 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>亲缘性：线程能在哪几个 CPU 上跑</h1>
+ <div class="sub">一个整数，每一位代表一个 CPU</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:380px">
+   <div class="lbl" style="left:0;top:20px">CPU 编号</div>
+   <div class="lbl mono" style="left:250px;top:20px">7</div><div class="lbl mono" style="left:350px;top:20px">6</div><div class="lbl mono" style="left:450px;top:20px">5</div><div class="lbl mono" style="left:550px;top:20px">4</div><div class="lbl mono" style="left:650px;top:20px">3</div><div class="lbl mono" style="left:750px;top:20px">2</div><div class="lbl mono" style="left:850px;top:20px">1</div><div class="lbl mono" style="left:950px;top:20px">0</div>
+   <div class="lbl" style="left:0;top:90px">掩码 1</div>
+   <div class="bx mono xs" style="left:230px;top:80px;width:60px;height:50px">0</div><div class="bx mono xs" style="left:330px;top:80px;width:60px;height:50px">0</div><div class="bx mono xs" style="left:430px;top:80px;width:60px;height:50px">0</div><div class="bx mono xs" style="left:530px;top:80px;width:60px;height:50px">0</div><div class="bx mono xs" style="left:630px;top:80px;width:60px;height:50px">0</div><div class="bx mono xs" style="left:730px;top:80px;width:60px;height:50px">0</div><div class="bx mono xs" style="left:830px;top:80px;width:60px;height:50px">0</div><div class="bx mono xs cur" style="left:930px;top:80px;width:60px;height:50px">1</div>
+   <div class="lbl" style="left:1040px;top:90px">只能在 0 号上跑</div>
+   <div class="lbl" style="left:0;top:190px" data-s="1">掩码 0x0C</div>
+   <div class="bx mono xs" style="left:230px;top:180px;width:60px;height:50px" data-s="1">0</div><div class="bx mono xs" style="left:330px;top:180px;width:60px;height:50px" data-s="1">0</div><div class="bx mono xs" style="left:430px;top:180px;width:60px;height:50px" data-s="1">0</div><div class="bx mono xs" style="left:530px;top:180px;width:60px;height:50px" data-s="1">0</div><div class="bx mono xs cur" style="left:630px;top:180px;width:60px;height:50px" data-s="1">1</div><div class="bx mono xs cur" style="left:730px;top:180px;width:60px;height:50px" data-s="1">1</div><div class="bx mono xs" style="left:830px;top:180px;width:60px;height:50px" data-s="1">0</div><div class="bx mono xs" style="left:930px;top:180px;width:60px;height:50px" data-s="1">0</div>
+   <div class="lbl" style="left:1040px;top:190px" data-s="1">只能在 2、3 号上跑</div>
+  </div>
+  <div class="note-line" data-s="2"><span class="lead g">建议</span>默认是“哪个 CPU 都行”，系统自己会安排好。一般不要设，除非像刚才那样做实验，或者有特别的理由。</div>
+ </div>
+</section>
+
+<!-- ===================== 18 调度小结 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>小结：系统怎样决定下一个运行谁？</h1>
+ <div class="sub">三条规则，加两个“例外”</div>
+ <div class="bd">
+  <div class="rows" style="margin:0">
+   <div class="row"><div class="num" style="color:var(--accent)">01</div><div><h3>只在“就绪”的线程里挑；等待的线程不占 CPU</h3></div></div>
+   <div class="row"><div class="num" style="color:var(--accent)">02</div><div><h3>先挑优先级最高的；同一级的轮流用时间片</h3></div></div>
+   <div class="row"><div class="num" style="color:var(--accent)">03</div><div><h3>更高优先级的线程一就绪，立刻抢走 CPU</h3></div></div>
+   <div class="row" data-s="1"><div class="num">+</div><div><h3>例外：动态提升、饥饿提升；亲缘性限制它能去哪些 CPU</h3><p>优先级只是“建议”，别靠它来保证顺序。要保证顺序，靠下面讲的同步。</p></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 19 什么时候协调 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>线程什么时候需要互相“打招呼”？</h1>
+ <div class="sub">两种情况</div>
+ <div class="bd">
+  <div class="cols2" style="margin-top:20px">
+   <div><div class="big-h">① 共用一样东西</div><p class="big-p">两个线程改同一个变量、同一个文件、同一个链表：<b>一次只能让一个</b>动手。今天的主角。</p></div>
+   <div data-s="1"><div class="big-h">② 等对方干完</div><p class="big-p">线程 A 要等线程 B 把数据准备好，才能接着干。Day 05 用内核对象来做。</p></div>
+  </div>
+  <div class="note-line" style="margin-top:40px" data-s="2"><span class="lead">今天</span>“用户方式同步”：不用进内核，速度很快。先看问题有多真实。</div>
+ </div>
+</section>
+
+<!-- ===================== 20 ++ 是三步 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>g_n++ 只有一行，为什么会出错？</h1>
+ <div class="sub">在 CPU 看来，它是三步：读、加、写</div>
+ <div class="bd">
+  <div style="display:grid;grid-template-columns:730px 1fr;gap:40px;flex:none">
+   <div class="codebox" data-code="crplain" data-hl="0:inc" style="--fs:18px;align-self:start"></div>
+   <div class="stage" style="height:420px">
+    <div class="lbl ink" style="left:0;top:0;font-weight:700">线程 A</div>
+    <div class="lbl ink" style="left:390px;top:0;font-weight:700">线程 B</div>
+    <div class="bx mono xs" style="left:0;top:40px;width:300px;height:56px" data-s="1" data-c="1:cur;2:">读：寄存器 = 5</div>
+    <div class="bx mono xs" style="left:390px;top:110px;width:300px;height:56px" data-s="2" data-c="2:cur;3:">读：寄存器 = 5</div>
+    <div class="bx mono xs" style="left:0;top:180px;width:300px;height:56px" data-s="3">加：寄存器 = 6</div>
+    <div class="bx mono xs" style="left:0;top:250px;width:300px;height:56px" data-s="3" data-c="3:cur;4:">写：g_n = 6</div>
+    <div class="bx mono xs" style="left:390px;top:180px;width:300px;height:56px" data-s="3">加：寄存器 = 6</div>
+    <div class="bx mono xs" style="left:390px;top:320px;width:300px;height:56px" data-s="4" data-c="4:cur">写：g_n = 6</div>
+   </div>
+  </div>
+  <div class="stack" style="margin-top:auto">
+   <div class="note-line" data-s="0-0"><span class="lead">代码</span>第 11 行 g_n++。现在 g_n = 5，两个线程都要给它加 1，结果应该是 7。</div>
+   <div class="note-line" data-s="1-1"><span class="lead">A</span>线程 A 把 5 读进自己的寄存器……这时它的时间片用完了。</div>
+   <div class="note-line" data-s="2-2"><span class="lead">B</span>线程 B 也来读：g_n 还是 5。</div>
+   <div class="note-line" data-s="3-3"><span class="lead">A</span>A 回来了：5 + 1 = 6，写回去。</div>
+   <div class="note-line" data-s="4"><span class="lead g">结果</span>B 也写 6。<b>加了两次，只多了 1</b>：有一次加法被“覆盖”掉了。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 21 动手⑥ ===================== -->
+<section class="slide" data-sec="3">
+ <h1>动手⑥：两个线程各加 100 万次</h1>
+ <div class="sub">counter_race.cpp 第 30–49 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="crrun" data-hl="0:sig,zero;1:two;2:exp,plain,print;3:-" style="--fs:17px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 31 行 Run：两个参数：名字，和一个线程函数。<br>_beginthreadex_proc_type 就是“_beginthreadex 要的那种线程函数”的类型。<br>第 32 行：先把 g_n 清零。</div>
+    <div class="nt" data-s="1-1">第 33–36 行：用同一个函数建两个线程，等它们都结束。</div>
+    <div class="nt" data-s="2-2">第 43、45 行：先打印正确答案 2000000，再用 PlainAdd 跑一次。<br>运行：结果<b>少了很多</b>，而且每次都不一样。</div>
+    <div class="nt" data-s="3-3">注意：用默认的 <b>Debug</b> 配置运行。<br>Release 版编译器会把循环优化掉，问题反而看不出来，但它并没有消失。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出，每次不同）</div>
+   <div class="con" style="font-size:15px" data-t='{"0":"","2":"expected               g_n = 2000000\nplain ++               g_n = 1187345"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 22 Interlocked ===================== -->
+<section class="slide" data-sec="4">
+ <h1>原子操作：Interlocked 函数家族</h1>
+ <div class="sub">“原子”：读、改、写一口气做完，中间谁也插不进来</div>
+ <div class="bd">
+  <table class="t" style="font-size:24px">
+   <tr><th style="width:42%">函数</th><th>做什么（一口气做完）</th></tr>
+   <tr data-c="1:nowr"><td class="mono">InterlockedIncrement(&amp;x)</td><td>x 加 1，返回新值</td></tr>
+   <tr><td class="mono">InterlockedDecrement(&amp;x)</td><td>x 减 1，返回新值</td></tr>
+   <tr><td class="mono">InterlockedExchangeAdd(&amp;x, n)</td><td>x 加 n，返回原来的值</td></tr>
+   <tr><td class="mono">InterlockedExchange(&amp;x, v)</td><td>x 设成 v，返回原来的值</td></tr>
+   <tr><td class="mono">InterlockedCompareExchange(&amp;x, v, c)</td><td>如果 x 等于 c，就设成 v；返回原来的值</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:22px" data-s="2"><span class="lead g">要求</span>变量要按自身大小对齐（普通的全局变量、局部变量都自动满足）。只能保护<b>一个</b>变量。</div>
+ </div>
+</section>
+
+<!-- ===================== 23 动手⑦ ===================== -->
+<section class="slide" data-sec="4">
+ <h1>动手⑦：换成 InterlockedIncrement</h1>
+ <div class="sub">counter_race.cpp 第 15–19 行，main 里的第 46 行调用它</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="cratomic" data-hl="0:inc;1:inc;2:-" style="--fs:22px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 17 行：InterlockedIncrement(&amp;g_n)：传 g_n 的地址，原子地加 1。</div>
+    <div class="nt" data-s="1-1">运行：结果<b>正好</b> 2000000，每次都是。</div>
+    <div class="nt" data-s="2-2">它是怎么做到的？CPU 有专门的指令：执行期间把这块内存“锁住”，别的 CPU 等它做完才能碰。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出）</div>
+   <div class="con" style="font-size:15px" data-t='{"0":"","1":"expected               g_n = 2000000\nplain ++               g_n = 1187345\nInterlockedIncrement   g_n = 2000000"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 24 自旋锁 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>只有一个变量能原子地改？用它做一把“锁”</h1>
+ <div class="sub">InterlockedExchange：一口气“设新值、拿旧值”</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="spin" data-hl="0:flag;1:lock;2:spin;3:unlock" style="--fs:19px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">g_fInUse：一个标志，FALSE 表示没人在用。</div>
+    <div class="nt" data-s="1-1">Lock：把标志设成 TRUE，<b>同时</b>拿回原来的值。<br>原来是 FALSE：说明刚才没人用，现在归我了。</div>
+    <div class="nt" data-s="2-2">原来就是 TRUE：说明有人在用。Sleep(0) 让一下，再试。<br>这样一圈一圈地转着试，叫“<b>自旋</b>”。</div>
+    <div class="nt" data-s="3-3">Unlock：把标志设回 FALSE。<br><span class="g">缺点：等的线程一直在转，白白占着 CPU。</span>所以它只适合“很快就能等到”的场合。</div>
+   </div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 25 CAS ===================== -->
+<section class="slide" data-sec="4">
+ <h1>比较并交换：InterlockedCompareExchange</h1>
+ <div class="sub">“如果还是我刚才看到的那个值，才改；否则别改，告诉我现在是多少”</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:360px">
+   <div class="bx mono" style="left:0;top:40px;width:260px;height:110px" data-c="1:cur;2:;3:cur" data-t='{"0":"x = 5","1":"x = 5","2":"x = 6","3":"x = 6"}'></div>
+   <div class="bx mono xs" style="left:360px;top:10px;width:620px;height:90px" data-s="1" data-c="1:cur;2:done">CompareExchange(&amp;x, 6, 5)<small>x 是 5 吗？是 → 改成 6，返回 5</small></div>
+   <div class="bx mono xs" style="left:360px;top:140px;width:620px;height:90px" data-s="3" data-c="3:cur">CompareExchange(&amp;x, 6, 5)<small>x 是 5 吗？不是（已经是 6）→ 不改，返回 6</small></div>
+   <div class="lbl green" style="left:1010px;top:40px" data-s="2">成功</div>
+   <div class="lbl red" style="left:1010px;top:170px" data-s="3">失败：别人先改了</div>
+  </div>
+  <div class="stack">
+   <div class="note-line" data-s="0-0"><span class="lead">参数</span>三个：变量的地址、新值、<b>期望的旧值</b>。</div>
+   <div class="note-line" data-s="1-1"><span class="lead">比较</span>线程 A 刚才看到 x 是 5，想改成 6。</div>
+   <div class="note-line" data-s="2-2"><span class="lead">成功</span>x 确实还是 5：改成 6，返回原来的值 5。A 一看返回值等于期望值，就知道成功了。</div>
+   <div class="note-line" data-s="3"><span class="lead g">失败</span>线程 B 也想把“5 改成 6”，可 x 已经是 6 了：不改，返回 6。B 就知道“有人抢先了”，重新读一次再试。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 26 别空转 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>要避免的写法：一直问“好了没有？”</h1>
+ <div class="sub">轮询：等别人的时候，自己在空转</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="busy" data-hl="0:bad;1:flag;2:-" style="--fs:21px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">线程 A 在等线程 B 干完。它的写法是：不停地看 g_fDone 变没变。</div>
+    <div class="nt" data-s="1-1">问题一：A 一直处在“就绪/运行”，<b>白白烧 CPU</b>，B 反而分到的时间更少。<br>问题二：A 的优先级比 B 高、又在同一个 CPU 上时，B 可能<b>永远跑不上</b>，A 永远等不到。</div>
+    <div class="nt" data-s="2-2">正确的等：让 A 进入“<b>等待</b>”状态，不占 CPU，B 干完了把它叫醒。<br><span class="g">Day 05 的“事件”就是干这个的。</span></div>
+   </div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 27 关键段 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>关键段：飞机上的洗手间</h1>
+ <div class="sub">要保护的不止一个变量时：一次只让一个线程进去</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:420px">
+   <div class="bx proc" style="left:560px;top:60px;width:360px;height:260px" data-c="1:cur;3:">洗手间<small style="font-size:20px">= 要保护的那几行代码</small></div>
+   <div class="bx small" style="left:610px;top:170px;width:260px;height:80px" data-s="1" data-c="1:cur;3:">线程 A</div>
+   <div class="bx small" style="left:100px;top:170px;width:260px;height:80px" data-s="2" data-c="2:wait;3:cur" data-t='{"2":"线程 B<small>门上显示“有人”：排队</small>","3":"线程 B<small>轮到我了</small>"}'></div>
+   <div class="lbl mono" style="left:560px;top:20px" data-s="1">EnterCriticalSection：进去，锁门</div>
+   <div class="lbl mono" style="left:560px;top:340px" data-s="3">LeaveCriticalSection：出来，开门</div>
+  </div>
+  <div class="stack">
+   <div class="note-line" data-s="0-0"><span class="lead">关键段</span>CRITICAL_SECTION，一个结构体。它保护的，是夹在 Enter 和 Leave 中间的那些代码。</div>
+   <div class="note-line" data-s="1-1"><span class="lead">进去</span>线程 A 调用 EnterCriticalSection：没人在里面，进去，锁门。</div>
+   <div class="note-line" data-s="2-2"><span class="lead">排队</span>线程 B 也来 Enter：有人，B 进入<b>等待</b>状态，不占 CPU。</div>
+   <div class="note-line" data-s="3"><span class="lead g">出来</span>A 调用 LeaveCriticalSection 出来，系统叫醒 B，B 进去。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 28 动手⑧ ===================== -->
+<section class="slide" data-sec="5">
+ <h1>动手⑧：用关键段修好计数器</h1>
+ <div class="sub">counter_race.cpp 第 21–28、42–49 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="crlock" data-hl="0:init;1:enter;2:inc,leave;3:run;4:del" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 7 行定义了关键段 g_cs。第 44 行：用之前先 <b>InitializeCriticalSection</b>。</div>
+    <div class="nt" data-s="1-1">第 23 行：EnterCriticalSection：进去，锁门。</div>
+    <div class="nt" data-s="2-2">第 24 行：在里面放心地 g_n++。<br>第 25 行：LeaveCriticalSection：出来，开门。<b>Enter 和 Leave 必须成对</b>。</div>
+    <div class="nt" data-s="3-3">第 47 行：运行。结果也是正好 2000000。<br>它比 Interlocked 慢一些，但能保护<b>一整段</b>代码。</div>
+    <div class="nt" data-s="4-4">第 48 行：用完 DeleteCriticalSection。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出）</div>
+   <div class="con" style="font-size:15px" data-t='{"0":"","3":"expected               g_n = 2000000\nplain ++               g_n = 1187345\nInterlockedIncrement   g_n = 2000000\ncritical section       g_n = 2000000"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 29 Enter 内部 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>EnterCriticalSection 里面发生了什么？</h1>
+ <div class="sub">先在用户态试，实在不行才进内核睡</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:400px">
+   <svg class="wires">
+    <line class="w ink" x1="362" y1="85" x2="436" y2="85" marker-end="url(#ahk)" data-s="1"/>
+    <line class="w ink" x1="822" y1="85" x2="896" y2="85" marker-end="url(#ahk)" data-s="2"/>
+   </svg>
+   <div class="bx small" style="left:0;top:30px;width:360px;height:110px" data-c="0:cur;1:">没人在里面？<small>原子地改个标志，直接进去：很快</small></div>
+   <div class="bx small" style="left:440px;top:30px;width:380px;height:110px" data-s="1" data-c="1:cur;2:">有人：先转几圈<small>多核上，对方可能马上就出来</small></div>
+   <div class="bx small" style="left:900px;top:30px;width:380px;height:110px" data-s="2" data-c="2:cur;3:">还不行：进内核睡<small>进入“等待”，不占 CPU</small></div>
+   <div class="lbl wrap" style="left:440px;top:170px;width:380px;font-size:20px" data-s="1">转几圈叫“自旋次数”：InitializeCriticalSectionAndSpinCount 可以设。</div>
+   <div class="lbl wrap" style="left:900px;top:170px;width:380px;font-size:20px" data-s="2">这一步要从用户态切到内核态，比较慢。</div>
+  </div>
+  <div class="note-line" data-s="3"><span class="lead g">所以</span>没人抢的时候，关键段几乎和 Interlocked 一样快；有人抢的时候，等的线程也不会白白烧 CPU。</div>
+ </div>
+</section>
+
+<!-- ===================== 30 三个技巧 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>用好关键段的三个技巧</h1>
+ <div class="sub">锁用对了，程序才又对又快</div>
+ <div class="bd">
+  <div class="rows" style="margin:0">
+   <div class="row"><div class="num" data-c="0:hl" style="color:var(--accent)">01</div><div><h3>每份资源一把锁</h3><p>一个计数器一把，一个链表一把。不要所有东西共用一把大锁，否则大家都在排队。</p></div></div>
+   <div class="row" data-s="1"><div class="num" style="color:var(--accent)">02</div><div><h3>同时要两把锁，所有线程的加锁顺序必须一致</h3><p>都先 A 后 B。顺序不一样，就可能死锁（下一页）。</p></div></div>
+   <div class="row" data-s="2"><div class="num" style="color:var(--accent)">03</div><div><h3>别在锁里做慢事情</h3><p>先在锁外准备好，锁里只做最少的事。不要在锁里读文件、等网络、弹对话框。</p></div></div>
+  </div>
+  <div class="note-line" style="margin-top:20px" data-s="3"><span class="lead">还有</span>Enter 了就一定要 Leave，中途 return 也不能忘。C++ 里可以用“出了大括号自动解锁”的写法（第 32 页）。</div>
+ </div>
+</section>
+
+<!-- ===================== 31 死锁 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>顺序不一致：死锁</h1>
+ <div class="sub">两个线程各拿一把锁，都在等对方手里那把</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:420px">
+   <svg class="wires">
+    <path class="w ink" d="M262,95 L556,95" marker-end="url(#ahk)" data-s="1"/>
+    <path class="w ink" d="M1218,95 L924,95" marker-end="url(#ahk)" data-s="1"/>
+    <path class="w red" d="M262,125 C480,180 700,260 916,300" marker-end="url(#ahr)" data-s="2"/>
+    <path class="w red" d="M1218,125 C1000,180 780,260 564,300" marker-end="url(#ahr)" data-s="2"/>
+   </svg>
+   <div class="bx" style="left:0;top:50px;width:260px;height:100px">线程 1<small>先 A 后 B</small></div>
+   <div class="bx" style="left:1220px;top:50px;width:260px;height:100px">线程 2<small>先 B 后 A</small></div>
+   <div class="bx mono" style="left:560px;top:50px;width:360px;height:100px" data-c="1:wait">csA 已被线程 1 拿走</div>
+   <div class="bx mono" style="left:560px;top:260px;width:360px;height:100px" data-c="1:wait">csB 已被线程 2 拿走</div>
+   <div class="lbl red" style="left:300px;top:220px" data-s="2">等 csB</div>
+   <div class="lbl red" style="left:1060px;top:220px" data-s="2">等 csA</div>
+  </div>
+  <div class="note-line" data-s="3"><span class="lead g">结果</span>谁也不会放手，两个线程<b>永远</b>等下去，程序“卡死”。解决：所有线程都按同一个顺序拿锁。</div>
+ </div>
+</section>
+
+<!-- ===================== 32 新工具 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>书之后的新工具：SRWLock 和 C++ 标准库</h1>
+ <div class="sub">用法一样：加锁 → 做事 → 解锁</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="newlock" data-hl="0:srw;1:std;2:-" style="--fs:19px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0"><b>SRWLock</b>（读写锁）：比关键段更轻，初始化写一个 SRWLOCK_INIT 就行，也不用删除。<br>还能让多个“只读”的线程同时进去。</div>
+    <div class="nt" data-s="1-1"><b>std::mutex</b> + <b>std::lock_guard</b>：C++ 标准库的写法。<br>lock_guard 在这一行加锁，<b>出了大括号自动解锁</b>，中途 return 也不会忘。</div>
+    <div class="nt" data-s="2-2">本课程讲 Windows 的原理，所以用关键段；自己写 C++ 程序时，推荐 std::mutex，它在 Windows 上底层用的就是 SRWLock。</div>
+   </div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 33 一张图 ===================== -->
+<section class="slide" data-sec="6">
+ <h1>一张图串起今天</h1>
+ <div class="sub">调度决定“谁跑”，同步决定“谁先动这份数据”</div>
+ <div class="bd">
+  <table class="t" style="font-size:24px">
+   <tr><th style="width:24%">工具</th><th style="width:30%">保护什么</th><th>等的时候</th><th style="width:18%">速度</th></tr>
+   <tr data-c="1:nowr;2:"><td class="mono">Interlocked…</td><td>一个变量</td><td>不用等，一条指令做完</td><td>最快</td></tr>
+   <tr data-c="2:nowr;3:"><td>关键段 / SRWLock</td><td>一段代码</td><td>先转几圈，再进内核睡</td><td>快</td></tr>
+   <tr data-c="3:nowr"><td>自己写的轮询</td><td>—</td><td class="red">一直空转，烧 CPU</td><td>别用</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:30px"><span class="lead g">一句话</span>线程只在“就绪”时才要 CPU；几个线程碰同一份数据，<b>一次只让一个</b>。</div>
+ </div>
+</section>
+
+<!-- ===================== 34 小测 ===================== -->
+<section class="slide" data-sec="6">
+ <h1>三个现场问题，你来判断</h1>
+ <div class="sub">先暂停想一想，再看答案</div>
+ <div class="bd">
+  <div class="rows" style="margin:0">
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">01</div><div><h3 style="font-size:29px">一个线程 Sleep(100)，它会正好 100 毫秒后继续执行吗？</h3><p data-s="1"><mark>不一定。</mark>100 毫秒后它只是回到“就绪”，还要等调度器挑中它。Sleep 的时间是“至少”。</p></div></div>
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">02</div><div><h3 style="font-size:29px">两个线程都执行 g_total += x，偶尔结果不对。最简单的修法？</h3><p data-s="2">用 <mark>InterlockedExchangeAdd(&amp;g_total, x)</mark>；要保护的不止一个变量时，用关键段。</p></div></div>
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">03</div><div><h3 style="font-size:29px">程序偶尔整个卡住不动。两个线程各要两把关键段，可能是什么原因？</h3><p data-s="3"><mark>死锁</mark>：加锁顺序不一致。所有线程都按同一个顺序拿锁。</p></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 35 预告 ===================== -->
+<section class="slide" data-sec="6">
+ <h1>下一天：Day 05 用内核对象同步线程</h1>
+ <div class="sub">参考书第 9 章</div>
+ <div class="bd">
+  <div class="rows">
+   <div class="row"><div class="num" style="color:var(--accent)">01</div><div><h3>线程 A 怎样不空转、安安静静地等线程 B 干完？</h3><p>事件、等待函数</p></div></div>
+   <div class="row"><div class="num" style="color:var(--accent)">02</div><div><h3>跨进程也能同步吗？只允许 3 个线程同时下载，怎么做？</h3><p>互斥量、信号量、可等待计时器</p></div></div>
+  </div>
+ </div>
+</section>
+
+
+<script>
+/* 每行末尾的 ¦标签 用来标记“这一行属于哪一部分”，翻页时按标签高亮；标签不会显示出来。
+   file：代码框上方显示的文件名 / 标题。 */
+const CODE={
+/* file：代码框标题；full：复制按钮复制的完整程序（Day04_code 里的文件）；
+   start：第一行行号（与完整文件对齐）；单独一行 @N：中间省略，从第 N 行接着显示。 */
+slfunc:{file:'sleep_cpu_demo.cpp · 第 15–26 行',full:'sleep_cpu_demo.cpp',start:15,cpp:String.raw`
+unsigned __stdcall Busy(void*) {           // 一直在算，算 1 秒¦busy
+    ULONGLONG tEnd = GetTickCount64() + 1000;¦busy
+    volatile unsigned long long x = 0;¦busy
+    while (GetTickCount64() < tEnd)¦busy,loop
+        ++x;¦busy,loop
+    return 0;¦busy
+}¦busy
+
+unsigned __stdcall Sleeper(void*) {        // 一直在睡，睡 1 秒¦sleeper
+    Sleep(1000);¦sleeper
+    return 0;¦sleeper
+}¦sleeper`},
+
+slmain:{file:'sleep_cpu_demo.cpp · 第 28–45 行',full:'sleep_cpu_demo.cpp',start:28,cpp:String.raw`
+int wmain() {
+    ULONGLONG t0 = GetTickCount64();       // 开机到现在的毫秒数¦t0
+    HANDLE h[2];¦create
+    h[0] = (HANDLE)_beginthreadex(nullptr, 0, Busy, nullptr, 0, nullptr);¦create
+    h[1] = (HANDLE)_beginthreadex(nullptr, 0, Sleeper, nullptr, 0, nullptr);¦create
+    if (h[0] == nullptr || h[1] == nullptr) {¦create
+        printf("_beginthreadex failed\n");¦create
+        return 1;¦create
+    }¦create
+    WaitForMultipleObjects(2, h, TRUE, INFINITE);¦wait
+
+    printf("wall time   : %llu ms\n", GetTickCount64() - t0);¦wall
+    printf("Busy    CPU : %llu ms\n", CpuMs(h[0]));¦cpu
+    printf("Sleeper CPU : %llu ms\n", CpuMs(h[1]));¦cpu
+    CloseHandle(h[0]);
+    CloseHandle(h[1]);
+    return 0;
+}`},
+
+slcpu:{file:'sleep_cpu_demo.cpp · 第 5–13 行',full:'sleep_cpu_demo.cpp',start:5,cpp:String.raw`
+// 一个线程一共用了多少 CPU 时间（毫秒）
+ULONGLONG CpuMs(HANDLE hThread) {¦sig
+    FILETIME ftCreate, ftExit, ftKernel, ftUser;¦get
+    GetThreadTimes(hThread, &ftCreate, &ftExit, &ftKernel, &ftUser);¦get
+    ULARGE_INTEGER k, u;                   // 把两半拼成一个 64 位整数¦join
+    k.LowPart = ftKernel.dwLowDateTime;  k.HighPart = ftKernel.dwHighDateTime;¦join
+    u.LowPart = ftUser.dwLowDateTime;    u.HighPart = ftUser.dwHighDateTime;¦join
+    return (k.QuadPart + u.QuadPart) / 10000;  // 单位是 100 纳秒，换成毫秒¦conv
+}`},
+
+susp:{file:'suspend_demo.cpp · 第 5–11、19–31 行',full:'suspend_demo.cpp',start:5,cpp:String.raw`
+unsigned __stdcall Counter(void*) {        // 每 200 毫秒数一个数，数到 20¦counter
+    for (int i = 1; i <= 20; ++i) {¦counter
+        printf("  worker: %d\n", i);¦counter
+        Sleep(200);¦counter
+    }¦counter
+    return 0;¦counter
+}¦counter
+@19
+    Sleep(1000);                           // 让它先数 1 秒
+
+    DWORD dwPrev = SuspendThread(h);       // 暂停：返回值是之前的暂停计数¦s1
+    printf("main: SuspendThread, previous count = %lu\n", dwPrev);¦s1
+    dwPrev = SuspendThread(h);             // 再暂停一次：计数变成 2¦s2
+    printf("main: SuspendThread, previous count = %lu\n", dwPrev);¦s2
+    Sleep(2000);                           // 这 2 秒里 worker 一个数都不会数¦wait
+
+    dwPrev = ResumeThread(h);              // 恢复一次：计数 2 → 1，还停着¦r1
+    printf("main: ResumeThread,  previous count = %lu\n", dwPrev);¦r1
+    Sleep(1000);
+    dwPrev = ResumeThread(h);              // 再恢复一次：计数 1 → 0，接着跑¦r2
+    printf("main: ResumeThread,  previous count = %lu\n", dwPrev);¦r2`},
+
+prset:{file:'priority_demo.cpp · 第 5–12、24–29 行',full:'priority_demo.cpp',start:5,cpp:String.raw`
+volatile bool g_stop = false;              // 主线程把它设成 true，两个线程就停¦stop
+
+unsigned __stdcall Spin(void* pv) {        // 拼命数数，数到被叫停¦spin
+    unsigned long long* pCount = (unsigned long long*)pv;¦spin
+    while (!g_stop)¦spin,loop
+        ++*pCount;¦spin,loop
+    return 0;¦spin
+}¦spin
+@24
+    // 两个线程只许在第 0 号 CPU 上跑：让它们抢同一个 CPU¦aff
+    SetThreadAffinityMask(hHigh, 1);¦aff
+    SetThreadAffinityMask(hLow, 1);¦aff
+    // 一个最高，一个最低¦pri
+    SetThreadPriority(hHigh, THREAD_PRIORITY_HIGHEST);¦pri
+    SetThreadPriority(hLow, THREAD_PRIORITY_LOWEST);¦pri`},
+
+prrun:{file:'priority_demo.cpp · 第 31–43 行',full:'priority_demo.cpp',start:31,cpp:String.raw`
+    ResumeThread(hLow);                    // 低的先放行，也没用¦resume
+    ResumeThread(hHigh);¦resume
+    Sleep(2000);                           // 让它们抢 2 秒¦stop
+    g_stop = true;¦stop
+    HANDLE h[2] = { hHigh, hLow };¦wait
+    WaitForMultipleObjects(2, h, TRUE, INFINITE);¦wait
+
+    printf("HIGHEST : %llu\n", countHigh);¦print
+    printf("LOWEST  : %llu\n", countLow);¦print
+    CloseHandle(hHigh);
+    CloseHandle(hLow);
+    return 0;
+}`},
+
+crplain:{file:'counter_race.cpp · 第 5–13 行',full:'counter_race.cpp',start:5,cpp:String.raw`
+const int N = 1000000;                     // 每个线程加 100 万次
+long g_n = 0;                              // 两个线程共用的计数器¦gn
+CRITICAL_SECTION g_cs;                     // 关键段：一次只让一个线程进去
+
+unsigned __stdcall PlainAdd(void*) {       // ① 直接 ++¦plain
+    for (int i = 0; i < N; ++i)¦plain
+        g_n++;¦plain,inc
+    return 0;¦plain
+}¦plain`},
+
+crrun:{file:'counter_race.cpp · 第 30–49 行',full:'counter_race.cpp',start:30,cpp:String.raw`
+// 用两个线程同时跑 pfn，最后看 g_n 是多少
+void Run(const char* name, _beginthreadex_proc_type pfn) {¦sig
+    g_n = 0;¦zero
+    HANDLE h[2];¦two
+    h[0] = (HANDLE)_beginthreadex(nullptr, 0, pfn, nullptr, 0, nullptr);¦two
+    h[1] = (HANDLE)_beginthreadex(nullptr, 0, pfn, nullptr, 0, nullptr);¦two
+    WaitForMultipleObjects(2, h, TRUE, INFINITE);¦two
+    CloseHandle(h[0]);
+    CloseHandle(h[1]);
+    printf("%-22s g_n = %ld\n", name, g_n);¦print
+}
+
+int wmain() {
+    printf("%-22s g_n = %d\n", "expected", 2 * N);¦exp
+    InitializeCriticalSection(&g_cs);      // 关键段用之前要初始化
+    Run("plain ++", PlainAdd);¦plain
+    Run("InterlockedIncrement", AtomicAdd);
+    Run("critical section", LockedAdd);
+    DeleteCriticalSection(&g_cs);          // 用完要删除
+    return 0;`},
+
+cratomic:{file:'counter_race.cpp · 第 15–19 行',full:'counter_race.cpp',start:15,cpp:String.raw`
+unsigned __stdcall AtomicAdd(void*) {      // ② 原子地加 1
+    for (int i = 0; i < N; ++i)
+        InterlockedIncrement(&g_n);¦inc
+    return 0;
+}`},
+
+crlock:{file:'counter_race.cpp · 第 21–28、42–49 行',full:'counter_race.cpp',start:21,cpp:String.raw`
+unsigned __stdcall LockedAdd(void*) {      // ③ 进了关键段再 ++
+    for (int i = 0; i < N; ++i) {
+        EnterCriticalSection(&g_cs);¦enter
+        g_n++;¦inc
+        LeaveCriticalSection(&g_cs);¦leave
+    }
+    return 0;
+}
+@42
+int wmain() {
+    printf("%-22s g_n = %d\n", "expected", 2 * N);
+    InitializeCriticalSection(&g_cs);      // 关键段用之前要初始化¦init
+    Run("plain ++", PlainAdd);
+    Run("InterlockedIncrement", AtomicAdd);
+    Run("critical section", LockedAdd);¦run
+    DeleteCriticalSection(&g_cs);          // 用完要删除¦del
+    return 0;`},
+
+spin:{file:'示意：书里的“自旋锁”（不是完整程序）',cpp:String.raw`
+volatile LONG g_fInUse = FALSE;           // 有没有人在用¦flag
+¦
+void Lock() {¦lock
+    // 把它设成 TRUE，同时拿回原来的值¦lock
+    while (InterlockedExchange(&g_fInUse, TRUE) == TRUE)¦lock,spin
+        Sleep(0);                         // 原来就是 TRUE：有人在用，让一下再试¦spin
+}¦lock
+¦
+void Unlock() {¦unlock
+    InterlockedExchange(&g_fInUse, FALSE);¦unlock
+}¦unlock`},
+
+busy:{file:'示意：要避免的写法',cls:'bad',cpp:String.raw`
+volatile bool g_fDone = false;            // 线程 B 干完了，把它设成 true¦flag
+¦
+// 线程 A：一直问“好了没有？”¦bad
+while (!g_fDone) {¦bad
+    // 什么都不做，一直占着 CPU 空转¦bad
+}¦bad`},
+
+newlock:{file:'示意：两种更新的写法（不是完整程序）',cpp:String.raw`
+SRWLOCK g_lock = SRWLOCK_INIT;            // 不用初始化函数，也不用删除¦srw
+AcquireSRWLockExclusive(&g_lock);¦srw
+g_n++;¦srw
+ReleaseSRWLockExclusive(&g_lock);¦srw
+¦
+std::mutex g_m;                           // C++ 标准库，要 #include <mutex>¦std
+{¦std
+    std::lock_guard<std::mutex> lock(g_m); // 这一行加锁¦std
+    g_n++;¦std
+}                                         // 出了大括号，自动解锁¦std`}
+};
+/*FULL-BEGIN*/const FULL={
+"counter_race.cpp":"#include \u003cwindows.h\u003e\n#include \u003cprocess.h\u003e\n#include \u003ccstdio\u003e\n\nconst int N = 1000000;                     // 每个线程加 100 万次\nlong g_n = 0;                              // 两个线程共用的计数器\nCRITICAL_SECTION g_cs;                     // 关键段：一次只让一个线程进去\n\nunsigned __stdcall PlainAdd(void*) {       // ① 直接 ++\n    for (int i = 0; i \u003c N; ++i)\n        g_n++;\n    return 0;\n}\n\nunsigned __stdcall AtomicAdd(void*) {      // ② 原子地加 1\n    for (int i = 0; i \u003c N; ++i)\n        InterlockedIncrement(\u0026g_n);\n    return 0;\n}\n\nunsigned __stdcall LockedAdd(void*) {      // ③ 进了关键段再 ++\n    for (int i = 0; i \u003c N; ++i) {\n        EnterCriticalSection(\u0026g_cs);\n        g_n++;\n        LeaveCriticalSection(\u0026g_cs);\n    }\n    return 0;\n}\n\n// 用两个线程同时跑 pfn，最后看 g_n 是多少\nvoid Run(const char* name, _beginthreadex_proc_type pfn) {\n    g_n = 0;\n    HANDLE h[2];\n    h[0] = (HANDLE)_beginthreadex(nullptr, 0, pfn, nullptr, 0, nullptr);\n    h[1] = (HANDLE)_beginthreadex(nullptr, 0, pfn, nullptr, 0, nullptr);\n    WaitForMultipleObjects(2, h, TRUE, INFINITE);\n    CloseHandle(h[0]);\n    CloseHandle(h[1]);\n    printf(\"%-22s g_n = %ld\\n\", name, g_n);\n}\n\nint wmain() {\n    printf(\"%-22s g_n = %d\\n\", \"expected\", 2 * N);\n    InitializeCriticalSection(\u0026g_cs);      // 关键段用之前要初始化\n    Run(\"plain ++\", PlainAdd);\n    Run(\"InterlockedIncrement\", AtomicAdd);\n    Run(\"critical section\", LockedAdd);\n    DeleteCriticalSection(\u0026g_cs);          // 用完要删除\n    return 0;\n}\n",
+"priority_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003cprocess.h\u003e\n#include \u003ccstdio\u003e\n\nvolatile bool g_stop = false;              // 主线程把它设成 true，两个线程就停\n\nunsigned __stdcall Spin(void* pv) {        // 拼命数数，数到被叫停\n    unsigned long long* pCount = (unsigned long long*)pv;\n    while (!g_stop)\n        ++*pCount;\n    return 0;\n}\n\nint wmain() {\n    unsigned long long countHigh = 0, countLow = 0;\n    HANDLE hHigh = (HANDLE)_beginthreadex(nullptr, 0, Spin, \u0026countHigh,\n        CREATE_SUSPENDED, nullptr);\n    HANDLE hLow = (HANDLE)_beginthreadex(nullptr, 0, Spin, \u0026countLow,\n        CREATE_SUSPENDED, nullptr);\n    if (hHigh == nullptr || hLow == nullptr) {\n        printf(\"_beginthreadex failed\\n\");\n        return 1;\n    }\n    // 两个线程只许在第 0 号 CPU 上跑：让它们抢同一个 CPU\n    SetThreadAffinityMask(hHigh, 1);\n    SetThreadAffinityMask(hLow, 1);\n    // 一个最高，一个最低\n    SetThreadPriority(hHigh, THREAD_PRIORITY_HIGHEST);\n    SetThreadPriority(hLow, THREAD_PRIORITY_LOWEST);\n\n    ResumeThread(hLow);                    // 低的先放行，也没用\n    ResumeThread(hHigh);\n    Sleep(2000);                           // 让它们抢 2 秒\n    g_stop = true;\n    HANDLE h[2] = { hHigh, hLow };\n    WaitForMultipleObjects(2, h, TRUE, INFINITE);\n\n    printf(\"HIGHEST : %llu\\n\", countHigh);\n    printf(\"LOWEST  : %llu\\n\", countLow);\n    CloseHandle(hHigh);\n    CloseHandle(hLow);\n    return 0;\n}\n",
+"sleep_cpu_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003cprocess.h\u003e\n#include \u003ccstdio\u003e\n\n// 一个线程一共用了多少 CPU 时间（毫秒）\nULONGLONG CpuMs(HANDLE hThread) {\n    FILETIME ftCreate, ftExit, ftKernel, ftUser;\n    GetThreadTimes(hThread, \u0026ftCreate, \u0026ftExit, \u0026ftKernel, \u0026ftUser);\n    ULARGE_INTEGER k, u;                   // 把两半拼成一个 64 位整数\n    k.LowPart = ftKernel.dwLowDateTime;  k.HighPart = ftKernel.dwHighDateTime;\n    u.LowPart = ftUser.dwLowDateTime;    u.HighPart = ftUser.dwHighDateTime;\n    return (k.QuadPart + u.QuadPart) / 10000;  // 单位是 100 纳秒，换成毫秒\n}\n\nunsigned __stdcall Busy(void*) {           // 一直在算，算 1 秒\n    ULONGLONG tEnd = GetTickCount64() + 1000;\n    volatile unsigned long long x = 0;\n    while (GetTickCount64() \u003c tEnd)\n        ++x;\n    return 0;\n}\n\nunsigned __stdcall Sleeper(void*) {        // 一直在睡，睡 1 秒\n    Sleep(1000);\n    return 0;\n}\n\nint wmain() {\n    ULONGLONG t0 = GetTickCount64();       // 开机到现在的毫秒数\n    HANDLE h[2];\n    h[0] = (HANDLE)_beginthreadex(nullptr, 0, Busy, nullptr, 0, nullptr);\n    h[1] = (HANDLE)_beginthreadex(nullptr, 0, Sleeper, nullptr, 0, nullptr);\n    if (h[0] == nullptr || h[1] == nullptr) {\n        printf(\"_beginthreadex failed\\n\");\n        return 1;\n    }\n    WaitForMultipleObjects(2, h, TRUE, INFINITE);\n\n    printf(\"wall time   : %llu ms\\n\", GetTickCount64() - t0);\n    printf(\"Busy    CPU : %llu ms\\n\", CpuMs(h[0]));\n    printf(\"Sleeper CPU : %llu ms\\n\", CpuMs(h[1]));\n    CloseHandle(h[0]);\n    CloseHandle(h[1]);\n    return 0;\n}\n",
+"suspend_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003cprocess.h\u003e\n#include \u003ccstdio\u003e\n\nunsigned __stdcall Counter(void*) {        // 每 200 毫秒数一个数，数到 20\n    for (int i = 1; i \u003c= 20; ++i) {\n        printf(\"  worker: %d\\n\", i);\n        Sleep(200);\n    }\n    return 0;\n}\n\nint wmain() {\n    HANDLE h = (HANDLE)_beginthreadex(nullptr, 0, Counter, nullptr, 0, nullptr);\n    if (h == nullptr) {\n        printf(\"_beginthreadex failed\\n\");\n        return 1;\n    }\n    Sleep(1000);                           // 让它先数 1 秒\n\n    DWORD dwPrev = SuspendThread(h);       // 暂停：返回值是之前的暂停计数\n    printf(\"main: SuspendThread, previous count = %lu\\n\", dwPrev);\n    dwPrev = SuspendThread(h);             // 再暂停一次：计数变成 2\n    printf(\"main: SuspendThread, previous count = %lu\\n\", dwPrev);\n    Sleep(2000);                           // 这 2 秒里 worker 一个数都不会数\n\n    dwPrev = ResumeThread(h);              // 恢复一次：计数 2 → 1，还停着\n    printf(\"main: ResumeThread,  previous count = %lu\\n\", dwPrev);\n    Sleep(1000);\n    dwPrev = ResumeThread(h);              // 再恢复一次：计数 1 → 0，接着跑\n    printf(\"main: ResumeThread,  previous count = %lu\\n\", dwPrev);\n\n    WaitForSingleObject(h, INFINITE);\n    CloseHandle(h);\n    return 0;\n}\n"
+};/*FULL-END*/
+</script>
+
+
+<div class="overlay" id="ov"><h2>全部页面（点击跳转，按 O 或 Esc 关闭）</h2><div class="ovgrid"></div></div>
+<div class="overlay" id="help"><h2>演示快捷键</h2><div class="keys">
+<kbd>→ / 空格 / PageDown / 单击</kbd><span>下一步（翻页笔的“下一页”也可以）</span>
+<kbd>← / PageUp</kbd><span>上一步</span>
+<kbd>R</kbd><span>本页动画从头重播</span>
+<kbd>O</kbd><span>页面总览，点击跳转</span>
+<kbd>F</kbd><span>全屏 / 退出全屏</span>
+<kbd>B 或 .</kbd><span>黑屏（再按一次恢复）</span>
+<kbd>Home / End</kbd><span>第一页 / 最后一页</span>
+<kbd>H 或 ?</kbd><span>打开 / 关闭这张说明</span>
+</div><p style="font-size:22px;color:#77736b;margin-top:30px">底部的短横线表示本页还剩几步动画；刷新页面会停在原来的位置。代码都是 C++，可在 Visual Studio 中直接编译（示例在 Day04_code 文件夹）。</p></div>
+<div id="black"></div>
+</main></div>
+<script>
+(function(){
+const deck=document.getElementById('deck');
+const slides=[...deck.querySelectorAll('.slide')];
+const SECS=['调度','优先级与亲缘性','竞争','原子操作','关键段','总结'];
+let page=0, step=0;
+
+/* ---------- course map ---------- */
+const MAP=[
+ [['阶段一','地基与进程',['程序员必读','进程','作业与线程'],1],
+  ['阶段二','让线程配合',['线程调度与用户方式同步','用内核对象同步','线程池、纤程、内存结构'],4],
+  ['阶段三','内存',['虚拟内存','线程栈与内存映射文件','堆与 DLL'],7],
+  ['阶段四','进阶与收尾',['TLS 与 DLL 注入','结构化异常处理','窗口与全系列总结'],10]]];
+const TODAY=4;
+deck.querySelectorAll('[data-map]').forEach(m=>{
+  m.innerHTML=MAP[+m.dataset.map].map(([si,h,ls,start])=>`<div class="stg"><div class="si">${si}</div><h2>${h}</h2>${
+    ls.map((t,i)=>{const no=start+i;const c=no<TODAY?'past':no===TODAY?'today':'';const st=no<TODAY?'已学':no===TODAY?'今天':'';
+      return `<div class="les ${c}"><span class="no">${String(no).padStart(2,'0')}</span><span>${t}</span><span class="st">${st}</span></div>`}).join('')}</div>`).join('');
+});
+
+/* ---------- code highlighting (C++) ---------- */
+const KW=new Set('return if else while for const auto using namespace class public private struct new this nullptr true false sizeof void int unsigned char long bool double'.split(' '));
+const TY=new Set('HANDLE DWORD BOOL LPWSTR wchar_t size_t std string wstring SECURITY_ATTRIBUTES'.split(' '));
+const MACRO=/^(TRUE|FALSE|NULL|INVALID_HANDLE_VALUE|[A-Z][A-Z0-9]*_[A-Z0-9_]+)$/;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src){
+  let out='',i=0;const n=src.length;let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if(rest.startsWith('//')){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(rest.startsWith('/*')){const j=rest.indexOf('*/');const k=j<0?rest.length:j+2;out+=`<span class="cm">${esc(rest.slice(0,k))}</span>`;i+=k;continue}
+    if((m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+[xX]?[0-9A-Fa-f]*L?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0];
+      if((w==='L')&&(src[i+1]==='"'||src[i+1]==="'")){let q=src[i+1],j=i+2;while(j<n&&src[j]!==q){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+      let cls='';if(KW.has(w))cls='kw';else if(TY.has(w))cls='ty';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+function buildCode(box){
+  const src=CODE[box.dataset.code];
+  if(!src){box.textContent='missing code: '+box.dataset.code;return}
+  const tabs=document.createElement('div');tabs.className='tabs';
+  tabs.innerHTML=`<span class="tab ${src.cls||''}">${src.file||'C++'}</span>`+
+    (src.full?`<button class="copy" data-full="${src.full}" title="复制 ${src.full} 的完整代码，粘贴进 Visual Studio 即可运行">复制完整程序</button>`:'');
+  box.append(tabs);
+  const pre=document.createElement('pre');pre.className='code';
+  const lines=src.cpp.replace(/^\n+/,'').replace(/\s+$/,'').split('\n');
+  if(lines.length===1&&!src.start)pre.classList.add('nonum');
+  let no=(src.start||1)-1;
+  pre.innerHTML=lines.map(ln=>{
+    const g=ln.match(/^@(\d+)\s*$/);
+    if(g){no=+g[1]-1;return `<div class="cl gap" data-tags=""><span class="n">⋮</span><span class="c"> </span></div>`}
+    no++;
+    const p=ln.indexOf('¦');const tags=p>=0?ln.slice(p+1).trim():'';const code=(p>=0?ln.slice(0,p):ln).replace(/\s+$/,'');
+    return `<div class="cl" data-tags="${tags}"><span class="n">${no}</span><span class="c">${hilite(code)||' '}</span></div>`}).join('');
+  box.append(pre);
+}
+function copyText(s){
+  const fallback=()=>{const ta=document.createElement('textarea');ta.value=s;ta.style.cssText='position:fixed;left:-9999px';document.body.append(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove()};
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).catch(fallback);return}}catch(e){}
+  fallback();
+}
+deck.addEventListener('click',e=>{
+  const b=e.target.closest('button.copy');if(!b)return;
+  e.stopPropagation();const s=FULL[b.dataset.full];
+  if(s){copyText(s.replace(/\n/g,'\r\n'));b.textContent='已复制：'+b.dataset.full;b.classList.add('done');
+    setTimeout(()=>{b.textContent='复制完整程序';b.classList.remove('done')},2200)}
+  b.blur();
+},true);
+
+/* ---------- step machinery ---------- */
+function parseMap(s){return s.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf(':');return [parseInt(x.slice(0,i),10),x.slice(i+1).trim()]}).sort((a,b)=>a[0]-b[0])}
+function pick(list,st){let v=null;for(const [k,val] of list){if(k<=st)v=val;else break}return v}
+function parseRange(s){const i=s.indexOf('-');if(i<0)return [+s,Infinity];const a=s.slice(0,i),b=s.slice(i+1);return [a===''?0:+a,b===''?Infinity:+b]}
+function countSteps(sl){
+  if(sl.dataset.steps)return +sl.dataset.steps;
+  let mx=0;
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);mx=Math.max(mx,a,isFinite(b)?b:0)});
+  sl.querySelectorAll('[data-c],[data-hl]').forEach(e=>{for(const at of ['c','hl']){if(e.dataset[at])parseMap(e.dataset[at]).forEach(([k])=>mx=Math.max(mx,k))}});
+  sl.querySelectorAll('[data-t]').forEach(e=>Object.keys(JSON.parse(e.dataset.t)).forEach(k=>mx=Math.max(mx,+k)));
+  return mx;
+}
+function applyCode(box,st){
+  const v=box.dataset.hl?pick(parseMap(box.dataset.hl),st):null;
+  let tags=[],col='';
+  if(v&&v!=='-'){const parts=v.split('/');tags=parts[0].split(',').map(s=>s.trim());col=parts[1]||''}
+  box.querySelectorAll('pre.code').forEach(pre=>{
+    let any=false;
+    pre.querySelectorAll('.cl').forEach(cl=>{const ts=cl.dataset.tags.split(',');const on=tags.length>0&&tags.some(t=>ts.includes(t));
+      cl.className='cl'+(on?' hl'+(col?' '+col:''):'');if(on)any=true});
+    pre.classList.toggle('focus',any);
+  });
+}
+function setCls(e,m,st){
+  /* SVG 元素的 className 是对象，用 classList 处理 */
+  m.forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&e.classList.remove(c)));
+  if(e.dataset.base)e.dataset.base.split(/\s+/).forEach(c=>c&&e.classList.add(c));
+  const v=pick(m,st);if(v)v.split(/\s+/).forEach(c=>c&&e.classList.add(c));
+}
+function apply(sl,st){
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);e.classList.toggle('off',!(st>=a&&st<=b))});
+  sl.querySelectorAll('[data-c]').forEach(e=>setCls(e,parseMap(e.dataset.c),st));
+  sl.querySelectorAll('[data-t]').forEach(e=>{const o=JSON.parse(e.dataset.t);let v=null;Object.keys(o).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k<=st)v=o[k]});if(v!==null&&e.innerHTML!==v)e.innerHTML=v});
+  sl.querySelectorAll('[data-code]').forEach(b=>applyCode(b,st));
+}
+
+/* ---------- init ---------- */
+deck.querySelectorAll('[data-code]').forEach(buildCode);
+/* 记住元素原本的 class，data-c 里出现过的 class 才会被切换 */
+deck.querySelectorAll('[data-c]').forEach(e=>{const used=new Set();parseMap(e.dataset.c).forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&used.add(c)));
+  e.dataset.base=[...e.classList].filter(c=>used.has(c)).join(' ')});
+const steps=slides.map(countSteps);
+const secBox=deck.querySelector('#top .secs');
+secBox.innerHTML=SECS.map((s,i)=>`<span class="sec" data-i="${i+1}">${s}</span>`).join('');
+const dotsBox=deck.querySelector('#foot .dots'),pgBox=deck.querySelector('#foot .pg');
+const ov=document.getElementById('ov'),help=document.getElementById('help'),black=document.getElementById('black');
+ov.querySelector('.ovgrid').innerHTML=slides.map((s,i)=>{const h=s.querySelector('h1');const t=s.dataset.title||(h?h.textContent:'');return `<button data-go="${i}"><b>${String(i+1).padStart(2,'0')}</b>${t}</button>`}).join('');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');e.stopPropagation();if(b){ov.classList.remove('show');show(+b.dataset.go,0,false)}});
+help.addEventListener('click',e=>{e.stopPropagation();help.classList.remove('show')});
+
+function show(p,s,animate){
+  const changed=p!==page;
+  page=Math.max(0,Math.min(slides.length-1,p));
+  step=Math.max(0,Math.min(steps[page],s));
+  const instant=!animate||changed;
+  if(instant)deck.classList.add('instant');
+  slides.forEach((x,i)=>x.classList.toggle('active',i===page));
+  apply(slides[page],step);
+  const sl=slides[page],sec=+(sl.dataset.sec||0);
+  deck.classList.toggle('is-cover',sl.classList.contains('cover'));
+  secBox.querySelectorAll('.sec').forEach(x=>{const i=+x.dataset.i;x.classList.toggle('on',i===sec)});
+  dotsBox.innerHTML=Array.from({length:steps[page]},(_,i)=>`<span class="dot${i<step?' on':''}"></span>`).join('');
+  pgBox.textContent=`${page+1} / ${slides.length}`;
+  ov.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===page));
+  try{history.replaceState(null,'',`#${page+1}.${step}`)}catch(e){}
+  if(instant){void deck.offsetWidth;requestAnimationFrame(()=>requestAnimationFrame(()=>deck.classList.remove('instant')))}
+}
+function next(){if(step<steps[page])show(page,step+1,true);else if(page<slides.length-1)show(page+1,0,false)}
+function prev(){if(step>0)show(page,step-1,true);else if(page>0)show(page-1,steps[page-1],false)}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){}}
+function resize(){deck.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key;
+  if(ov.classList.contains('show')||help.classList.contains('show')){if(['Escape','o','O','h','H','?'].includes(k)){ov.classList.remove('show');help.classList.remove('show')}return}
+  if(black.classList.contains('show')&&!['b','B','.'].includes(k)){black.classList.remove('show');return}
+  if([' ','ArrowRight','ArrowDown','PageDown','Enter'].includes(k)){e.preventDefault();next()}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();prev()}
+  else if(k==='Home'){e.preventDefault();show(0,0,false)}
+  else if(k==='End'){e.preventDefault();show(slides.length-1,0,false)}
+  else if(k==='f'||k==='F'){full()}
+  else if(k==='r'||k==='R'){show(page,0,false)}
+  else if(k==='o'||k==='O'){ov.classList.add('show')}
+  else if(k==='b'||k==='B'||k==='.'){black.classList.toggle('show')}
+  else if(k==='h'||k==='H'||k==='?'){help.classList.add('show')}
+});
+deck.addEventListener('click',e=>{if(e.target.closest('.overlay,a,button'))return;next()});
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);
+resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={show,steps,slides};
+})();
+</script>
+</body>
+</html>

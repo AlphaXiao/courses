@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天汇编必修课 · Day 01 · CPU 与寄存器</title>
+<style>
+:root{--ink:#fffefa;--muted:#d3d0d9;--red:#ff96a6;--green:#8bf0c3;--blue:#dcc4ff;--sans:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Cascadia Mono","Liberation Mono",monospace}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+body{margin:0;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans)}
+#viewport{display:flex;position:fixed;inset:0;align-items:center;justify-content:center}
+#deck{position:relative;width:1600px;height:900px;flex:none;background:#000;overflow:hidden;transform-origin:center}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.idle,.idle *{cursor:none!important}
+#top{position:absolute;left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:flex;align-items:flex-end;gap:9px;border-bottom:0}
+.sec{display:flex;flex-direction:column;gap:9px;min-width:0}
+.label{font-size:22px;line-height:28px;height:28px;text-align:center;color:#c4c1cb;font-weight:500}
+.label:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mid);margin:0 8px 2px 0}
+.sec.active .label,.label:hover{color:var(--ink);font-weight:700}
+.track{display:flex;gap:1px;overflow:hidden;border-radius:2px}
+.track button{height:12px;background:var(--light);flex:1;transition:background .3s}
+.track .done{background:var(--mid)}.track button:hover{background:var(--deep)}.track button.here{background:#fff}
+#mark{position:absolute;left:30px;top:84px;color:#ff4b51;font-weight:700;font-size:24px;line-height:30px;z-index:10;pointer-events:none}
+#foot{position:absolute;bottom:0;left:30px;right:30px;border-top:0;height:46px;display:flex;align-items:center;justify-content:space-between;font-size:23px;color:#bfbbc5}
+#foot div{display:flex;align-items:center;gap:17px}#foot button:hover{color:var(--red)}
+#dots{display:flex;gap:6px}#dots i{height:10px;width:10px;background:#47454b;border-radius:50%}#dots .yes{background:#f9d88b}
+#pageNo{font-variant-numeric:tabular-nums}
+#cover{display:none;position:absolute;inset:40px 60px;text-align:center;flex-direction:column;align-items:center;justify-content:center}
+.cover #cover{display:flex}.cover #mark{top:26px}.cover #top,.cover #foot,.cover #slide{display:none}
+.kicker{font-size:27px;letter-spacing:9px;color:#bdb8c4}
+.big{font-size:110px;line-height:1.18;font-weight:700;letter-spacing:5px;margin:22px 0 6px}
+.english{font-size:38px;color:#bdb8c4}
+#art{width:1240px;height:340px}
+.slogan{font-size:32px;color:#bfbbc5;margin-top:12px}
+.base{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#bdb8c4}
+#slide{position:absolute;top:101px;left:30px;right:30px;height:745px;text-align:center}
+h1{font-size:53px;line-height:69px;margin:0 auto;font-weight:700;white-space:nowrap;max-width:1100px}
+#sub{font-size:32px;color:#bfbbc5;line-height:49px;height:49px;margin:0}
+svg text{dominant-baseline:central;text-anchor:middle;font-variant-numeric:tabular-nums}
+svg text.m{font-family:var(--mono)}
+#stage{width:1500px;height:536px;display:block;margin:6px auto 0}
+#caption{display:flex;justify-content:center;align-items:center;height:76px;font-size:34px;line-height:1.42;font-weight:500;white-space:nowrap}
+#caption b{color:var(--red)}#caption em{color:var(--green);font-style:normal;font-weight:700}
+#caption code{font-family:var(--mono);font-weight:bold}
+#modal{position:absolute;inset:0;z-index:9;background:#050506;padding:62px 65px 24px;display:none}
+#modal.open{display:block}#modal.open~#mark{top:20px}
+#modal h2{font-size:43px;text-align:center;margin:0 0 25px}
+#close{position:absolute;right:48px;top:31px;font-size:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px;grid-auto-flow:column}
+.grid button,.shortcut{font-size:25px;line-height:1.22;display:flex;gap:19px;align-items:center;padding:8px 15px;border-radius:2px;text-align:left;background:#101012}
+.grid b{color:var(--blue);font-size:22px}
+.grid button.sel{background:#181322}.grid button:hover{background:#241c0c}
+.shortcut{font-size:30px;padding:16px 30px;margin:12px auto;width:1060px}.shortcut b{width:440px;color:var(--blue);font-family:var(--mono)}
+#black{position:absolute;inset:0;display:none;background:black;z-index:20}
+#black.on{display:block}
+[data-act]{cursor:pointer}[data-act]:hover rect{filter:brightness(1.35)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#scores{margin:95px auto;width:1030px;text-align:center;background:#101012;border-radius:2px;padding:36px 20px;font-size:31px}
+#scores input{user-select:text;caret-color:auto;font:700 40px var(--mono);color:#dcc4ff;background:#000;border:none;border-radius:2px;width:144px;padding:13px 15px;margin:45px 50px 45px 15px}
+#scores button{display:block;margin:8px auto 30px;background:#0b2018;color:#8bf0c3;border-radius:2px;padding:18px 60px;font-weight:700}
+#modal.open #inside .grid button{padding:3px 13px;font-size:24px}
+#work{width:1390px;margin:0 auto}
+#taskdesc{text-align:center;color:#e4e0da;font-size:30px;line-height:1.5}
+#workgrid{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin:42px auto 30px}
+.wlabel{font-size:29px;font-weight:bold;color:var(--blue);margin:0 0 18px}
+#srcinput{width:100%;height:255px;resize:none;background:#101012;font:600 37px/1.6 var(--mono);border:0;outline:none;caret-color:var(--blue);user-select:text;-webkit-user-select:text;padding:20px 32px;border-radius:2px}
+#srcinput:focus{box-shadow:inset 0 -4px #dcc4ff}
+#srcinput::placeholder{font:26px var(--sans);color:#aca8b0}
+.actions{display:flex;gap:12px;margin-top:17px}
+.actions button{border-radius:2px;background:#252328;font-size:26px;padding:13px 22px;flex:1 0 auto}
+#one{background:#181322;color:#dcc4ff;font-weight:bold}
+#judge,.good,.wrow strong.hit{background:#0b2018;color:#8bf0c3;font-weight:bold}
+.wrow{display:flex;align-items:center;margin-bottom:7px;background:#111113;border-radius:2px;height:63px;font-size:27px}
+.wrow>*{flex:1;text-align:center}
+.wrow>*:first-child{flex:1.3}
+.wrow:first-child{background:#26180f;color:#ffc196}
+.wrow strong{font:700 33px/63px var(--mono);border-radius:2px}
+#verdict{padding:19px 24px;text-align:center;border-radius:2px;font-size:28px;min-height:84px;line-height:1.45}
+#verdict.bad{background:#251114;color:#ff96a6}
+#verdict.blue{background:#181322;color:#dcc4ff}
+.whelp{text-align:center;margin:24px auto;font-size:24px;color:#bfbbc5}
+
+:root{color-scheme:dark}
+#modal{background:#000}
+.label:before{display:none}
+.sec.active .label,.label:hover{color:var(--deep)}
+.track{gap:3px;border-radius:0}
+.track button{height:10px}
+#dots i{height:9px;width:9px;border-radius:50%}
+#pageNo{color:#efede9;font:600 23px var(--mono)}
+#foot{color:#bdbbc5}
+.kicker{font:600 26px var(--mono);letter-spacing:8px;color:var(--green)}
+.big{letter-spacing:4px;margin:19px 0 11px}
+.english{color:#fbdc96;font-size:37px}
+
+.base{color:#c9c6d0}
+#art{margin:18px auto 4px}
+.slogan{display:flex;gap:24px;align-items:center;justify-content:center;margin-top:1px;color:#0c0b10;line-height:1.42;font-size:30px}
+.slogan span{background:#b7f3d5;padding:1px 10px 2px;font-weight:600}
+.slogan span:nth-child(2){background:#ffe4ac}
+.slogan span:nth-child(3){background:#e2cdff}
+.slogan span:nth-child(4){background:#ffc3d3}
+h1{color:#fffefa;letter-spacing:.3px}
+#sub{color:#f3dca4}
+#caption{color:#faf9f7}
+#caption b{color:#ff9ead}
+#stage [data-act] rect{stroke-width:2}
+#srcinput,#scores input{color:var(--ink);outline:1px solid #544f62}
+.grid button.sel,#one{background:#302541}
+.grid button:hover{color:#ffdc94;background:#31260e}
+#judge,#scores button,.good,.wrow strong.hit{background:#123927}
+#verdict.bad{background:#41191f}
+.wrow>*+*{border-left:1px solid #36333a}
+.actions button:hover,#scores button:hover{filter:brightness(1.4)}
+#srcinput::selection,#copyfield::selection{color:#000;background:#ffdc99}
+
+/* 文字和图形直接呈现在黑色画布上 */
+.link text,.actions button,#scores button{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:7px}
+[data-act]:hover text{fill:#fff0bb}
+.grid button,.shortcut,.grid button.sel,.grid button:hover,#scores,.actions button,#one,#judge,#scores button,.wrow,.wrow:first-child,.wrow strong.hit,#verdict.good,#verdict.bad,#verdict.blue{background:transparent}
+.grid button.sel,.grid button.sel b{color:#8bf0c3;font-weight:700}
+.grid button:hover,.grid button:hover b,.actions button:hover,#one:hover,#judge:hover{color:#ffdb94}
+.wrow>*+*{border:0}
+.wrow:first-child{border-bottom:1px solid #82756e}
+#srcinput,#scores input{outline:0;border-radius:0;border-bottom:1px solid #9d90b7}
+#srcinput{background:#0d0d0e}
+#srcinput:focus{box-shadow:none;border-color:#dcc4ff}
+</style></head>
+<body><div id="viewport"><main id="deck" class="cover">
+<nav id="top" aria-label="章节及页码"></nav>
+<section id="cover">
+<div class="kicker">ASSEMBLY LANGUAGE</div><div class="big">CPU 与寄存器</div><div class="english">Day 01　·　从 8086 到 x86-64</div>
+<svg viewBox="0 0 1240 340" id="art"></svg>
+<div class="slogan"><span>寄存器</span><span>读写 MOV</span><span>单步调试</span><span>独立交换两个数</span></div><div class="base">12天汇编必修课　·　Lesson 01　·　Intel 语法</div>
+</section>
+<section id="slide"><h1 id="title"></h1><p id="sub"></p><svg id="stage" viewBox="0 0 1500 536" role="img"></svg><div id="caption" aria-live="polite"></div></section>
+<footer id="foot"><button data-key="o" title="O　页面总览">12天汇编必修课 · Lesson 01 · CPU 与寄存器</button><div><span id="dots"></span><button id="pageNo" data-key="h" title="H　快捷键"></button></div></footer>
+<div id="modal" role="dialog"><button id="close" data-key="escape">关闭　×</button><div id="inside"></div></div>
+<div id="mark">B站up主筱可爱233制作</div><div id="black"></div>
+<noscript>请用 Chrome 或 Edge 打开本地 HTML 文件并启用 JavaScript。</noscript>
+</main></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), deck=$('deck'),stage=$('stage');
+const I='#fffefa',R='#ff96a6',G='#8bf0c3',B='#dcc4ff',M='#d3d0d9',V='#ffc196',O='#ffda88',gray='#101013',ice='#181322',pink='#251114',mint='#0b2018',yl='#241c0c',lav='#26180f',peach='#24121c',W='#050506',line='#adabb8';
+const sections=['先把分数留下','从位到寄存器','读写 MOV','机器码与单步调试','独立读写与验证'];
+const colors=[['#7854b6','#bf94ff','#e3ccff'],['#ab7797','#ffc7df','#ffd3e6'],['#679e8c','#b2f2d9','#c1f6e2'],['#ac9766','#fff0b3','#fff0bd'],['#bd886e','#ffd0b3','#ffdbc6']];
+const paper=['#b7f3d5','#ffe4ac','#e2cdff','#ffc3d3','#ffd1ac'];
+function highlight(x,y,value,size,bg,weight=700,mono=false,pad=12){
+ const chars=Array.from(value).reduce((n,ch)=>n+(ch.charCodeAt(0)>255?1:mono ? .60 : ch===' ' ? .30 : .58),0);
+ const w=Math.ceil(chars*size+pad*2),h=Math.round(size*1.48);
+ put('<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" fill="'+bg+'"/>');
+ tx(x,y,value,size,'#0c0b10',weight,mono)
+}
+function leftText(x,y,t,f,c,w=500,m=false){
+ put('<text x="'+x+'" y="'+y+'" style="text-anchor:start" class="'+(m?'m':'')+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'">'+esc(t)+'</text>')
+}
+const pages=[{sec:0,t:'封面',caps:['']}],pad=i=>('0'+i).slice(-2);
+function page(sec,t,sub,caps,draw){pages.push({sec,t,sub,caps,draw})}
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let out='',p=0,s=0,anim=false,lab=[5,9],modal='',idle;
+const put=z=>{out+=z};
+function tx(x,y,t,f=32,c=I,w=550,m=false){put('<text x="'+x+'" y="'+y+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'" class="'+(m?'m':'')+'">'+esc(t)+'</text>')}
+function eq(x,y,c=M){tx(x,y,'=',33,c,500,true)}
+function dot(x,y,r,c){put('<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>')}
+
+function path(d,c=line,w=4){put('<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>')}
+function arrow(x,y,X,Y,c=R,w=5){let a=Math.atan2(Y-y,X-x),k=15;path('M'+x+' '+y+'L'+X+' '+Y,c,w);path('M'+(X-k*Math.cos(a-.57))+' '+(Y-k*Math.sin(a-.57))+'L'+X+' '+Y+'L'+(X-k*Math.cos(a+.57))+' '+(Y-k*Math.sin(a+.57)),c,w)}
+function key(name,x,y,fn){put('<g data-k="'+name+'" data-x="'+x+'" data-y="'+y+'" transform="translate('+x+' '+y+')">');fn();put('</g>')}
+function pointer(x,y,label='当前',c=R,name='point'){key(name,x,y,()=>{tx(0,-58,label,26,c,700);arrow(0,-35,0,-3,c,4)})}
+// Keep values fixed. A small tracer follows each transfer without covering its endpoints.
+const pace={reading:500,fill:740,pointer:1100,travel:len=>Math.min(1500,1050+len*.5)};
+let transfers=[];
+function transfer(x,y,X,Y,color=G,route=''){
+ if(anim)transfers.push({x,y,X,Y,color,route});
+}
+function traceTransfers(){
+ const ns='http://www.w3.org/2000/svg';
+ for(const {x,y,X,Y,color,route} of transfers){
+   const curve=document.createElementNS(ns,'path');
+   curve.setAttribute('d',route||('M'+x+' '+y+'L'+X+' '+Y));
+   const len=curve.getTotalLength(),inset=Math.min(48,len*.28);
+   if(len<68)continue;
+   const point=document.createElementNS(ns,'circle');
+   point.setAttribute('r','7');point.setAttribute('fill',color);
+   point.setAttribute('aria-hidden','true');point.setAttribute('pointer-events','none');
+   point.setAttribute('class','tracer');
+   const frames=Array.from({length:61},(_,i)=>{
+     const t=i/60;
+     // Let the eye locate each endpoint before and after the move.
+     const u=Math.max(0,Math.min(1,(t-.1)/.8));
+     const distance=u*u*(3-2*u)*.35+u*.65;
+     const pt=curve.getPointAtLength(inset+(len-inset*2)*distance);
+     const f=Math.min(1,14*t,14*(1-t)),scale=f*f*(3-2*f);
+     return {transform:'translate('+pt.x+'px,'+pt.y+'px) scale('+scale+')',offset:t};
+   });
+   stage.prepend(point);
+   const motion=point.animate(frames,{duration:pace.travel(len),easing:'linear',fill:'both'});
+   motion.onfinish=()=>point.remove();
+ }
+}
+function slot(x,y,w,name,val,bg=gray,fg=I,changed=false){
+ const left=x-w/2+71;
+ tx(left,y,name,41,fg,700,true);
+ eq((left+x+71)/2,y,fg);
+ tx(x+71,y,val,55,fg,700,true)
+}
+function codeList(x,y,w,lines,idx,gap=84,f=36){
+ const size=Math.min(f,(w-94)/Math.max(...lines.map(t=>t.length))/.61);
+ lines.forEach((str,j)=>{
+   let yy=y+gap*j,now=j===idx,past=j<idx;
+   tx(x-w/2+36,yy,pad(j+1),23,now?R:past?G:M,600,true);
+   put('<text x="'+(x-w/2+89)+'" y="'+yy+'" text-anchor="start" style="text-anchor:start" class="m" font-size="'+size+'" fill="'+(now?R:past?G:I)+'" font-weight="650">'+esc(str)+'</text>')
+ });
+ if(idx>=0&&idx<lines.length)key('ip',x-w/2-10,y+idx*gap,()=>arrow(-53,0,0,0,R))
+}
+function tag(x,y,str,c=M){tx(x,y,str,28,c,600)}
+function action(act,fn){put('<g data-act="'+act+'">');fn();put('</g>')}
+function bar(x,y,w,labels,active){
+ const step=w/labels.length;
+ labels.forEach((z,i)=>{
+  let xx=x-w/2+step*(i+.5);tx(xx,y,z,32,i===active?R:i<active?G:M,700);
+  if(i<labels.length-1)arrow(xx+105,y,xx+step-105,y,i<active?G:line,2.8)
+ })
+}
+function drawCover(){
+ out='';
+ for(let i=0;i<2;i++){
+   const x=i?1000:240;
+   tx(x,43,i?'执行后':'执行前',31,i?G:M,600);
+   for(let j=0;j<2;j++){
+     const y=130+110*j,accent=j?i?G:M:O;
+     tx(x-85,y,j?'BX':'AX',46,accent,700,true);
+     eq(x,y,accent);tx(x+80,y,!j||i?'5':'0',56,accent,700,true)
+   }
+ }
+ tx(620,43,'mov bx, ax',42,I,700,true);
+ arrow(369,130,846,130,O,3);
+ path('M445 130 Q460 240 606 240 H755',G,4);
+ arrow(755,240,846,240,G,4);
+ dot(445,130,7,G);
+ tx(641,196,'复制',31,G,700);
+ $('art').innerHTML=out;
+}
+drawCover();
+const record=['mov eax, 5','mov ebx, eax','mov eax, 9'],wrong=['mov eax, ebx','mov ebx, eax'],swap=['mov edx, eax','mov eax, ebx','mov ebx, edx'];
+function trace(lines,k,init,n=2,labels=['当前','上一轮','暂存'],x=1138){
+ let v=init.slice(),names=['eax','ebx','edx'],src,dest,value;for(let j=0;j<k;j++){let [a,b]=lines[j].slice(4).split(', ');dest=names.indexOf(a);src=names.indexOf(b);value=src<0?Number(b):v[src];v[dest]=value}
+ let cy=j=>n===3?111+155*j:163+208*j,ly=j=>268+(j-(lines.length-1)/2)*115;
+ codeList(367,ly(0),527,lines,k,115,38);
+ for(let j=0;j<n;j++){let y=cy(j);let c=j===dest?G:j===src?R:B;tx(811,y,labels[j],29,c,650);slot(x,y,435,names[j].toUpperCase(),v[j],j===dest?mint:j===src?pink:ice,c,j===dest)}
+ if(k>0){let end=cy(dest);if(src>=0){let start=cy(src),a=x+117,b=x+238;
+ const d='M'+a+' '+start+'H'+(a+15)+'C'+(b+38)+' '+start+' '+(b+38)+' '+end+' '+(a+15)+' '+end;
+ path(d,G,4);arrow(a+15,end,a,end,G,4);
+ transfer(x+71,start,x+71,end,O,'M'+(x+71)+' '+start+'L'+a+' '+start+d.slice(d.indexOf('H'))+'H'+(x+71))}
+ else{
+   const y0=ly(k-1),to=x+71,shelf=end-76;
+   const d='M506 '+y0+' C695 '+y0+' 617 '+shelf+' 826 '+shelf+' H'+(to-38)+' Q'+to+' '+shelf+' '+to+' '+(end-48);
+   path(d,G,4);arrow(to,end-48,to,end-38,G,4);
+   transfer(458,y0,to,end,O,'M458 '+y0+' H506'+d.slice(d.indexOf(' C'))+' V'+end)
+ }}
+ return v
+}
+const tasks=[
+ {title:'自己写两行，给分数留个备份',sub:'EAX 里是上轮得分。先把它存入 EBX，再把 EAX 设为 12。只能用两条 MOV。',n:2,init:[7,0,0],goal:[12,7],hint:'谁会被覆盖？先把 EAX 的旧值送到 EBX。',src:['mov ebx, eax','mov eax, 12'],caps:['点「动手写」输入代码。第一行要保留原来的数，右侧应该读哪个寄存器？','先读 EAX，再写 EBX。无论原来得几分，都能保住它。','最后写入 12。把初始的 7 换成 23，备份也应该跟着变。']},
+ {title:'独立写三行，交换两个数',sub:'EAX 里是 4，EBX 里是 8。借用 EDX 交换两者，只用三条 MOV，换一组数也要成立。',n:3,init:[4,8,0],goal:[8,4],hint:'先借 EDX 保存一个数。先存 EAX 或先存 EBX 都可以。',src:['mov edx, eax','mov eax, ebx','mov ebx, edx'],caps:['先试着写完三行，再按空格看一种做法。','把 EAX 的 4 暂存到 EDX。这一步也可以选择先保存 EBX。','现在才可以放心地覆盖 EAX，写入 EBX 的 8。','把 EDX 保留的 4 写回 EBX。只要交换结果对，暂存位置最后存什么都可以。']}
+];
+const reg=['EAX','EBX','EDX'];
+function addTask(j,sec){
+ const t=tasks[j];
+ page(sec,t.title,t.sub,t.caps,k=>{
+  let now=t.init.slice(),act=-1,src=-1;
+  for(let i=0;i<k;i++){let [d,a]=t.src[i].slice(4).toUpperCase().split(', ');act=reg.indexOf(d);src=reg.indexOf(a);now[act]=src<0?+a:now[src]}
+  for(let i=0;i<t.n;i++){
+   let y=187+(i-(t.n-1)/2)*130;
+   tx(398,y,i<k?t.src[i]:'第 '+(i+1)+' 行　＿＿＿＿',i<k?36:28,i<k?i===k-1?G:B:M,700,i<k);
+   slot(1094,y,450,reg[i],now[i],i===act?mint:i===src?pink:ice,i===act?G:i===src?R:B,i===act);
+   if(k===i+1)arrow(700,y,850,y,G,5);
+  }
+  if(k){let y=i=>187+(i-(t.n-1)/2)*130;transfer(src<0?535:1165,y(src<0?k-1:src),1165,y(act),O)}
+  tx(1094,405,'目标　EAX = '+t.goal[0]+'，EBX = '+t.goal[1],29,G,650);
+  toolButton('write'+j+'ASM',398,421,431,'动手写   ·   检查代码',W,B);
+  tx(1094,471,'空格逐行揭晓　·　R 重新隐藏',26,M,500)
+ });
+}
+const drafts=['',''];
+function writer(j){
+ const task=tasks[j];modal='edit';$('modal').classList.add('open');
+ $('inside').innerHTML='<h2>'+task.title+'</h2><div id="work"><div id="taskdesc"></div><div id="workgrid"><section><div class="wlabel">写入 '+task.n+' 条 MOV，每行一条</div><textarea id="srcinput" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="400" aria-label="输入汇编代码" placeholder="在这里输入第一条指令"></textarea><div class="actions"><button id="one">单步</button><button id="judge">检查结果</button><button id="rewind">回到开头</button><button id="hint">提示</button></div></section><section><div class="wlabel">寄存器跟踪　·　十进制</div><div id="history"></div></section></div><div id="verdict" role="status"></div><div class="whelp">本页只模拟 MOV，支持 '+reg.slice(0,task.n).join('、')+' 和 0 到 99 的十进制整数。按 Esc 返回课件。</div></div>';
+ $('taskdesc').textContent=task.sub;
+ let pos=0,field=$('srcinput');field.value=drafts[j];
+ function note(msg,color='blue'){$('verdict').className=color;$('verdict').textContent=msg}
+ function display(rows,highlight=-1){
+   let html='<div class="wrow"><b>执行进度</b>'+reg.slice(0,task.n).map(r=>'<b>'+r+'</b>').join('')+'</div>';
+   for(let i=0;i<=task.n;i++){
+    html+='<div class="wrow"><span>'+(i?'第 '+i+' 行后':'初始值')+'</span>';
+    for(let c=0;c<task.n;c++)html+='<strong class="'+(i===rows.length-1&&c===highlight?'hit':'')+'">'+(rows[i]?rows[i][c]:'·')+'</strong>';
+    html+='</div>'
+   }
+   $('history').innerHTML=html;
+ }
+ function reset(){pos=0;display([task.init]);note('目标值为 EAX = '+task.goal[0]+'，EBX = '+task.goal[1]+'。输入完成后，点「单步」逐行验证。')}
+ function parse(){
+  let result=[];
+  for(let [idx,raw] of field.value.split(/\r?\n/).entries()){
+   let code=raw.split(';')[0].toUpperCase().trim(),line='第 '+(idx+1)+' 行';
+   if(!code)continue;
+   if(result.length>=task.n)throw '只需要 '+task.n+' 条指令。请检查有没有重复写入。';
+   if(!/^MOV\b/.test(code))throw line+'只需要 MOV。先写动作，再写目的和来源。';
+   if(code.includes('，'))throw line+'用了中文逗号。请换成英文逗号 ,';
+   const m=code.match(/^MOV\s+([^\s,]+)\s*,\s*([^\s,]+)$/);
+   if(!m)throw line+'格式不完整。写成 mov 目的, 来源，两个位置之间用英文逗号。';
+   let d=reg.indexOf(m[1]),a=reg.indexOf(m[2]);
+   if(/^\d+$/.test(m[1]))throw line+'左边是要写入的位置。常数不能用来接收数据。';
+   if(d<0||d>=task.n)throw line+'请把目标写成 '+reg.slice(0,task.n).join('、')+' 中的一个，注意位宽。';
+   if(a>=task.n||(a<0&&!/^\d{1,2}$/.test(m[2])))throw line+'右边请用本题的寄存器或 0～99 的十进制整数。';
+   result.push({d,a,num:a<0?Number(m[2]):null});
+  }
+  if(!result.length)throw '先输入一条 MOV 指令，再单步执行。';
+  return result
+ }
+ function run(init,code){
+  let state=init.slice(),rows=[init];
+  for(let cmd of code){state[cmd.d]=cmd.a<0?cmd.num:state[cmd.a];rows.push(state.slice())}
+  return rows
+ }
+ function test(all){
+  let cmds;
+  try{cmds=parse()}catch(err){note(String(err),'bad');return}
+  if(all)pos=cmds.length;else pos=Math.min(pos+1,cmds.length);
+  let part=cmds.slice(0,pos),c=part[pos-1],rows=run(task.init,part),end=rows[pos];display(rows,c.d);
+  if(pos<task.n){
+   let explain='第 '+pos+' 步，'+reg[c.d]+' 从 '+rows[pos-1][c.d]+' 变成 '+end[c.d]+'。';
+   if(rows[pos-1][c.d]===end[c.d])explain='第 '+pos+' 步写入了相同的值，'+reg[c.d]+' 没有变化。';
+   if(pos===1&&((!j&&c.d===0)||(j&&c.d!==2&&c.d!==c.a)))explain+='检查一下，被覆盖的旧值有没有保留下来？';
+   else explain+=pos<cmds.length?'再点一次「单步」。':'还需要 '+(task.n-pos)+' 条指令。';
+   note(explain);return
+  }
+  const examples=[task.init,[23,6,1],[0,45,8],[71,0,92],[33,33,20]];
+  for(let [i,input] of examples.entries()){
+    const ans=run(input,cmds)[cmds.length],expected=j?[input[1],input[0]]:[12,input[0]];
+    if(ans[0]!==expected[0]||ans[1]!==expected[1]){
+     if(i===0){let target=ans[0]!==expected[0]?0:1;
+      note(reg[target]+' 得到 '+ans[target]+'，目标是 '+expected[target]+'。'+task.hint,'bad')}
+     else note('换成 EAX = '+input[0]+'、EBX = '+input[1]+' 就不对了。请复制寄存器里的值，别把样例数字写死。','bad');
+     return
+    }
+  }
+  note('通过 5 组测试。'+(j?'换了起始值也能交换成功。':'原来的分数保存在 EBX，EAX 更新为 12。'),'good')
+ }
+ field.oninput=()=>{drafts[j]=field.value;reset()};
+ $('one').onclick=()=>test(false);$('judge').onclick=()=>test(true);
+ $('rewind').onclick=reset;$('hint').onclick=()=>note(task.hint);
+ reset();field.focus();
+}
+page(0,'12 天汇编必修课','今天的目标是读懂四行汇编，再自己写三条 MOV，让两个寄存器交换数值。',[
+ '第 1～3 天，自己写出保存分数的指令，再从内存里读出这个数。','第 4～6 天，写一个循环只累加正数，再从跳转指令里认出循环。','第 7～9 天，跟着一个数组求和函数，找出参数、局部变量和返回值。','第 10～12 天，编写并调试一个小函数，遮住源码读汇编，再对照原程序验证。'],k=>{
+ let a=['CPU 与寄存器','数据表示与传输','内存与寻址','算术与位运算','标志位与判断','程序控制与循环','数据结构与内存','栈与栈帧','函数调用约定','高级指令与系统机制','汇编编程与调试','反汇编综合实战'];
+ const groups=['数据放在哪','怎样处理数据','怎样组织程序','怎样读懂程序'];
+ for(let j=0;j<4;j++){
+   const x=51+j*363,active=j===k,c=paper[j];
+   put('<g'+(active?' class="reading"':'')+'>');
+   highlight(x+groups[j].length*16,102,groups[j],32,c);
+   for(let i=0;i<3;i++){
+     let z=j*3+i,y=212+i*98;
+     leftText(x,y,pad(z+1),26,active?c:M,700,true);
+     leftText(x+48,y,a[z],27,active?I:j<k?'#e4e2e8':'#b7b4bf',active?700:500)
+   }
+   put('</g>')
+ }
+});
+page(0,'12 天工具路线图','今天只需要浏览器。后面每学一种工具，都用自己写的程序跟着操作。',[
+ '打开 Be Bitwise，把代码粘进去。点 <b>Assemble</b>，再点 <em>Step</em>，观察数字怎么变。',
+ '第 3 天在本机看内存。第 4 天把同一段 C 代码放进网页，看看它变成了哪些指令。',
+ '把自己的 EXE 放进调试器，让它在指定位置停下来。每次只走一条指令，核对预测。',
+ '先读 Ghidra 给出的类 C 伪代码，再回到原始指令里，核对参数是从哪里来的。',
+ '最后把自己写的汇编构建成程序。先读出它的逻辑，再运行验证。今天从第一行开始。'],k=>{
+ const rows=[
+ ['01 – 02','Be Bitwise','逐条执行 MOV，观察寄存器里的分数'],
+ ['03 – 04','Visual Studio  /  Compiler Explorer','跟踪内存里的数，对照 C 代码和汇编'],
+ ['05 – 08','x64dbg','单步调试，跟踪分支、循环和函数栈'],
+ ['09 – 10','Ghidra  /  Visual Studio','对照伪代码与汇编，核对函数参数'],
+ ['11 – 12','MASM  /  Ghidra  /  x64dbg','自己写汇编，再反编译、调试同一个程序']
+ ];
+ const headings=[[173,'课程日程'],[571,'用什么'],[1138,'看什么']];
+ for(const [x,t] of headings)tx(x,38,t,29,I,700);
+ rows.forEach(([day,app,task],j)=>{
+   const y=127+89*j,focus=j===k,range=day.split(' – ').map(Number).join(' 至 ')+' 天';
+   put('<g'+(focus?' class="reading"':'')+'>');
+   if(focus)highlight(173,y,range,28,paper[j],700,false,14);
+   else tx(173,y,range,28,M,550);
+   tx(571,y,app,j===1?27:30,focus?paper[j]:I,focus?700:550);
+   tx(1138,y,task,27,focus?I:M,focus?650:500);
+   put('</g>')
+ });
+});
+page(0,'分数变了，怎么留住上一轮？','一轮游戏结束时有 5 分，下一轮变成了 9 分。两个分数都要显示。',[
+ '先试最直接的办法，只用一个位置记分。','把 9 写进去，原来的 <b>5 被覆盖了</b>。','回到更新之前，再腾出一个位置。','先把 5 <em>复制</em>到右边，左边也还有 5。','现在只改左边。当前是 <b>9</b>，上一轮仍然是 <em>5</em>。'],k=>{
+ let x=k>=2?404:750;
+ key('score',x,258,()=>{tx(0,-84,'当前分数',36,B,700);tx(0,34,k===1||k===4?9:5,132,k===1||k===4?R:B,700,true)});
+ if(k>=2){tx(1096,174,'上一轮分数',36,k>=3?G:M,700);tx(1096,292,k>=3?'5':'—',132,k>=3?G:M,700,true)}
+ if(k===1||k===4){tx(x,62,'写入 9',36,R,700);arrow(x,88,x,107,R,4);transfer(x,58,x,289,R)}
+ if(k===3){arrow(518,290,982,290,G);tx(750,238,'复制',34,G,700);transfer(404,292,1096,292,O)}
+ if(k===4)tx(1096,450,'上一轮没有变',32,G,700)
+});
+page(0,'把记分动作写成三行代码','不用学过 C。int 表示整数，等号表示把右边的值写到左边。',[
+ '红箭头指着下一行。每执行一行，只更新等号<b>左边</b>的位置。','第一行，把 5 写进 score，它代表当前分数。','第二行，把 score 的 <em>5</em> 复制到 last，作为上一轮的分数。','第三行，只更新 score。last 没有跟着变。'],k=>{
+ tag(393,66,'C 语言片段');tag(1128,66,'变量的值');
+ codeList(395,166,575,['int score = 5;','int last = score;','score = 9;'],k,105,36);
+ [0,1].forEach(i=>{let y=183+172*i;eq(1128,y,i?G:B);tx(1000,y,i?'last':'score',38,i?G:B,700,true);let v=i?k<2?'—':5:k===0?'—':k<3?5:9;tx(1224,y,v,55,I,700,true)});
+ if(k===2){arrow(1224,259,1224,278,G);transfer(1224,183,1224,355,O)}else if(k)transfer(561,166+(k-1)*105,1224,183,O);
+ tx(750,476,'—   表示还没记录',27,M)
+});
+page(0,'CPU 到底把分数记在哪儿？','把复制完成的那一刻停下来。两块小白板各记着 5 分，哪块要改成 9？',[
+ '白板上方写名字，中间记数字。看到 score，就去读第一块板。','CPU 内部有一些能临时存数的位置，作用就像小白板，叫<b>寄存器</b>。','在这个例子里，给两块板选两个寄存器，<b>EAX</b> 和 <b>EBX</b>。','只改 EAX 里的数字，EBX 仍保留旧值。下一步，拆开看看一个数是怎样装进去的。'],k=>{
+ if(k){path('M650 124 Q581 184 480 164',line,2.5);path('M850 124 Q919 184 1020 164',line,2.5);
+ dot(480,164,4,B);dot(1020,164,4,G);tx(750,93,'CPU  ·  中央处理器',36,I,700)}
+ for(let j=0;j<2;j++){
+ let x=750+(j?1:-1)*(k?270:375),y=k?275:247;
+ key('board'+j,x,y,()=>{tx(0,-68,k>=2?j?'EBX':'EAX':j?'last':'score',40,j?G:B,700,true);
+ tx(0,45,!j&&k===3?9:5,76,!j&&k===3?R:I,700,true);
+ tx(0,173,k===1?'寄存器':j?'上一轮分数':'当前分数',29,j?G:B,650)})
+ }
+ if(k===3)transfer(480,198,480,320,R)
+});
+page(1,'数字 5 在机器里怎么写？','先看四个能开关的小灯。右边第一盏算 1 分，每往左一盏，分值就翻倍。',[
+ '每个开关叫一个<b>位</b>。关写 0，开写 1，现在四盏灯全关。','先打开 4 分的灯，写成 0100。只把亮着的灯算进去。','再打开 1 分的灯。4 + 1 = <em>5</em>，所以 5 可以写成 0101。','在左边补四个 0，数值不变。8 位合在一起叫 <em>1 字节</em>。'],k=>{
+ const d=145,origin=k===3?242.5:532.5;
+ for(let i=k===3?7:3;i>=0;i--){
+ let x=origin+((k===3?7:3)-i)*d,lit=(i===2&&k>=1)||(i===0&&k>=2);
+ key('lamp'+i,x,0,()=>{tx(0,76,2**i,36,lit?O:M,650,true);
+ put('<circle cx="0" cy="177" r="48" stroke="'+(lit?O:line)+'" stroke-width="2" fill="'+(lit?O:gray)+'"/>');
+ if(lit)for(let j=0;j<8;j++){let u=j*Math.PI/4;path('M'+(54*Math.cos(u))+' '+(177+54*Math.sin(u))+'l'+(9*Math.cos(u))+' '+(9*Math.sin(u)),O,4)}
+ tx(0,177,lit?'开':'关',29,lit?W:M,650);tx(0,320,lit?'1':'0',53,lit?G:M,700,true)})
+ }
+ if(k===1||k===2)transfer(k===1?677.5:967.5,183,k===1?677.5:967.5,319,G);
+ tx(750,455,['0 + 0 + 0 + 0 = 0','0 + 4 + 0 + 0 = 4','0 + 4 + 0 + 1 = 5','0000 0101  =  5'][k],41,k===3?G:B,700,true)
+});
+page(1,'寄存器到底能装多少？','先看一个字节。每一位只有 0 和 1 两种选择。这里只讨论从 0 开始的无符号整数。',[
+ '灰色的点暂时不用。1 位有两种写法，可以表示 0 或 1。','两位有 00、01、10、11 四种写法，能表示 0 到 3。','4 位能表示 16 个数，最大是 15。','8 位正好 1 字节。共有 256 种写法，最大是 <em>255</em>。'],k=>{
+ const n=2**k;for(let i=0;i<8;i++){let x=260+140*i;let on=8-i<=n;tx(x,114,2**(7-i),29,on?B:'#b7b5be',600,true);tx(x,219,on?'1':'·',62,on?B:'#86838b',700,true)}
+ tx(92,114,'位权',26,M);key('left',260+140*(8-n),311,()=>{arrow(0,45,0,0,R);tx(0,81,n+' 位',29,R,700)});
+ let z=2**n;tx(750,464,['2 种写法','2 × 2 = 4 种写法','2 × 2 × 2 × 2 = 16 种写法','2⁸ = 256 种写法'][k]+'　　　范围  0 ～ '+(z-1),36,G,700);
+});
+page(1,'从 AX 到 EAX，再到 RAX','每组 8 个点表示 1 字节。8086、IA-32 和 x86-64 分别展示 16、32 和 64 位寄存器。',[
+ '8086 的 AX 有 <b>16 位</b>，也就是 2 个字节。','到了 IA-32，左边再扩展 16 位，合起来叫 <b>EAX</b>。','在 x86-64 的 64 位模式下，再扩展 32 位，合起来叫 <em>RAX</em>。','右边两组仍是 AX。另一组寄存器也是一样，从 BX 到 EBX，再到 RBX。'],k=>{
+ const x=468,d=121;let labels=['8086','IA-32','x86-64'];
+ for(let i=0;i<3;i++){let y=118+i*146,n=2**(i+1);tx(138,y,labels[i],31,i<=k?I:M,700,true);
+ if(i<=k){tx(303,y,['16 位','32 位','64 位'][i],30,[O,V,B][i],650);
+ for(let j=8-n;j<8;j++){
+   const a=x+j*d,c=j>=6?O:j>=4?V:B,detail=k===3&&j>=6;
+   for(let bit=0;bit<8;bit++)dot(a+(bit-3.5)*12,y+(detail?22:0),4.4,c);
+   if(detail)tx(a,y-14,j===6?'AH':'AL',32,O,700,true)
+ }
+ tx(1429,y,['AX','EAX','RAX'][i],37,[O,V,B][i],700,true);}
+ }
+ if(k===3){[6,7].forEach(j=>{let a=x+d*j;arrow(a,174,a,209,G,4);arrow(a,319,a,353,G,4)});tx(1255,496,'低 16 位',29,G,700)}
+ else{let n=2**(k+1);key('edge',x+(8-n)*d,89+146*k,()=>{arrow(0,-29,0,5,R,4)})}
+});
+page(2,'MOV 的两个位置，先读哪一个？','指令就是让 CPU 做一个动作。MOV 用来复制数据，先看一条用 Intel 语法写的指令。',[
+ 'Intel 语法把目的写在左边，来源写在右边。这一行把 5 写进 EAX。','第一步，看右边。5 就写在指令里，这样的数叫<b>立即数</b>。','第二步，看左边。找到要写入的寄存器 <b>EAX</b>。','最后写入。EAX 原来是 12，现在是 <em>5</em>。'],k=>{
+ tx(362,163,'mov',68,I,700,true);tx(710,163,'eax',65,k===2?R:B,700,true);tx(902,179,',',60,I,700,true);tx(1109,163,'5',65,k===1?R:O,700,true);
+ tag(361,266,'动作');tag(710,266,'写到哪里');tag(1109,266,'读什么');
+ if(k>0)pointer(k===1?1109:710,97,k===1?'① 读源':k===2?'② 找目的':'③ 写入',k===3?G:R);
+ if(k>1)arrow(1055,125,807,125,k===3?G:R,5);
+ slot(750,417,551,'EAX',k===3?5:12,k===3?mint:ice,k===3?G:B,k===3);
+ if(k===3)transfer(1109,163,821,417,O);
+});
+page(2,'把 EAX 复制给 EBX，会少一个 5 吗？','现在源操作数也换成寄存器。先预测执行后两个寄存器各是多少。',[
+ '执行前，EAX 里有 5，EBX 里有 2。','先读右侧 EAX，取出一份 <b>5</b>。','把 5 写进 EBX，覆盖原来的 2。EAX 里的 <em>5 还在</em>。','现在再把 EAX 改成 9，EBX 仍是 <em>5</em>。两边可以各自改写。'],k=>{
+ tx(750,79,k===3?'mov eax, 9':'mov ebx, eax',49,k===3?O:V,700,true);
+ slot(351,308,433,'EBX',k>=2?5:2,k>=2?mint:gray,k>=2?G:I,k===2);
+ slot(1149,308,433,'EAX',k===3?9:5,k===1?pink:ice,k===1?R:B,k===3);
+ if(k<3){tag(351,207,'目的');tag(1149,207,'源');if(k){arrow(912,308,495,308,k===1?R:G,5);tx(750,245,k===1?'读出 5':'写入 5',32,k===1?R:G,700);if(k===2)transfer(1220,308,422,308,O)}}
+ else{pointer(1220,241,'新值',R);transfer(872,79,1220,308,O);tag(351,207,'没有写它',G)}
+ tx(750,458,['EBX ← EAX','EBX ← 5','EBX = 5　　 EAX = 5','EBX = 5　　 EAX = 9'][k],39,k>=2?G:I,650,true);
+});
+page(2,'同一份数据，方向一换会怎样？','两行是各自独立的实验。初始时 EAX 都是 5，EBX 都是 9。',[
+ '上下两条指令只交换了操作数的位置。','第一条把 EBX 的 9 写入 EAX，两个位置现在都是 <b>9</b>。','第二条把 EAX 的 5 写入 EBX，两个位置现在都是 <em>5</em>。'],k=>{
+ tag(345,64,'指令');tag(810,64,'EAX');tag(1247,64,'EBX');
+ for(let i=0;i<2;i++){let y=174+i*207,on=k>i;let c=i?G:R;let bg=i?mint:pink;
+ tx(345,y,i?'mov ebx, eax':'mov eax, ebx',39,on?c:I,700,true);
+ [810,1247].forEach((x,j)=>{let v=on&&i===j?i?5:9:j?9:5;tx(x,y,v,58,on&&i===j?c:B,700,true)});
+ if(on){arrow(i?875:1182,y,i?1182:875,y,c);tx(1028,y-49,'复制',27,c,700);if(k===i+1)transfer(i?810:1247,y,i?1247:810,y,O)}}
+});
+page(2,'从一句要求，写出一条 MOV','把当前分数备份到上一轮。EAX 记当前分数，EBX 记上一轮。',[
+ '读汇编时从右往左看。自己写的时候，先圈出要改写的那个位置。',
+ '这次要更新的是上一轮，所以把 <b>EBX</b> 写在左边。',
+ '要存的分数来自 EAX，就把 <em>EAX</em> 写在右边。不要把 5 直接写死。',
+ '分数换成 8，指令不用改。它每次读取的都是 EAX 当时的值。'],k=>{
+ tx(750,64,'把当前的分数，备份到上一轮',39,V,700);
+ const a=k===3?8:5;
+ tx(535,167,'要改谁？',32,B,700);tx(1013,167,'从哪儿读？',32,O,700);
+ tx(259,263,'mov',56,I,700,true);tx(535,263,k>=1?'ebx':'？',48,B,700,true);
+ tx(775,273,',',57,I,700,true);tx(1013,263,k>=2?'eax':'？',48,O,700,true);
+ slot(535,438,426,'EBX',k>=2?a:0,k>=2?mint:ice,k>=2?G:B,k>=2);
+ slot(1013,438,426,'EAX',a,yl,O);
+ if(k===1)transfer(392,438,535,263,B);
+ if(k>=2){arrow(779,438,671,438,G,4);transfer(1084,438,606,438,O)}
+});
+addTask(0,2);
+page(2,'这三条 MOV，哪些需要改？','先检查左边能不能写，再看两个寄存器的位数是否相同。这里演示的是普通 MOV。',[
+ '先自己判断。哪一条合法？另外两条怎么改？','常数 5 没有可以写入的位置。把 EAX 放左边，5 放右边。','AX 是 16 位，EBX 是 32 位。直接复制时改用同宽的 BX。','第三条两边都是 32 位，可以直接复制。扩展位宽留到第 2 天。'],k=>{
+ let a=[['mov 5, eax','常数不能作目的','mov eax, 5'],['mov ax, ebx','寄存器宽度不等','mov ax, bx'],['mov ebx, eax','宽度相同，可以写','mov ebx, eax']];
+ [307,750,1193].forEach((x,i)=>tag(x,52,['待判断','判断依据','可执行的写法'][i]));
+ a.forEach(([orig,why,fix],i)=>{let y=157+i*139;let shown=k>i;let c=i===2?G:R;
+ tx(307,y,orig,38,shown?c:I,700,true);
+ if(shown){tx(750,y,why,31,c,650);tx(1193,y,fix,38,G,700,true);if(k===i+1)transfer(307,y,1193,y,O)}else tx(750,y,'？',37,M,600)}) 
+});
+page(2,'从 8086 到 x86-64，复制规则变了吗？','左右两台机器各自执行三条指令。对齐每一步，比较寄存器名字、宽度和结果。',[
+ '左边用 16 位的 AX、BX，右边用 64 位的 RAX、RBX。','先写入 5。两个寄存器的宽度不同，都能完整放下 5。','读右边，写左边。BX 和 RBX 都拿到了一份 <em>5</em>。','再改源寄存器。两组结果都是 <b>9</b> 和 <em>5</em>，旧分数都保留了。'],k=>{
+ for(let i=0;i<2;i++){let x=387+i*726,a=i?'rax':'ax',b=i?'rbx':'bx',ary=['mov '+a+', 5','mov '+b+', '+a,'mov '+a+', 9'];
+ 
+ tx(x,66,i?'x86-64  ·  64 位操作':'8086  ·  16 位操作',34,i?B:O,700);
+ ary.forEach((t,j)=>{let yy=148+j*77;tx(x,yy,t,35,k===j?R:k>j?G:M,700,true)});
+ if(k<3)key('cpu'+i,x-251,148+77*k,()=>arrow(-45,0,0,0,R));
+ [a,b].forEach((z,j)=>{let xx=x+(j?1:-1)*153;tx(xx,382,z.toUpperCase(),28,I,700,true);
+ let v=j?k>=2?5:0:k===3?9:k?5:0,changed=j?k===2:k===1||k===3;
+ tx(xx,453,v,42,changed?G:I,700,true)});
+ if(k===2){arrow(x-105,453,x+105,453,G);transfer(x-153,453,x+153,453,O)}
+ if(k===1||k===3)transfer(x+87,148+(k-1)*77,x-153,453,O)
+ }
+});
+page(2,'回到开头，保留上一轮的分数','红箭头指向下一条要执行的指令，绿色标出刚写入的寄存器。初始值都设为 0。',[
+ '用 EAX 记当前分数，EBX 记上一轮。第三行会改掉哪个数？','先给 EAX 写入 5。EBX 还没用到。','执行第二行，EBX 得到了 EAX 此刻的值 <em>5</em>。','EAX 更新成 <b>9</b>。EBX 保存的仍是 <em>5</em>，我们把两轮分数都留下了。'],k=>trace(record,k,[0,0]));
+page(3,'同一个动作，三种写法','回看记分的第一行。汇编指令是人读的写法，机器码是 CPU 能执行的字节。',[
+ '在 C 里，我们想表达的是「给 score 赋值 5」。','一种可能的实现是 <b>mov eax, 5</b>，把 5 写入 EAX。','汇编器把这条指令编码成 <em>5 个字节</em>，下面用十六进制显示，一个字节写两位。','从机器码读回汇编叫<b>反汇编</b>。变量原来叫 score，单凭这串字节无法确定。'],k=>{
+ const rows=[['C 源代码','int score = 5;',ice,B],['汇编指令','mov eax, 5',pink,R],['机器码','B8 05 00 00 00',mint,G]];
+ rows.forEach(([t,v,b,c],i)=>{let y=77+181*i;tx(248,y,t,34,i<=k?c:M,700);tx(785,y,i<=k?v:'…',47,i<=k?c:M,700,true)});
+ if(k>=1){arrow(780,137,780,194,B);tag(888,166,'编译',B)}
+ if(k>=2){arrow(780,318,780,375,G);tag(888,346,'汇编',G)}
+ if(k===3){path('M1159 440H1285V258',R,5);arrow(1285,258,1162,258,R);tx(1380,350,'反汇编',31,R,700)}
+ if(k===1||k===2)transfer(787,77+(k-1)*181,787,77+k*181,O)
+});
+page(3,'这条指令为什么占五格？','一格放 1 字节。十六进制用 0～9 和 A～F，其中 A 到 F 分别代表 10 到 15。',[
+ '机器码里的 <b>05</b>，就是刚才那 8 个开关。每四个开关可以合写成一个十六进制数码。','左边四位 0000 写成 0，右边四位 0101 写成 5。','合起来就是 <em>05</em>。前面的 0 让每个字节都占两位。','在这个 64 位示例中，B8 表示给 EAX 写常数。后四格按小端序存放 5，下一课拆开讲。'],k=>{
+ const bits='00000101';for(let i=0;i<8;i++){let x=351+114*i;tx(x,97,bits[i],48,bits[i]==='1'?R:k<1?I:i<4?B:O,700,true)}
+ if(k>=1){[0,1].forEach(i=>{let x=522+i*456;path('M'+(x-196)+' 160v14h392v-14',i?O:B,4);arrow(x,178,x,207,i?O:B,4);tx(x,253,i?'5':'0',43,i?O:B,700,true)})}
+ if(k>=2){let start=420;['B8','05','00','00','00'].forEach((v,i)=>{const xx=start+i*165;
+ if(i===1||k===3)highlight(xx,382,v,44,i===1?paper[1]:i?paper[0]:paper[3],700,true,17);
+ else tx(xx,382,'·',45,M,700,true)});if(k===2){transfer(522,253,569,382,B);transfer(978,253,602,382,O)}}
+ if(k===3){tag(420,475,'操作码',R);path('M520 449v12h624v-12',G);tag(832,494,'4 字节常数',G)}
+});
+function bytes(x,y,seq,start,step=114,lo=-1,hi=-1,cur=-1){
+ seq.forEach((b,i)=>{
+   let xx=x+step*i,on=i>=lo&&i<=hi;
+   tx(xx,y-66,start+i,24,cur===i?R:M,600,true);
+   if(on)highlight(xx,y,b,36,i===lo?paper[3]:paper[1],700,true,13);
+   else tx(xx,y,b,36,I,700,true)
+ })
+}
+const bytesA=['B8','05','00','00','00'],tape=bytesA.concat(['89','C3','B8','09','00','00','00']);
+page(3,'五个名字，指向同一块数据','假设 RAX 里有这 8 个字节。0x 表示后面是十六进制。这里只读，不改数据。',[
+ '读 RAX，看到完整的 64 位。每两位十六进制数字是一组。','读 EAX，取右边 4 个字节。','读 AX，只取右边 2 个字节，也就是 <b>77 88</b>。','读 AL，只取 AX 的低 8 位，所以是 <em>88</em>。','读 AH，取 AX 的高 8 位，所以是 <em>77</em>。'],k=>{
+ const names=['RAX','EAX','AX','AL','AH'],vals=['11','22','33','44','55','66','77','88'],lo=[0,4,6,7,6][k],hi=k===4?6:7,x=222,d=151;
+ for(let j=0;j<8;j++){let xx=x+j*d,on=j>=lo&&j<=hi;tx(xx,138,(63-j*8)+'–'+(56-j*8)+' 位',23,on?B:M,600);tx(xx,232,vals[j],52,on?[B,V,O,G,R][k]:'#bcb9c6',700,true)}
+ tx(222,66,'高位',26,M);tx(1279,66,'低位',26,M);
+ let X=x+lo*d-65,Y=x+hi*d+65;key('lowEdge',X,310,()=>{path('M0 0v16',G,4)});key('highEdge',Y,310,()=>{path('M0 0v16',G,4)});path('M'+X+' 326H'+Y,G,4);key('which',(X+Y)/2,366,()=>{tx(0,0,names[k],39,G,700,true)});
+ tx(750,464,names[k]+'  =  0x'+vals.slice(lo,hi+1).join(''),38,I,700,true)
+});
+page(3,'指令放在哪里，数字又放在哪里？','把 CPU 想成正在工作的你。内存里放着操作清单，寄存器像手边能反复擦写的小白板。',[
+ '左边是内存中的机器码。上面是<b>地址</b>，下面是该地址存放的<b>内容</b>。','CPU 取到指令字节。原来的字节还留在内存里。','CPU 译码，认出要做的动作是把常数 5 写入 EAX。','执行后，EAX 里的旧值被 <em>5</em> 覆盖。内存中的指令没有变。'],k=>{
+ tx(354,106,'内存  Memory',36,I,700);
+ bytes(130,253,bytesA,100,112,0,4);tag(354,387,'指令从地址 100 开始');
+ tx(1146,106,'处理器  CPU',36,B,700);
+ tx(1146,205,['等待取指','B8 05 00 00 00','mov eax, 5','mov eax, 5'][k],35,k===0?M:R,700,k!==0);
+ slot(1146,366,467,'EAX',k===3?5:0,k===3?mint:W,k===3?G:B,k===3);
+ if(k===1){arrow(641,223,930,223,R);transfer(354,253,1146,205,O)}
+ if(k>=2){arrow(1217,260,1217,303,k===2?R:G);if(k===3)transfer(1260,205,1217,366,O)}
+});
+page(3,'取指之前，先找到起点','RIP 是 64 位模式下的指令指针。这里把地址简写为十进制，把字节写成十六进制。',[
+ 'RIP 里的 100 是一条指令的<b>地址</b>，这里先看指令执行前的状态。','沿着地址找到 100 号格子，读到的第一个字节是 <b>B8</b>。','在这个例子里，B8 后面还要读 4 个字节。整条指令占 5 格。','从 100 开始数 5 格，下一条顺序指令从 <em>105</em> 开始。'],k=>{
+ let x=256,d=134;bytes(x,260,tape.slice(0,8),100,d,k?0:-1,k>=2?4:k?0:-1,k===3?5:0);
+ tx(88,194,'地址',25,M);tx(88,260,'内容',25,M);
+ let a=k===3?5:0;key('rip',x+d*a,63,()=>{tx(0,0,'RIP   '+(100+a),32,k===3?G:R,700,true);arrow(0,48,0,98,k===3?G:R)});
+ if(k>=2){path('M196 321v18h656v-18',R);tx(524,390,'mov eax, 5',38,R,700,true)}else if(k===1){tx(256,371,'B8',44,R,700,true);transfer(256,260,256,371,R)}
+ if(k===3){tx(1023,390,'100 + 5 = 105',38,G,700,true);arrow(940,342,940,319,G)}
+});
+page(3,'一条指令，分三步看','用取指、译码、执行来理解一条指令。为了看清数据流，这里省略了缓存和流水线。',[
+ '假设执行前 EAX 是 12。先看指令，再预测执行后的值。','<b>取指</b>　从 RIP 指向的位置取得指令字节。','<b>译码</b>　读出动作 MOV、要写的位置 EAX 和要写入的数字 5。','<em>执行</em>　EAX 从 12 变成 5。下一条指令从 105 开始。'],k=>{
+ bar(750,55,1190,['①  取指','②  译码','③  执行'],k-1);
+ let data=[['内存中的字节','B8 05 00 00 00'],['CPU 读到的指令',k>=1?'B8 05 00 00 00':'等待取指'],['译码结果',k>=2?'mov eax, 5':'等待译码']];
+ data.forEach(([label,val],i)=>{let y=161+125*i;tx(233,y,label,30,k===i?R:M,650);tx(658,y,val,36,k===i?R:k>i?G:M,700,i===0||k>=i);if(i<2&&k>i)arrow(658,y+49,658,y+76,G,4)});
+ slot(1213,177,424,'RIP',k===3?105:100,ice,B);slot(1213,410,424,'EAX',k===3?5:12,k===3?mint:yl,k===3?G:O,k===3);
+ if(k===1)transfer(658,161,658,286,O);
+ if(k===2)transfer(658,286,658,411,B);
+ if(k===3){arrow(935,410,990,410,G);transfer(757,410,1284,410,O);tx(1213,296,'100 + 5',33,B,700,true)}
+});
+page(3,'为什么下一次只走了两格？','同样是 MOV，编码长度可以不同。先看上面的字节，再看下面的寄存器。',[
+ '三条指令紧挨着存放。箭头指着即将执行的那一条。','第一条写入 5，长度是 5 个字节，RIP 到 <em>105</em>。','第二条把 EAX 的值复制给 EBX。只占 2 个字节，RIP 到 <em>107</em>。','第三条又占 5 个字节，RIP 到 <em>112</em>。EBX 里仍然存着 5。'],k=>{
+ const off=[0,5,7,12],x=106,d=107;
+ bytes(x,192,tape.concat(['…']),100,d,off[k],k<3?off[k+1]-1:-1,off[k]);pointer(x+d*off[k],101,'RIP',k===3?G:R);
+ ['mov eax, 5','mov ebx, eax','mov eax, 9'].forEach((z,i)=>{let lo=off[i],hi=off[i+1]-1,c=i===k?R:i<k?G:M;path('M'+(x+d*lo-49)+' 251v14h'+(d*(hi-lo)+98)+'v-14',c,3);tx(x+d*(lo+hi)/2,307,z,i===1?26:30,c,700,true)});
+ slot(351,437,378,'EAX',[0,5,5,9][k],k===1||k===3?mint:ice,k===1||k===3?G:B,k===1||k===3);
+ slot(793,437,378,'EBX',k>=2?5:0,k===2?mint:ice,k===2?G:B,k===2);
+ tx(1222,437,['起点 100','100 + 5 = 105','105 + 2 = 107','107 + 5 = 112'][k],32,O,700);
+ if(k===1||k===3)transfer(x+d*(off[k-1]+1),192,422,437,O);
+ if(k===2)transfer(422,437,864,437,O);
+});
+page(3,'调试器里，先认哪几类寄存器？','今天只用前两类。RSP 和 RFLAGS 先认名字，讲到栈和判断时再学。',[
+ '先找通用寄存器。我们会用 EAX 和 EBX 的数值变化来跟踪分数。','要跟踪程序走到哪里，看 <b>RIP</b> 指向的指令地址。','要找当前栈顶的位置，看 <b>RSP</b>。第 8 天再展开栈。','要知道计算是否进位，看 <em>RFLAGS</em> 中的 CF。第 5 天讲判断。'],k=>{
+ const list=[['RAX  RBX  RCX  RDX','暂存数据','当前分数是几？'],['RIP','指令地址','下一条从哪里取？'],['RSP','栈顶地址','栈顶在哪里？'],['RFLAGS','一组状态标志','刚才有没有进位？']];
+ for(let i=0;i<4;i++){let y=91+118*i,c=[B,R,V,G][i];tx(370,y,list[i][0],i===0?32:37,i===k?c:I,700,true);tx(788,y,list[i][1],32,i===k?c:M,650);tx(1182,y,list[i][2],31,i===k?c:M)}
+ key('rr',89,91+k*118,()=>arrow(-50,0,0,0,R))
+});
+const playgroundSource=['section .text','global _start','_start:','    mov eax, 5','    mov ebx, eax','    mov eax, 9','    mov eax, 60','    xor edi, edi','    syscall'];
+const toolStart=pages.length,example=[5,9];
+const toolUrl='https://bebitwise.io/tools/assembly';
+function toolButton(act,x,y,w,t,c,bg){
+ action(act,()=>{
+   put('<rect x="'+(x-w/2)+'" y="'+(y-34)+'" width="'+w+'" height="68" fill="transparent" stroke="none"/>');
+   const ink=c===W?bg:c;
+   if(c===W&&act!=='write0ASM'&&act!=='write1ASM')dot(x-Math.min(w/2-16,t.length*11+22),y,5,ink);
+   put('<g class="link">');tx(x,y,t,29,ink,700);put('</g>')
+ });
+}
+page(3,'第一节课用什么写汇编？','打开 Be Bitwise 的 Assembly Playground，选择 x86-64。用浏览器就能跟着做。',[
+ '打开网页，找到编辑区。用左边这段代码替换默认示例，保留开头和结尾。','前三行标出入口，末三行负责退出。中间三行黄色代码就是记分动作。','点 <b>Assemble</b> 把指令翻译成机器码。现在代码准备好了，还没有执行。','每点一次 <b>Step</b> 执行一条。第三次停下，在寄存器区检查 RAX = 9、RBX = 5。'],k=>{
+ 
+ tx(221,57,'示例程序',30,I,700);
+ toolButton('copyASM',575,59,224,'复制代码',B,ice);
+ playgroundSource.forEach((v,i)=>{
+ let y=121+i*44,core=i>=3&&i<=5;
+ 
+ tx(140,y,pad(i+1),21,M,550,true);
+ put('<text x="'+(v.startsWith(' ')?242:194)+'" y="'+y+'" class="m" style="text-anchor:start" font-size="30" fill="'+(core?k>=1?O:B:M)+'" font-weight="'+(core?700:500)+'">'+esc(v.trim())+'</text>')
+ });
+ toolButton('openASM',1115,57,605,'打开 Be Bitwise  ↗',B,ice);
+ tx(1115,130,'bebitwise.io/tools/assembly',30,B,600,true);
+ const lines=[['①  粘贴代码','替换编辑区里的全部内容'],['②  Assemble','把汇编指令变成机器码'],['③  Step','每点一次，执行一条指令']];
+ lines.forEach(([name,note],i)=>{
+ let y=213+i*117,idx=Math.max(0,k-1),on=i===idx;
+ 
+ tx(938,y,name,29,on?[O,R,G][i]:I,700);tx(1235,y,note,26,M,550)
+ });
+ key('guide',789,213+117*Math.max(0,k-1),()=>arrow(-45,0,0,0,R,4));
+});
+page(3,'点三次 Step，看看谁变了','这里模拟示例中的三条记分指令。写 EAX 看 RAX，写 EBX 看 RBX，留意低 32 位。',[
+ '先看左边的三条指令。点 <b>Assemble</b> 或按空格，看看它们对应的字节。','机器码已经生成。红箭头指向第一行，点 <b>Step</b> 执行它。','第 1 次，EAX 收到第一个数。写 EAX 时，RAX 的高 32 位也会清零。','第 2 次，把 EAX 的值复制给 EBX。现在 RAX 和 RBX 相同。','第 3 次就停下。Run 会继续执行退出代码，把 EAX 改成 60，覆盖当前分数。'],k=>{
+ const [v,u]=example,hex=n=>n.toString(16).padStart(2,'0').toUpperCase();
+ let words=['mov eax, '+v,'mov ebx, eax','mov eax, '+u],code=['B8 '+hex(v)+' 00 00 00','89 C3','B8 '+hex(u)+' 00 00 00'];
+ let q=k-1;
+ toolButton('buildASM',221,58,267,'Assemble',k===0?W:B,k===0?B:ice);
+ toolButton('stepASM',476,58,200,'Step',k>0&&k<4?W:G,k>0&&k<4?G:mint);
+ toolButton('resetASM',710,58,203,'重置',M,gray);
+ toolButton('editASM',1182,58,416,'改分数　'+v+'  →  '+u,B,ice);
+ tx(269,155,'指令',28,M,600);tx(641,155,'机器码（十六进制）',28,M,600);tx(1182,155,'寄存器（十进制）',28,M,600);
+ words.forEach((word,i)=>{
+ let y=235+92*i,fg=q===i?R:i<q?G:I;
+ 
+ tx(271,y,word,35,fg,700,true);tx(641,y,k?code[i]:'—',31,fg,600,true)
+ });
+ if(k>0&&k<4)key('stepPtr',76,235+q*92,()=>arrow(-49,0,0,0,R,5));
+ let num=[k===4?u:k>=2?v:0,k>=3?v:0];
+ [0,1].forEach(i=>{let hot=i===0?(k===2||k===4):k===3;
+ slot(1182,257+i*143,459,i?'RBX':'RAX',num[i],hot?mint:ice,hot?G:B,hot)});
+ if(k===2||k===4){if(k===2)arrow(817,257,943,257,G);else{path('M850 419H881V257',G,4);arrow(881,257,935,257,G)}transfer(386,k===2?235:419,1253,257,O)}
+ if(k===3){arrow(1253,316,1253,342,G);transfer(1253,257,1253,400,O)}
+ if(k===1)transfer(270,235,641,235,O);
+ tx(750,501,k===4?'三条已完成　·　当前分数 '+u+'　　上一轮 '+v:'只看寄存器，控制台没有文字输出也正常。',29,k===4?G:M,650)
+});
+async function toolClick(a){
+ if(a==='write0ASM'||a==='write1ASM'){writer(+a[5]);return}
+ if(a==='openASM'){window.open(toolUrl,'_blank','noopener,noreferrer');return}
+ if(a==='copyASM'){
+  let data=playgroundSource.join('\n')+'\n',copied=false;
+  try{await navigator.clipboard.writeText(data);copied=true}catch{}
+  if(!copied){let field=document.createElement('textarea');field.value=data;field.style='position:fixed;top:0;left:0;opacity:.01;user-select:text';document.body.appendChild(field);field.select();try{copied=document.execCommand('copy')}catch{}field.remove()}
+  if(p===toolStart){if(copied)document.querySelector('[data-act="copyASM"] text').textContent='已复制 ✓';else openEditor(true)}
+  return
+ }
+ if(a==='buildASM')show(p,1,s===0);
+ if(a==='stepASM'){if(s===0)$('caption').innerHTML='<span>先点 <b>Assemble</b> 生成机器码，再点 Step。</span>';else if(s<4)next()}
+ if(a==='resetASM')show(p,0);
+ if(a==='editASM')openEditor(false)
+}
+function openEditor(copy){
+ modal='edit';$('modal').classList.add('open');
+ $('inside').innerHTML=copy?'<h2>选中代码，按 Ctrl + C 复制</h2><textarea readonly id="copyfield" style="width:880px;height:525px;display:block;margin:40px auto;padding:28px;border:0;background:#101012;color:var(--ink);font:36px/1.4 var(--mono);user-select:text;caret-color:auto"></textarea>':'<h2>换一组分数</h2><form id="scores"><p>输入 0 到 99 之间的整数，看看哪一个会被保留下来。</p><label>上一轮 <input required type="number" min="0" max="99" step="1" value="'+example[0]+'"></label><label>当前 <input required type="number" min="0" max="99" step="1" value="'+example[1]+'"></label><button>更新指令</button></form>';
+ if(copy){$('copyfield').value=playgroundSource.join('\n');$('copyfield').select()}
+ else{$('scores').onsubmit=e=>{e.preventDefault();$('scores').querySelectorAll('input').forEach((a,i)=>example[i]=a.valueAsNumber);overlay();show(p,0)};$('scores').querySelector('input').select()}
+}
+page(4,'读懂一个返回 5 的函数','这是编译器 GCC 生成的 x86-64 代码。偏移量从函数开头数起。',[
+ 'return 5 表示把整数 5 交给调用它的程序。先猜猜，在汇编里会看到哪条 MOV？','从函数开头读 5 个字节，反汇编得到 <b>mov eax, 5</b>。','这个例子用 EAX 传回 int 结果。执行这一行后，EAX 里是 <em>5</em>。','最后的 C3 对应 ret，控制权回到调用者。返回地址和栈留到第 8 天。'],k=>{
+ tx(750,62,'int five(void) { return 5; }',39,B,700,true);
+ [164,503,966].forEach((x,i)=>tag(x,162,['偏移','字节（十六进制）','反汇编'][i]));
+ for(let i=0;i<2;i++){let y=249+107*i,active=i?k===3:k===1;
+ tx(164,y,i?'+5':'+0',32,M,600,true);tx(503,y,i?'C3':'B8 05 00 00 00',35,I,600,true);
+ tx(966,y,k>=(i?3:1)?i?'ret':'mov eax, 5':'?',38,active?R:k>0?G:M,700,true);
+ if(active)key('pc',62,y,()=>arrow(-40,0,0,0,R))}
+ tx(1330,163,'EAX',31,B,700,true);tx(1330,283,k>=2?'5':'?',65,k>=2?G:M,700,true);
+ if(k===1)transfer(503,249,966,249,O);
+ if(k===2){arrow(1132,249,1268,277,G,4);transfer(1068,249,1330,283,O)}
+ if(k===3)tx(750,460,'调用者得到的整数结果是 5',37,G,700)
+});
+page(4,'两条 MOV，能把两个数互换吗？','我们要把 EAX 里的 5 和 EBX 里的 9 对调。先试最直接的写法。',[
+ '理想结果是 EAX = 9，EBX = 5。先看第一行会覆盖谁。','第一行把 9 写进 EAX。原来的 <b>5 已经丢了</b>。','第二行从 EAX 读到的也是 9。想想看，应该在哪一步以前先保存 5？'],k=>{
+ trace(wrong,k,[5,9],2,['位置 A','位置 B']);
+ tx(363,65,k===0?'目标　9 和 5':k===1?'5 被覆盖':'结果　9 和 9',29,k===0?O:R,700)
+});
+page(4,'多留一个位置，再试一次','增加一个临时寄存器 EDX。先保存即将被覆盖的 5，再开始交换。',[
+ '要改写 EAX，先给它的旧值找个临时位置。','第 1 步，把 5 复制到 <em>EDX</em>。','第 2 步，EAX 改成 9。现在 5 还在 <em>EDX</em> 里。','第 3 步，从 EDX 把 5 写入 EBX。交换成功，EDX 也仍然是 5。'],k=>trace(swap,k,[5,9,0],3,['位置 A','位置 B','暂存']));
+page(4,'自己读完这四条指令','每走一步，先说出谁会变，再按空格核对。',[
+ '初始值是 2、7、0。先把最终三个数写在纸上，再一行一行核对。','第一行复制 EAX，EDX 中留下了 <em>2</em>。','第二行写 EAX，读 EBX。现在 EAX 和 EBX 都是 <em>7</em>。','第三行把 EBX 改成 <b>4</b>，EAX 仍然是 7。','最后读 EDX，写 EBX。最终结果是 <em>7、2、2</em>。'],k=>{
+ trace(['mov edx, eax','mov eax, ebx','mov ebx, 4','mov ebx, edx'],k,[2,7,0],3,['位置 A','位置 B','暂存'])
+});
+addTask(1,4);
+page(4,'今天的四条读法','遇到一条陌生的 MOV，先找到数据的来源，再确定改写的位置。',[
+ '先看位置。地址告诉我们去哪里读，内容告诉我们读到了什么。','再看宽度。寄存器名字不同，有时读的是同一块数据的不同部分。','接着看方向。Intel 语法里，目的在左，源在右。','最后看执行结果。复制写入的是当时的值，之后的改写互不跟随。'],k=>{
+ let a=[['地址和内容','RIP = 100','从 100 开始取指令'],['寄存器宽度','RAX   EAX   AX   AL','64 位、32 位、16 位、8 位'],['读写方向','mov ebx, eax','读 EAX，写 EBX'],['复制后的值','mov eax, 9','EBX 仍保留上一步复制的值']];
+ a.forEach(([a,b,d],i)=>{let y=89+119*i,c=[B,V,R,G][i],on=i===k;
+ tx(268,y,a,34,on?c:I,700);tx(667,y,b,32,on?c:I,700,true);tx(1151,y,d,30,on?c:M,600)});
+ key('go',61,89+119*k,()=>arrow(-41,0,0,0,R))
+});
+page(4,'课后自测　·　三道读图题','先预测，再逐步揭晓。换一组初始值，也应该能说清每一步为什么这样变。',[
+ '先想第一题，寄存器名告诉我们能读到多少位？','AX 是 RAX 的低 16 位。接着看 MOV 的方向。','写入的是 5，写到 EBX。随后改 EAX 不会改 EBX。','下一课，分别写入 AX 和 EAX，看看 RAX 没被点名的高位会怎样。'],k=>{
+ const rows=[['RAX、EAX、AX 哪个只取低 16 位？','AX'],['EAX 为 5，执行 mov ebx, eax 后再改 EAX，EBX 呢？','仍是 5'],['从地址 100 顺序执行 5 字节、2 字节两条指令，下一条地址？','107']];
+ rows.forEach(([q,a],i)=>{let y=92+140*i;tx(129,y,pad(i+1),30,[B,V,O][i],650,true);tx(719,y,q,31,I,550);tx(1331,y,k>i?a:'？',36,k>i?G:M,700)});
+ tx(750,488,'Day 02　数据表示与传输　·　为什么写入 EAX 会影响 RAX？',30,B,700)
+});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const storage='asm01.xiaokeai233.write.v3';
+function size(){deck.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'}
+size();window.addEventListener('resize',size);
+sections.forEach((name,j)=>{
+ let a=pages.map((o,i)=>i).filter(i=>i>0&&pages[i].sec===j),c=colors[j];
+ $('top').insertAdjacentHTML('beforeend','<div class="sec" style="flex:'+Math.max(4,a.length)+';--light:'+c[0]+';--mid:'+c[1]+';--deep:'+c[2]+'"><button class="label" data-go="'+a[0]+'">'+name+'</button><div class="track">'+a.map(i=>'<button data-go="'+i+'" aria-label="'+pages[i].t+'" title="'+pages[i].t+'"></button>').join('')+'</div></div>')
+});
+function show(pageNo,step=0,play=false){
+ const oldPage=p,oldStep=s;
+ p=Math.min(pages.length-1,Math.max(0,pageNo));const o=pages[p];s=Math.min(o.caps.length-1,Math.max(0,step));
+ anim=play&&!reduce.matches&&p===oldPage&&s===oldStep+1;
+ deck.classList.toggle('cover',!p);out='';transfers=[];
+ if(p){
+ $('title').textContent=o.t;$('sub').textContent=o.sub;
+ const fills=new Map([...stage.querySelectorAll('rect,circle')].map(n=>[[n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'),n.getAttribute('fill')]));
+ const old=new Map([...stage.querySelectorAll('[data-k]')].map(n=>[n.dataset.k,n.dataset]));
+ o.draw(s);
+ stage.innerHTML=out;stage.setAttribute('aria-label',o.t+'，第 '+(s+1)+' 步');
+ $('caption').innerHTML='<span>'+o.caps[s]+'</span>';
+ if(anim){
+ stage.querySelectorAll('.reading').forEach(g=>g.animate([{transform:'translateY(6px)'},{transform:'translateY(0px)'}],{duration:pace.reading,easing:'ease-in-out'}));
+ stage.querySelectorAll('rect,circle').forEach(n=>{let color=fills.get([n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'));if(color&&color!==n.getAttribute('fill'))n.animate([{fill:color},{fill:n.getAttribute('fill')}],{duration:pace.fill,easing:'ease-in-out'})});
+ const settings={duration:pace.pointer,easing:'cubic-bezier(.32,.12,.38,1)',fill:'both'};
+ stage.querySelectorAll('[data-k]').forEach(n=>{let d=old.get(n.dataset.k);if(d)n.animate([{transform:'translate('+d.x+'px,'+d.y+'px)'},{transform:'translate('+n.dataset.x+'px,'+n.dataset.y+'px)'}],settings)});
+ traceTransfers();
+ }
+ $('top').querySelectorAll('.sec').forEach((el,j)=>el.classList.toggle('active',j===o.sec));
+ $('top').querySelectorAll('.track button').forEach(el=>{let i=+el.dataset.go;el.className=i<p?'done':i===p?'here':''});
+ $('dots').innerHTML=o.caps.map((_,i)=>'<i class="'+(i<=s?'yes':'')+'"></i>').join('');
+ $('pageNo').textContent=pad(p+1)+' / '+pages.length;
+ }else{stage.innerHTML=''}
+ try{localStorage.setItem(storage,JSON.stringify([p,s,lab,example]))}catch{}
+}
+function next(){if(s<pages[p].caps.length-1)show(p,s+1,true);else if(p<pages.length-1)show(p+1)}
+function prev(){if(s>0)show(p,s-1);else if(p>0)show(p-1,pages[p-1].caps.length-1)}
+function overlay(type=''){
+ modal=type;$('modal').classList.toggle('open',!!type);if(!type){$('inside').replaceChildren();return;}
+ $('inside').innerHTML=type==='o'?'<h2>页面总览</h2><div class="grid" style="grid-template-rows:repeat('+Math.ceil(pages.length/2)+', 36px)">'+pages.map((o,j)=>'<button class="'+(p===j?'sel':'')+'" data-go="'+j+'"><b>'+pad(j+1)+'</b>'+o.t+'</button>').join('')+'</div>':'<h2>演示快捷键</h2>'+[['空格  →  ↓  PageDown','下一步，也可以单击画面'],['←  ↑  PageUp','上一步，或点击画面最左侧'],['R','本页从头演示，隐藏参考答案'],['O  /  Esc','页面总览 / 关闭面板'],['F','进入或退出全屏'],['B  /  .','黑屏或恢复'],['Home  /  End','封面 / 末页'],['H  /  ?','显示或关闭快捷键']].map(a=>'<div class="shortcut"><b>'+a[0]+'</b>'+a[1]+'</div>').join('')
+}
+function handle(key){
+ if($('black').classList.contains('on')){$('black').classList.remove('on');return}
+ if(modal){if(['escape','h','?','o'].includes(key))overlay();return}
+ if([' ','arrowright','arrowdown','pagedown','enter'].includes(key))next();
+ else if(['arrowleft','arrowup','pageup','backspace'].includes(key))prev();
+ else if(key==='r')show(p);
+ else if(key==='o')overlay('o');
+ else if(key==='h'||key==='?')overlay('h');
+ else if(key==='home')show(0);
+ else if(key==='end')show(pages.length-1);
+ else if(key==='b'||key==='.')$('black').classList.add('on');
+ else if(key==='f'){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{})}
+}
+document.addEventListener('keydown',e=>{
+ if(modal==='edit'&&e.key!=='Escape')return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ let k=e.key.toLowerCase();
+ if(k==='enter'&&document.activeElement.tagName==='BUTTON')return;
+ if([' ','arrowright','arrowdown','arrowleft','arrowup','pageup','pagedown','home','end','enter','backspace','o','h','r','?','.','b','f','escape'].includes(k)){
+ e.preventDefault();if(!e.repeat)handle(k)}
+});
+document.addEventListener('click',e=>{
+ let el=e.target.closest('[data-go],[data-key],[data-act]');
+ if(el){el.blur?.();let d=el.dataset;
+ if(d.go!==undefined){overlay();show(+d.go)}
+ else if(d.key)handle(d.key);
+ else if(d.act.endsWith('ASM'))toolClick(d.act);
+ else{let i=+d.act[3];lab[i]=(lab[i]+(d.act[4]==='p'?1:99))%100;show(p)}
+ return}
+ if(modal)return;
+ if($('black').classList.contains('on'))return handle('b');
+ const b=deck.getBoundingClientRect();if(e.clientX<b.left+b.width*.08)prev();else next()
+});
+document.addEventListener('mousemove',()=>{clearTimeout(idle);document.body.classList.remove('idle');idle=setTimeout(()=>document.body.classList.add('idle'),2200)});
+document.addEventListener('contextmenu',e=>{e.preventDefault();if(modal)overlay();else prev()});
+let start=[0,0];
+try{const data=JSON.parse(localStorage.getItem(storage));if(data&&data.slice(0,2).every(Number.isInteger)&&Array.isArray(data[2])&&data[2].length===2&&data[2].every(x=>Number.isInteger(x)&&x>=0&&x<100)){start=data;lab=data[2];if(Array.isArray(data[3])&&data[3].length===2&&data[3].every(x=>Number.isInteger(x)&&x>=0&&x<100))example.splice(0,2,...data[3])}}catch{}
+show(start[0],start[1]);
+</script></body></html>

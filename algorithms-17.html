@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>25天算法必修课 · Day 17 · 前缀和与差分</title>
+<style>
+@property --f{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --s{syntax:'<color>';inherits:true;initial-value:#2B2B2B}
+:root{
+  --ink:#2B2B2B;--muted:#6E6E6E;--faint:#A3A3A3;--line:#2F2F2F;
+  --paper:#FFFCF8;--panel:#FFFFFF;--card:#FFFFFF;
+  --gray:#E7E7E5;--gb:#DDE4ED;--olive:#FFF2BC;
+  --blue:#B4E3FF;--blue2:#B4E3FF;--green:#FFEAA6;--green2:#FFEAA6;--gtext:#8A651B;
+  --red:#8B3343;--yellow:#FFEBAD;
+  --sans:"TeX Gyre Heros",Arial,"Helvetica Neue","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --num:var(--sans);--hand:var(--sans);
+  --math:"Latin Modern Math","CMU Serif","Times New Roman",serif;
+  --mono:Consolas,"Cascadia Mono","Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1d1d;color:var(--ink);font-family:var(--sans)}
+/* 演示时点到文字不出现闪烁的输入光标，也不会选中文字 */
+*{caret-color:transparent}
+#deck,#deck *{-webkit-user-select:none;user-select:none}
+#deck:focus,#deck *:focus{outline:none}
+body.idle,body.idle *{cursor:none!important}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{width:1600px;height:900px;position:relative;flex:none;background:var(--paper);overflow:hidden;transform-origin:center center}
+.instant *,.instant *::before,.instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- 手绘描边：所有 .rb 元素的边框画在 ::before 上，再加一点抖动 ---------- */
+.rb{isolation:isolate;--f:transparent;--s:var(--line)}
+.rb::before{content:"";position:absolute;inset:0;border:var(--bw,2px) var(--bs,solid) var(--s);border-radius:inherit;background:var(--f);filter:none;z-index:-1;pointer-events:none;
+  transition:--f .3s,--s .3s}
+.rg{filter:none}
+
+/* ---------- frame ---------- */
+#top{position:absolute;left:64px;right:64px;top:22px;height:30px;display:flex;align-items:center;z-index:30;font-size:18px;color:var(--muted)}
+#top .day{font-family:var(--num);font-weight:400;color:var(--ink)}
+#top .sec{display:none}
+#top .sec.on{display:inline}
+#top .sec.on::before{content:"·";margin:0 10px;color:var(--red);font-weight:700}
+#foot{position:absolute;left:64px;right:64px;bottom:14px;height:30px;display:flex;align-items:center;justify-content:space-between;font-size:16px;color:var(--faint);z-index:30}
+#foot .r{display:flex;align-items:center;gap:18px}
+#foot .pg{font-family:var(--num);color:var(--ink);font-size:18px}
+#foot .dots{display:flex;gap:6px}
+.sdot{width:9px;height:9px;border:1.5px solid #bdbdbd;border-radius:50%;transition:background-color .2s,border-color .2s}
+.sdot.on{background:var(--blue);border-color:var(--line)}
+#deck.is-cover #top,#deck.is-cover #foot{display:none}
+
+/* ---------- slide ---------- */
+.slide{position:absolute;inset:0;display:none;flex-direction:column;padding:62px 64px 52px}
+.slide.active{display:flex}
+.slide>h1{margin:0;font-size:40px;line-height:1.25;font-weight:700;flex:none;letter-spacing:.5px}
+.slide>h1 .no{font-family:var(--num);font-weight:400;color:var(--ink);margin-right:10px}
+.slide>.sub{margin:6px 0 0;font-size:24px;line-height:1.4;color:var(--red);font-weight:700;flex:none}
+.bd{flex:1;min-height:0;position:relative;margin-top:18px;display:flex;flex-direction:column;border-radius:22px;padding:24px 32px;--f:var(--panel)}
+.bd.plain{--f:transparent;padding:10px 4px}
+.bd.plain::before{display:none}
+
+[data-s]{transition:opacity .35s ease,transform .35s ease,visibility .35s}
+[data-s].off{opacity:0;visibility:hidden}
+.bd [data-s].off:not(.bx):not(.lbl){transform:translateY(8px)}
+svg [data-s].off{transform:none!important}
+
+/* ---------- stage ---------- */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:1fr 360px;gap:0}
+.split.wide{grid-template-columns:1fr 320px}
+.split>.note,.split>aside{border-left:2px solid #d6d1c6;padding-left:28px;margin-left:28px}
+.col{display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1;min-height:0}
+.bx{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--ink);font-size:28px;line-height:1.25;padding:4px 10px;white-space:nowrap;border-radius:10px;
+  --f:var(--gray);--s:var(--line);
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),width .6s,height .6s,color .3s,opacity .35s,transform .35s}
+.bx.node{--f:var(--card);border-radius:50%;font-family:var(--num);font-weight:400;font-size:32px;padding:0}
+/* 状态色 = 代码高亮色：淡底 + 同色系深色描边 */
+.bx.cur{--f:#B4E3FF;--s:#286DA0;--bw:3px}
+.bx.done{--f:#FFEAA6;--s:#8A651B;--bw:2.5px}
+.bx.wait{--f:#DDE4ED;--s:#697988;--bw:2.5px}
+.bx.olive{--f:var(--olive)}
+.bx.white{--f:var(--card)}
+.bx.ghost{--f:transparent;--s:#a8a8a8;color:#a8a8a8}
+.bx.hot{--f:#FFFFFF;--s:var(--red);--bw:3.6px;color:var(--red);font-weight:700}
+.bx.yel{--f:#FFEBAD;--s:#896015;--bw:2.5px}
+.bx.small{font-size:24px}
+.bx.xs{font-size:20px}
+.bx.mono{font-family:var(--mono)}
+.bx.card{flex-direction:column;font-size:21px;line-height:1.35}
+.bx.card b{font-size:26px}
+.bx sup{align-self:flex-start;font-size:.62em;line-height:1;margin-top:.25em}
+.lbl{position:absolute;font-size:23px;color:var(--muted);white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),opacity .35s,transform .35s}
+.lbl.red{color:var(--red);font-weight:700}
+.lbl.green{color:var(--gtext);font-weight:700}
+.lbl.ink{color:var(--ink)}
+.lbl.big{font-size:28px}
+.lbl.hand{font-family:var(--num)}
+.lbl.math{font-family:var(--math);font-style:italic;font-size:30px;color:var(--ink)}
+.redbox{position:absolute;border:3.5px solid var(--red);border-radius:12px;pointer-events:none;transition:left .6s,top .6s,width .6s,height .6s,opacity .35s}
+svg.wires{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.w{stroke:var(--line);stroke-width:2.2;fill:none;stroke-linecap:round;transition:stroke .3s,opacity .35s}
+.w.red{stroke:var(--red);stroke-width:3.6}.w.green{stroke:var(--gtext)}.w.dash{}.w.gray{stroke:#a8a8a8}.w.thick{stroke-width:3.5}
+.w.blue{stroke:#286DA0;stroke-width:3.5}
+.w.ghost{stroke:#c8c8c8}
+svg.wires text{font-family:var(--sans);font-size:21px;fill:var(--muted)}
+svg.wires text.red{fill:var(--red);font-weight:700}
+svg.wires text.mid{text-anchor:middle}
+
+/* ---------- note ---------- */
+.note{display:flex;flex-direction:column;min-height:0}
+.note .k{align-self:flex-start;font-size:18px;color:var(--ink);padding:3px 14px;border-radius:8px;margin-bottom:14px;--f:var(--gray);position:relative}
+.stack{display:grid}
+.stack>*{grid-area:1/1}
+.nt{font-size:26px;line-height:1.6}
+.nt b{color:var(--red);font-weight:700}
+.nt .g{color:var(--gtext);font-weight:700}
+.nt code,.cap code,.para code,.t code,.row code{font-family:var(--mono);font-size:.88em;background:#EFEAE0;padding:0 .25em;border-radius:4px}
+.legend{margin-top:auto;font-size:18px;line-height:2;color:var(--muted)}
+.legend i{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin:0 6px 0 0;border:1.6px solid var(--line);border-radius:4px}
+.legend i+span{margin-right:14px}
+.lg-cur{background:#B4E3FF;border-color:#286DA0!important}.lg-wait{background:#DDE4ED;border-color:#697988!important}.lg-done{background:#FFEAA6;border-color:#8A651B!important}.lg-gray{background:var(--gray)}
+.cap{flex:none;min-height:50px;font-size:25px;padding-top:10px}
+.cap b{color:var(--red);font-weight:700}
+mark{background:none;color:var(--red);font-weight:700;padding:0}
+.hb{font-weight:700}
+
+/* ---------- code ---------- */
+.codebox{display:flex;flex-direction:column;min-height:0;--fs:24px}
+.tabs{display:flex;align-items:flex-end;gap:10px;padding:0 2px 10px;flex:none}
+.tab{position:relative;font-size:17px;padding:3px 14px;color:var(--muted);cursor:pointer;user-select:none;border-radius:8px;--f:transparent;--s:#bdbdbd}
+.tab.on{color:var(--ink);font-weight:700;--f:var(--blue2);--s:var(--line)}
+.tabs .hint{margin-left:auto;align-self:center;font-size:14px;color:#b3aea2}
+pre.code{position:relative;margin:0;padding:14px 0 16px;font-family:var(--mono);font-size:var(--fs);line-height:1.6;overflow:hidden;flex:1;border-radius:14px;--f:var(--card)}
+pre.code[hidden]{display:none}
+.cl{display:grid;grid-template-columns:2.4em 1fr;padding-right:18px;white-space:pre;transition:background-color .25s,opacity .25s,box-shadow .25s}
+.cl .n{color:#bdb8ac;text-align:right;padding-right:.8em;font-size:.66em;align-self:center}
+.cl.hl{background:var(--blue2);box-shadow:inset 5px 0 #286DA0}
+.cl.hl.g{background:var(--green2);box-shadow:inset 5px 0 var(--gtext)}
+.cl.hl.p{background:#FFC7DB;box-shadow:inset 5px 0 var(--red)}
+.cl.hl.y{background:#FFEBAD;box-shadow:inset 5px 0 #896015}
+.cl.hl.l{background:#DDE4ED;box-shadow:inset 5px 0 #697988}
+pre.code.focus .cl:not(.hl){opacity:.38}
+.kw{color:#2D5C9A;font-weight:700}.ty{color:#7A4E9E}.st{color:#8A651B}.nu{color:#B0522B}.cm{color:#9A968C;font-style:italic}.fn{color:var(--ink)}.dc{color:#9A968C}
+.codecol{display:flex;flex-direction:column;min-height:0;gap:14px}
+
+/* ---------- text ---------- */
+.rows{display:flex;flex-direction:column;margin:auto 0}
+.row{display:grid;grid-template-columns:110px 1fr;align-items:baseline;gap:18px;padding:20px 6px;border-bottom:1.5px solid #e2ddd2;transition:opacity .35s,transform .35s}
+.row:last-child{border-bottom:0}
+.row .num{font:400 48px/1 var(--num);color:#c9c3b5;transition:color .3s}
+.row h3{margin:0;font-size:32px;line-height:1.3;font-weight:700}
+.row p{margin:6px 0 0;font-size:25px;line-height:1.5;color:var(--muted)}
+.row.now .num{color:var(--red)}
+.rows.tight .row{padding:11px 6px}
+.rows.tight .row h3{font-size:30px}
+.rows.tight .row p{margin-top:2px;font-size:23px}
+.row .tag{display:inline-block;position:relative;font-size:17px;color:var(--ink);padding:1px 12px;border-radius:7px;margin-bottom:6px;--f:var(--blue2)}
+.para{font-size:28px;line-height:1.6}
+.note-line{font-size:26px;line-height:1.6;padding:12px 0 0}
+.note-line .lead{display:inline-block;position:relative;font-size:19px;padding:1px 12px;border-radius:7px;margin-right:12px;--f:var(--yellow);vertical-align:2px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:auto 0}
+.cols3>div{position:relative;border-radius:16px;padding:20px 24px;--f:var(--card)}
+.big-t{font-size:18px;color:var(--muted);font-family:var(--hand)}
+.big-h{font-size:32px;font-weight:700;margin:4px 0 8px}
+.big-p{font-size:23px;line-height:1.5;margin:0;color:var(--muted)}
+table.t{width:100%;border-collapse:collapse;font-size:26px}
+.t th{font-weight:700;color:var(--ink);font-size:21px;text-align:left;padding:10px 16px 10px 0;border-bottom:2.5px solid var(--line)}
+.t td{padding:13px 16px 13px 0;border-bottom:1.5px solid #e2ddd2;line-height:1.38}
+.t tr:last-child td{border-bottom:0}
+.t td.mono{font-family:var(--mono);font-size:24px}
+.t .lv{font-size:21px;color:var(--gtext);font-weight:700}
+.t .lv.m{color:var(--red);font-weight:700}
+.t .r{color:var(--red);font-weight:700}
+.t .g{color:var(--gtext);font-weight:700}
+
+/* ---------- cover ---------- */
+.slide.cover{padding:46px 56px}
+.cv{position:relative;flex:1;border-radius:28px;padding:44px 64px 36px;display:flex;flex-direction:column;--f:var(--panel)}
+.cv-kicker{color:var(--muted);font-size:20px}
+.cv-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.cv-day{font:400 170px/1 var(--num);color:var(--red)}
+.cv-title{font-size:92px;line-height:1.1;margin:6px 0 10px;font-weight:700;letter-spacing:3px}
+.cv-eng{font-size:30px;color:var(--muted);font-family:var(--hand)}
+.cv-tag{font-size:28px;line-height:1.55;margin:36px 0 0}
+.cv-art svg{width:100%;height:auto;overflow:visible}
+.cv-art text{font-family:var(--num);font-size:30px;fill:var(--ink);font-weight:400}
+.cv-art .pop{animation:pop .5s ease both}
+@keyframes pop{from{opacity:0}to{opacity:1}}
+.cv-foot{display:flex;justify-content:space-between;font-size:18px;color:var(--muted)}
+
+/* ---------- course map ---------- */
+.map{display:grid;grid-template-columns:1fr 1fr 1fr;gap:30px;margin:auto 0}
+.stg{position:relative;border-radius:16px;padding:16px 22px 10px;--f:var(--card)}
+.stg .si{font-size:17px;color:var(--muted);font-family:var(--hand)}
+.stg h2{font-size:27px;margin:2px 0 8px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+.les{display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1.5px solid #e6e1d6;font-size:25px;color:var(--muted)}
+.les:last-child{border-bottom:0}
+.les .no{font:400 21px var(--num);color:#b6b0a3;width:36px}
+.les .chip{margin-left:auto;width:22px;height:22px;border-radius:5px;border:1.6px solid #c4beb1}
+.les.past{color:var(--ink)}
+.les.past .chip{background:var(--green);border-color:var(--line)}
+.les.today{color:var(--red);font-weight:700}
+.les.today .chip{background:var(--blue);border-color:var(--line)}
+.legendline{font-size:19px;color:var(--muted);margin-top:22px}
+.legendline i{display:inline-block;width:18px;height:18px;border:1.6px solid var(--line);border-radius:4px;vertical-align:-3px;margin:0 6px 0 18px}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;z-index:100;background:var(--paper);display:none;padding:50px 60px;overflow:auto}
+.overlay.show{display:block}
+.overlay h2{margin:0 0 22px;font-size:30px;padding-bottom:14px;border-bottom:2px solid var(--line)}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:40px}
+.ovgrid button{all:unset;cursor:pointer;padding:9px 4px;font-size:19px;line-height:1.35;border-bottom:1.5px solid #e6e1d6}
+.ovgrid button b{color:var(--faint);margin-right:10px;font-family:var(--num);font-weight:400}
+.ovgrid button.cur{color:var(--red);font-weight:700}
+.ovgrid button:hover{background:var(--panel)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 30px;font-size:25px;max-width:900px}
+.keys kbd{font:21px var(--mono);border-bottom:2px solid var(--ink);padding:0 4px;white-space:nowrap}
+#black{position:absolute;inset:0;background:#000;z-index:120;display:none}
+#black.show{display:block}
+/* ---- 纯色块重点（无边框）+ 普通页全白 ---- */
+#deck{background:#FFFFFF}
+.overlay{background:#FFFFFF}
+.slide.cover{background:var(--paper)}
+.row .tag,.note .k,.note-line .lead,.tab.on{--bw:0px;border-radius:4px}
+.row .tag{padding:2px 10px;font-size:19px}
+.row:nth-child(4n+1) .tag{--f:#B4E3FF}.row:nth-child(4n+2) .tag{--f:#FFEBAD}.row:nth-child(4n+3) .tag{--f:#E1D4FF}.row:nth-child(4n+4) .tag{--f:#FFEAA6}
+.row .num{font:400 26px/1.6 var(--mono);color:#A3A3A3}
+.note .k{--f:#DDE4ED}
+.bx.cur,.bx.done,.bx.wait,.bx.yel{--bw:0px}
+.legend i,.legendline i{border:0!important;border-radius:3px}
+.les .chip{border:0;background:#EDEDED}
+.les.past .chip{background:var(--green)}.les.today .chip{background:var(--blue)}
+.bx.cur{--f:#B4E3FF}.bx.done{--f:#FFEAA6}.bx.wait{--f:#DDE4ED}.bx.yel{--f:#FFEBAD}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}/* ---- 简约分割：居中章节导航 + 细浅分隔线，去掉大框 ---- */
+#top{top:10px;height:50px;justify-content:center;border-bottom:1.5px solid #EDEDED}
+#top .day{position:absolute;left:0;font-size:16px;color:var(--faint)}
+#top .secs{display:flex;gap:46px}
+#top .sec,#top .sec.on{display:inline-block;position:relative;font-size:19px;color:#9A9A9A;padding:4px 0}
+#top .sec.on{color:var(--ink)}
+#top .sec.on::before{content:none}
+#top .sec.on::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:4px;border-radius:2px;background:#B4E3FF}
+.slide{padding:76px 64px 46px}
+.bd{margin-top:12px}.bd::before{border-width:0!important}
+.split>.note,.split>aside{border-left:1.5px solid #EDEDED}
+.tab{--bw:0px}
+pre.code::before{border:1.5px solid #E6E6E6!important}
+.cols3>div::before,.stg::before{border:1.5px solid #E6E6E6!important}
+.row,.t td,.les{border-bottom-color:#EEEEEE!important}
+#foot{border-top:1.5px solid #F0F0F0}/* ---- 顶部通栏导航 + 分章节进度条 ---- */
+#top{left:0;right:0;top:0;height:60px;background:#FFFFFF;border-bottom:0;justify-content:center}
+#top .day{left:36px}
+#top .secs{gap:54px}
+#top .sec,#top .sec.on{font-size:20px}
+#top .sec.on::after{background:var(--c);height:3px;bottom:-3px;opacity:.85}
+#top .prog{position:absolute;left:0;right:0;bottom:0;height:6px;display:flex;gap:3px;background:#FFFFFF}
+#top .prog .seg{position:relative;background:#F1F1F1;overflow:hidden}
+#top .prog .seg i{position:absolute;inset:0;clip-path:inset(0 100% 0 0);transition:clip-path .6s ease}
+/* ---- 放大：留白收紧、文字加大（代码字号不变） ---- */
+.slide{padding:82px 46px 42px}
+.slide>h1{font-size:48px}
+.slide>.sub{font-size:28px;margin-top:8px}
+.bd{padding:14px 18px}
+.split{grid-template-columns:1fr 400px}.split.wide{grid-template-columns:1fr 370px}
+.nt{font-size:30px}
+.note .k{font-size:21px}
+.cap{font-size:29px}
+.legend{font-size:20px}
+.row h3{font-size:38px}.row p{font-size:28px}.row .tag{font-size:22px}.row .num{font-size:30px}
+.para{font-size:32px}.note-line{font-size:30px}.note-line .lead{font-size:22px}
+table.t{font-size:30px}.t th{font-size:24px}.t td.mono{font-size:27px}.t .lv{font-size:24px}
+.big-h{font-size:38px}.big-p{font-size:27px}.big-t{font-size:21px}
+.fit{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
+/* ---- 封面（参照之前的封面） ---- */
+.slide.cover{background:#FFFFFF;padding:40px 60px}
+.cv2{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.cv2-k{font-size:27px;letter-spacing:9px;color:#6E6E6E}
+.cv2-t{font-size:124px;line-height:1.1;font-weight:700;color:#2B2B2B;letter-spacing:6px;margin:22px 0 6px}
+.cv2-e{font-size:38px;color:#6E6E6E}
+.cv2-bar{width:124px;height:5px;border-radius:3px;background:#B4E3FF;margin:26px 0 26px}
+.cv2-art{width:1240px;height:341px;overflow:visible}
+.cv2-art text{font-family:var(--sans)}
+.cv2-art .pop{animation:pop .5s ease both}
+.cv2-s{font-size:32px;color:#6E6E6E;margin-top:30px}
+.cv2-f{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#6E6E6E}/* ==== 参照 Day 08（代码紧凑版）==== */
+/* 顶部：分章节、一页一格的进度导航 */
+#top{left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:block;border-bottom:1px solid #e6e6e6;background:#fff}
+#top .day,#top .prog{display:none}
+#top .secs{display:flex;gap:9px;align-items:flex-end;height:100%;width:100%}
+#top .sec,#top .sec.on{display:flex;flex-direction:column;gap:9px;min-width:0;padding:0;font-size:23px;color:#787878}
+#top .sec.on::after,#top .sec::after{content:none}
+.navlabel{display:flex;align-items:center;justify-content:center;gap:6px;font-size:23px;line-height:1.15;font-weight:500;white-space:nowrap;height:28px;color:#787878}
+#top .sec.on .navlabel{color:#303030;font-weight:800}
+.nav-dot{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--nav-color);flex:none}
+.navtrack{height:12px;display:flex;border-radius:2px;overflow:hidden;background:#f2f2f2;gap:1px}
+.navcell{flex:1;min-width:0;background:var(--nav-pale);transition:background-color .32s ease}
+.navcell.done{background:var(--nav-color)}
+.navcell.here{background:var(--nav-deep)}
+.nav-a{--nav-pale:#E3F5FF;--nav-color:#B4E3FF;--nav-deep:#286DA0}
+.nav-b{--nav-pale:#FFE8F0;--nav-color:#FFC7DB;--nav-deep:#8b3343}
+.nav-c{--nav-pale:#F1EBFF;--nav-color:#E1D4FF;--nav-deep:#7452A4}
+.nav-d{--nav-pale:#FFF7D6;--nav-color:#FFEAA6;--nav-deep:#765719}
+.nav-e{--nav-pale:#FFF0E5;--nav-color:#FFD6BC;--nav-deep:#9C582C}
+/* 底部：细线 + 左课程名 + 右页码 */
+#foot{left:30px;right:30px;bottom:0;height:46px;border-top:1px solid #e6e6e6;font-size:23px;color:#666;background:#fff}
+#foot .dots{display:none}
+#foot .pg{font-family:var(--sans);font-size:23px;color:#666;font-variant-numeric:tabular-nums}
+/* 标题居中 */
+.slide{padding:87px 30px 57px}
+.slide>h1{font-size:58px;line-height:1.16;margin:5px 0 8px;text-align:center}
+.slide>h1 .no{font-weight:700}
+.slide>.sub{font-size:33px;line-height:1.28;margin:0 0 10px;text-align:center;color:#666;font-weight:400}
+.bd{padding:4px 6px;margin-top:4px}
+/* 右侧说明栏 */
+.split{grid-template-columns:1fr 470px}.split.wide{grid-template-columns:1fr 440px}
+.split>.note,.split>aside{border-left:1px solid #e6e6e6;padding:22px 16px 12px 26px;margin-left:24px}
+.note .k{--f:transparent!important;padding:0;font-size:26px;color:#666;margin-bottom:22px;border-radius:0}
+.nt{font-size:33px;line-height:1.48;font-weight:600}
+.legend{font-size:23px;color:#666}
+.cap{font-size:33px;text-align:center}
+/* 示意图：淡彩填充 + 细灰边框，数字用 Consolas */
+.bx{--s:#a5a5a5}
+.bx.node{font-family:Consolas,var(--mono)}
+.bx.cur{--f:#B4E3FF!important;--bw:2px!important;--s:#a5a5a5}
+.bx.wait{--f:#F2F2F2!important;--bw:2px!important;--s:#c9c9c9}
+.bx.done{--f:#FFEAA6!important;--bw:2px!important;--s:#B48B32;color:#59451C}
+.bx.yel{--f:#FFEBAD!important;--bw:2px!important;--s:#A67B20}
+.bx.hot{--f:#FFC7DB!important;--bw:2.5px!important;--s:#B44B70}
+.lg-cur{background:#B4E3FF!important;border:1px solid #a5a5a5!important}.lg-wait{background:#F2F2F2!important;border:1px solid #c9c9c9!important}.lg-done{background:#FFEAA6!important;border:1px solid #B48B32!important}
+/* 代码：三语言并排，紧凑，可自动换行 */
+.split.codeslide{display:flex;flex-direction:column}
+.codeslide>.codebox{flex:1;min-height:0;overflow:hidden}
+.codeslide>aside{border-left:0!important;margin:10px 0 0!important;padding:0!important;flex:none;text-align:center}
+.codeslide .note .k{display:none}
+.codeslide .nt{font-size:30px;font-weight:400;line-height:1.4}
+.codegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px;align-items:start}
+.codegrid.cols2{grid-template-columns:repeat(2,minmax(0,1fr))}.codegrid.cols1{grid-template-columns:1fr}
+.codecol{min-width:0;overflow:hidden;border-top:1px solid #aaa;border-bottom:1px solid #aaa;background:#fafafa}
+.codecol h2{font-size:28px;padding:6px 15px 8px;margin:0;border-bottom:1px solid #e6e6e6;background:#B4E3FF;font-weight:600}
+.codecol:nth-child(2) h2{background:#E1D4FF}.codecol:nth-child(3) h2{background:#FFEAA6}
+.codecol pre.code{padding:8px 2px 10px;border-radius:0;background:none;line-height:1.38;flex:none}
+.codecol pre.code::before{display:none}
+.codecol .cl{white-space:pre-wrap;overflow-wrap:anywhere;grid-template-columns:2em minmax(0,1fr);padding-right:4px;tab-size:4}
+/* 表格 */
+.t th{background:#fafafa;color:#666;font-weight:400;border-top:1px solid #999;border-bottom:1px solid #aaa!important;padding:18px 14px}
+.t td{padding:18px 14px}
+/* 目录 / 小结行：大号编号 + 左侧色带 */
+.bd.plain{display:flex;flex-direction:column}
+.rows{flex:1;display:grid;grid-auto-rows:1fr;gap:12px;margin:10px 4px 14px}
+.row{grid-template-columns:130px 1fr;align-items:center;padding:16px 21px;background:#fafafa;border-bottom:1px solid #e6e6e6!important;--wash:#B4E3FF}
+.row:nth-child(4n+2){--wash:#FFEBAD}.row:nth-child(4n+3){--wash:#E1D4FF}.row:nth-child(4n+4){--wash:#FFEAA6}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+.row .num{font:64px/1 Consolas,var(--mono);text-align:center;color:#777}
+.row.now .num{color:#303030}
+.row h3{font-size:44px;line-height:1.22}
+.row p{font-size:32px;line-height:1.45}.codegrid{gap:12px}
+.codecol h2{font-size:24px;padding:4px 12px 5px}
+.codecol pre.code{line-height:1.32;padding:6px 2px 8px}
+.codecol .cl{grid-template-columns:1.7em minmax(0,1fr)}
+.codeslide .nt{font-size:28px;line-height:1.35}.codecol .cl .c{padding-left:2ch;text-indent:-2ch}
+.row .num{white-space:nowrap;font-size:58px}
+/* 红线：Day 08 的深酒红，出现时从头到尾“画”出来 */
+.w.red{stroke:var(--red);stroke-width:3.4;stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .7s ease-out both}
+.w.red.off{animation:none}
+@keyframes drawin{from{stroke-dashoffset:var(--len,2000)}to{stroke-dashoffset:0}}
+.redbox{border-width:3px}
+/* 议程/小结：数字落在左侧色块正中 */
+.row{padding-left:0}
+/* 辅助箭头：蓝色走向箭头（遍历），灰色说明箭头；出现时同样画出来 */
+.w.draw{stroke-dasharray:var(--len,2000) var(--len,2000);animation:drawin .6s ease-out both}
+.w.draw.off{animation:none}
+.w.walk{stroke:#286DA0;stroke-width:3.4}
+.w.draw.green{stroke-width:3.2}
+.w.draw.red{stroke-width:3.4}
+.w.hint{stroke:#8a8a8a;stroke-width:2.6}
+/* 无边框视觉版：只用淡色填充表达节点与讲解状态。 */
+.rb::before{border:0!important;box-shadow:none!important}
+.bd,.cv,.stg,.cols3>div,.codecol,pre.code,.note,.tab{border:0!important;box-shadow:none!important;outline:none!important}
+.split>.note,.split>aside,.codeslide>aside{border:0!important}
+.stg h2,.codecol h2{border:0!important}
+.codecol pre.code::before{border:0!important;display:none!important}
+.codecol{background:#fafafa}
+.bx.node,.bx.white{--f:#E1E6EB}
+.bx.ghost{--f:#F5F5F5;color:#999}
+.bx.cur{--f:#B4E3FF!important}.bx.done{--f:#FFEAA6!important}.bx.wait{--f:#DDE4ED!important}.bx.hot{--f:#FFC7DB!important}.bx.yel{--f:#FFEBAD!important}
+.legend i,.legendline i,.les .chip{border:0!important}
+.cl.hl{box-shadow:none!important}
+.row{border:0!important}
+.row.now{background:linear-gradient(90deg,var(--wash) 0 130px,#fff 130px)}
+/* 原来的红色区域外框改为半透明淡粉色背景，置于节点、文字与连线下方。 */
+.stage,.fit{isolation:isolate}
+.redbox{border:0!important;background:#FFC7DB;opacity:.66;z-index:-1;border-radius:8px}
+.redbox.off{opacity:0!important}
+
+
+/* 录课对比度：不增加边框，仅提高状态填充的色彩区分。 */
+.bx.cur{--f:#B4E3FF!important}
+.bx.done{--f:#FFEAA6!important}
+.bx.wait{--f:#DDE4ED!important}
+.bx.hot{--f:#FFC7DB!important}
+.bx.yel{--f:#FFEBAD!important}
+.lg-cur{background:#B4E3FF!important}.lg-done{background:#FFEAA6!important}.lg-wait{background:#DDE4ED!important}
+.redbox{background:#FFC7DB;opacity:.75}.redbox.off{opacity:0!important}
+.cl.hl{background:#B4E3FF}.cl.hl.g{background:#FFEAA6}.cl.hl.p{background:#FFC7DB}.cl.hl.y{background:#FFEBAD}.cl.hl.l{background:#DDE4ED}
+
+/* 与顶部进度条共用色值；深色状态块配白字，浅色用于代码底色。 */
+:root{--state-blue:#286DA0;--state-pink:#8b3343;--state-purple:#7452A4;--state-green:#765719;--state-orange:#9C582C;--state-yellow:#896015;--blue:#286DA0;--green:#765719;--blue2:#E3F5FF;--green2:#FFF7D6}
+.bx.cur{--f:var(--state-blue)!important;color:#fff!important}
+.bx.done{--f:var(--state-green)!important;color:#fff!important}
+.bx.hot{--f:var(--state-pink)!important;color:#fff!important}
+.bx.yel{--f:var(--state-orange)!important;color:#fff!important}
+.bx.olive{--f:#FFF7D6;color:var(--ink)}
+.lg-cur{background:var(--state-blue)!important}.lg-done{background:var(--state-green)!important}
+.redbox{background:#FFE8F0;opacity:.9}.redbox.off{opacity:0!important}
+.cl.hl{background:#E3F5FF}.cl.hl.g{background:#FFF7D6}.cl.hl.p{background:#FFE8F0}.cl.hl.y{background:#FFF0E5}.cl.hl.l{background:#F1EBFF}
+.codecol h2{background:var(--state-blue);color:#fff}.codecol:nth-child(2) h2{background:var(--state-purple);color:#fff}.codecol:nth-child(3) h2{background:var(--state-green);color:#fff}
+.row{--wash:#E3F5FF}.row:nth-child(4n+2){--wash:#FFF0E5}.row:nth-child(4n+3){--wash:#F1EBFF}.row:nth-child(4n+4){--wash:#FFF7D6}
+.row:nth-child(4n+1) .tag{--f:#E3F5FF}.row:nth-child(4n+2) .tag{--f:#FFF0E5}.row:nth-child(4n+3) .tag{--f:#F1EBFF}.row:nth-child(4n+4) .tag{--f:#FFF7D6}
+.cv2-bar{background:var(--state-blue)}
+
+/* 第四页编号同款淡色：原始色值，不再额外提高饱和度。 */
+:root{--state-blue:#E3F5FF;--state-pink:#FFE8F0;--state-purple:#F1EBFF;--state-green:#FFF7D6;--state-orange:#FFF0E5;--state-yellow:#FFF0E5;--blue:#E3F5FF;--green:#FFF7D6;--blue2:#E3F5FF;--green2:#FFF7D6;--olive:#FFF7D6;--yellow:#FFF0E5}
+.bx.cur,.bx.done,.bx.hot,.bx.yel{color:var(--ink)!important}
+.bx.wait{--f:#F1EBFF!important;color:var(--ink)!important}
+.lg-wait{background:#F1EBFF!important}
+.bx.node,.bx.white{--f:#F0F0F0}
+.redbox{background:#FFE8F0;opacity:.9}
+.codecol h2,.codecol:nth-child(2) h2,.codecol:nth-child(3) h2{color:var(--ink)}
+.cl.hl.l{background:#F1EBFF}
+
+.model{position:relative;min-width:0;min-height:0}
+.model svg{position:absolute;inset:0;height:100%;width:100%;overflow:visible}
+.model text{font-family:var(--sans);dominant-baseline:central;text-anchor:middle}
+.split.heap>.note{justify-content:center;padding-bottom:35px}
+.heap .note .k{margin-bottom:13px}
+.heap .nt{font-size:34px;line-height:1.55;font-weight:500}
+.heap .nt b{font-weight:700}
+.codeslide .codebox{justify-content:center}
+.codecol{gap:4px}
+.codecol .cl{line-height:1.33}
+.codecol .cl .n{color:#949494}
+pre.code.focus .cl:not(.hl){opacity:.53}
+.codeslide .stack{min-height:52px;align-items:center}
+.codeslide .nt{font-size:30px}
+.t th{font-size:28px}.t td{font-size:30px}
+.t th,.t td{padding:16px 15px}
+.t tr.lit{background:#fff7d6}
+.t tr{transition:background-color .3s}
+.slide .t{margin:auto 0}
+.row p{font-size:31px}
+.note-line{padding-bottom:6px}
+#ov{padding:30px 48px}
+.ovgrid button{font-size:21px;padding:12px 2px}
+.navcell{cursor:pointer}
+.navgroup:last-child{min-width:130px}
+.codeslide .codebox{overflow:visible}
+.codecol .cl{font-family:Consolas,"Cascadia Mono","DejaVu Sans Mono","Liberation Mono",monospace}
+.codecol .cl .c{min-width:0}
+
+.t a{color:inherit;text-decoration:none}.t a:hover{text-decoration:underline}.model .cap{font-weight:700}
+.model svg{overflow:hidden}.heap .nt{overflow-wrap:break-word}
+.codecol h2{cursor:zoom-in}.solo .codecol h2{cursor:zoom-out}
+.solo{display:flex;justify-content:center}.solo .codecol{display:none;width:1110px}.solo .chosen{display:flex}.solo .cl{line-height:1.22}.solo .codecol.long{width:1500px}.solo .long pre.code{column-count:2;column-gap:22px;column-rule:1px solid #ddd;display:block}.solo .long .cl{break-inside:avoid}.solo .long .cl.break{break-before:column}
+
+.tp{margin:auto;position:relative;width:1500px;height:600px;flex:none}
+.tp svg{display:block;width:100%;height:100%;overflow:visible}
+.tp text,.cv2-art text{font-family:var(--sans);dominant-baseline:central;text-anchor:middle;font-variant-numeric:tabular-nums}
+.tp .mover{transition:transform .55s cubic-bezier(.22,.77,.3,1)}
+.tp rect,.tp circle,.tp text,.tp path{transition:fill .4s,opacity .4s,stroke .4s}
+.tp .caption{font-size:35px;line-height:1.4;font-weight:500;text-align:center;position:absolute;left:0;width:100%;bottom:9px}
+.tp .caption b{color:#8b3343}
+.tp .caption em{color:#11624c;font-style:normal;font-weight:700}
+.slide>h1{font-size:54px}
+#foot .dots{display:flex}.sdot{border:0;background:#e2e2e2;width:10px;height:10px}.sdot.on{background:#8b3343}
+.slide .t td{font-size:29px}.slide .t a:hover{color:var(--red)}
+#deck .row h3{font-size:40px}#deck .row p{font-size:30px}
+.cv2-s{margin-top:11px}.cv2-t{font-size:113px}
+.ovgrid{max-height:725px;overflow-y:auto}
+#deck .ovgrid button{line-height:1.21;padding:8px 4px;font-size:20px}
+#deck .navgroup{min-width:155px}
+#deck .navlabel{font-size:22px}
+#deck .codeslide .nt{font-size:30px;line-height:1.4}
+#deck .codecol h2{font-size:26px}
+#deck .row.now{border:0!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 署名在导航下方独立显示，不缩短进度条。 */
+#author-credit{
+  position:absolute;left:30px;top:84px;
+  color:#ff0000;background:transparent;
+  font:700 24px/1.25 var(--sans);
+  white-space:nowrap;pointer-events:none;z-index:110;
+  print-color-adjust:exact;-webkit-print-color-adjust:exact
+}
+#deck.is-cover #author-credit{top:26px}
+#deck:has(.overlay.show) #author-credit{top:10px}
+#deck .overlay.show{padding-top:54px}
+/* 保持标题基线一致，较长的标题与署名之间留出空隙。 */
+/* 未启用脚本时保留封面；正常播放仍使用原来的 1600 × 900 画布。 */
+#deck:not([style]){width:100vw;height:100vh}
+#deck:not([style]) .cover{padding:10vh 2vw 4vh}
+#deck:not([style]) .cv2-k,#deck:not([style]) .cv2-s,#deck:not([style]) .cv2-f{display:none}
+#deck:not([style]) .cv2-t{font-size:min(11vw,13vh)}
+#deck:not([style]) .cv2-e{font-size:min(5vw,5vh)}
+#deck:not([style]) .cv2-art{max-width:92vw;max-height:35vh}
+#deck:not([style]) #author-credit{left:2vw;top:2vh;font-size:min(4vw,3.5vh)}
+.no-js{position:absolute;bottom:2vh;left:5vw;right:5vw;z-index:90;font-size:min(3.4vw,3vh);text-align:center;color:#832d40}
+
+#deck .slide>h1{line-height:63px}
+#deck .slide .tp .caption{font-size:33px;line-height:1.4;bottom:10px}
+#deck .ovgrid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px}
+#deck .ovgrid button{font-size:19px;min-height:36px}
+#deck .codecol pre.code{font-variant-ligatures:none}
+#deck .codecol .cl{line-height:1.29}
+#deck .row h3{line-height:1.3}
+#deck .navgroup{min-width:168px}
+#deck .tp text{font-variant-numeric:tabular-nums}
+#deck .tp svg{overflow:visible}
+
+#deck .slide>h1{font-size:52px;line-height:63px}
+#deck .navgroup{min-width:159px}
+#deck .cv2-t{font-size:105px}
+#deck .ovgrid button{font-size:19px}
+#deck .tp [data-pick]{cursor:pointer}
+#deck .tp [data-pick]:hover rect{stroke:#286da0;stroke-width:3px}
+#deck .tp [data-pick] text{pointer-events:none}
+</style>
+</head>
+<body>
+<div id="viewport"><main id="deck" class="is-cover" aria-label="课堂演示">
+<noscript><div class="no-js">请将 HTML 下载到本地，用 Chrome 或 Edge 打开并启用 JavaScript，以播放动画。</div></noscript>
+<div id="author-credit">B站up主筱可爱233制作</div>
+<div id="top"><span class="day"></span><span class="secs"></span><div class="prog"></div></div>
+<div id="foot"><span class="tagline"></span><span class="r"><span class="dots"></span><span class="pg"></span></span></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<filter id="rough" filterUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="1400"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>
+<marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#2F2F2F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahr" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8B3343" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahg" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8A651B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahk" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#8a8a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="ahb" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M1,1.5 L10.5,6 L1,10.5" fill="none" stroke="#286DA0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs></svg>
+
+<section class="slide cover active" data-sec="0" data-title="封面"><div class="cv2">
+<div class="cv2-k">DATA STRUCTURES &amp; ALGORITHMS</div><div class="cv2-t">前缀和与差分</div><div class="cv2-e">Prefix Sum &amp; Difference Array</div><div class="cv2-bar"></div>
+<svg class="cv2-art" viewBox="0 0 1240 341"><text x="140" y="64" font-size="34" fill="#2b2b2b" font-weight="600">每天新增</text><g class="pop" style="animation-delay:0.0s"><rect x="286" y="12" width="140" height="104" rx="13" fill="#e3f5ff"/><text x="356" y="64" font-size="47" fill="#2b2b2b" font-weight="600">2</text></g><g class="pop" style="animation-delay:0.1s"><rect x="445" y="12" width="140" height="104" rx="13" fill="#e3f5ff"/><text x="515" y="64" font-size="47" fill="#2b2b2b" font-weight="600">3</text></g><g class="pop" style="animation-delay:0.2s"><rect x="604" y="12" width="140" height="104" rx="13" fill="#e3f5ff"/><text x="674" y="64" font-size="47" fill="#2b2b2b" font-weight="600">1</text></g><g class="pop" style="animation-delay:0.30000000000000004s"><rect x="763" y="12" width="140" height="104" rx="13" fill="#e3f5ff"/><text x="833" y="64" font-size="47" fill="#2b2b2b" font-weight="600">2</text></g><g class="pop" style="animation-delay:0.4s"><rect x="922" y="12" width="140" height="104" rx="13" fill="#e3f5ff"/><text x="992" y="64" font-size="47" fill="#2b2b2b" font-weight="600">4</text></g><text x="140" y="270" font-size="34" fill="#2b2b2b" font-weight="600">累计总量</text><g class="pop" style="animation-delay:0.26s"><rect x="286" y="218" width="140" height="104" rx="13" fill="#fff4c8"/><text x="356" y="270" font-size="47" fill="#2b2b2b" font-weight="600">2</text></g><g class="pop" style="animation-delay:0.36s"><rect x="445" y="218" width="140" height="104" rx="13" fill="#fff4c8"/><text x="515" y="270" font-size="47" fill="#2b2b2b" font-weight="600">5</text></g><g class="pop" style="animation-delay:0.46s"><rect x="604" y="218" width="140" height="104" rx="13" fill="#fff4c8"/><text x="674" y="270" font-size="47" fill="#2b2b2b" font-weight="600">6</text></g><g class="pop" style="animation-delay:0.56s"><rect x="763" y="218" width="140" height="104" rx="13" fill="#fff4c8"/><text x="833" y="270" font-size="47" fill="#2b2b2b" font-weight="600">8</text></g><g class="pop" style="animation-delay:0.66s"><rect x="922" y="218" width="140" height="104" rx="13" fill="#fff4c8"/><text x="992" y="270" font-size="47" fill="#2b2b2b" font-weight="600">12</text></g><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"><path d="M351 132 V201 m-11 -12 l11 12 11 -12" stroke="#11624c"/><path d="M992 201 V132 m-11 12 l11 -12 11 12" stroke="#8b3343"/></g><text x="480" y="166" font-size="32" fill="#11624c" font-weight="600">逐个累加</text><text x="864" y="166" font-size="32" fill="#8b3343" font-weight="600">相邻相减</text></svg>
+<div class="cv2-s">区间求和 · 区间加减 · 三语言实现 · 刷题题单</div><div class="cv2-f">25天算法必修课 · Lesson 17 · Python / Java / C++</div></div></section>
+<section class="slide" data-sec="0"><h1>课程目录　01—14</h1><div class="sub">今天还是用数组。先看每个格子里存的是什么，再看下标从哪里开始。</div><div class="bd"><div class="map" data-map="0"></div><div class="legendline"><i style="background:#FFF7D6"></i>已学<i style="background:#E3F5FF"></i>今天<i></i>后续课程</div></div></section>
+<section class="slide" data-sec="0"><h1>课程目录　15—25</h1><div class="sub">阶段四第三课 · 上一课的窗口逐格移动，今天的查询可以跳到任意一段。</div><div class="bd"><div class="map" data-map="1"></div><div class="legendline"><i style="background:#FFF7D6"></i>已学<i style="background:#E3F5FF"></i>今天<i></i>后续课程</div></div></section>
+<section class="slide" data-sec="1" data-steps="2"><h1>今天遇到三种区间问题</h1><div class="sub">先按最直接的办法做一遍，再找出哪些操作在重复。</div><div class="bd plain"><div class="rows"><div class="row " data-c="0:now;1:"><div class="num">01</div><div><h3>视频后台　查一段时间的播放量</h3><p>同一周的数据，先查周三到周五，又查周二到周六。每次都要从头加吗？</p></div></div><div class="row " data-c="1:now;2:"><div class="num">02</div><div><h3>活动排班　连续几天都要加人</h3><p>周二到周四每天加 2 人，周四到周日每天再加 1 人。周四该排几个人？</p></div></div><div class="row " data-c="2:now;3:"><div class="num">03</div><div><h3>航班预订　一笔订单涉及多趟航班</h3><p>订单给的是起止航班和座位数。处理完所有订单，每趟航班各订了多少座位？</p></div></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="3"><h1>1. 周三到周五有多少次播放？</h1><div class="sub">沿用上一课的数据。每格是当天新增的播放量，单位是万次。</div><div class="bd plain"><div class="tp" data-id="5"><svg viewBox="0 0 1500 600" role="img" aria-label="1. 周三到周五有多少次播放？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="3"><h1>2. 每换一次日期，就得重新加吗？</h1><div class="sub">暴力求和从左端走到右端。沿着同一列往下看，找出被多次相加的那一天。</div><div class="bd plain"><div class="tp" data-id="6"><svg viewBox="0 0 1500 600" role="img" aria-label="2. 每换一次日期，就得重新加吗？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="1" data-steps="4"><h1>3. 先把逐项求和写出来</h1><div class="sub">下标从 0 开始。[L, R] 表示包含左右两端的区间。</div><div class="bd"><div class="split"><div class="codebox" data-code="direct" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">传入原数组和两个下标，约定 0 ≤ L ≤ R &lt; n。</div><div class="nt" data-s="1-1">每回答一个新问题，都从 0 重新累加。</div><div class="nt" data-s="2-2">下标要走到 R。Python 的 range 不包含末尾，所以写 R + 1。</div><div class="nt" data-s="3-3">每走一格就加上当前的数，区间有多长就加多少次。</div><div class="nt" data-s="4-4">一次查询花 O(R − L + 1) 时间。若 q 次都查很长的区间，最坏是 O(nq)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="1" data-steps="3"><h1>4. 昨天的滑动窗口还能用吗？</h1><div class="sub">先让一段连续日期往右移动，再试一次跨区间的跳转。</div><div class="bd plain"><div class="tp" data-id="8"><svg viewBox="0 0 1500 600" role="img" aria-label="4. 昨天的滑动窗口还能用吗？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="7"><h1>5. 每天结束，记下一次累计量</h1><div class="sub">P[i] 表示前 i 天的总量。把累计值写在日期之间的分界线上。</div><div class="bd plain"><div class="tp" data-id="9"><svg viewBox="0 0 1500 600" role="img" aria-label="5. 每天结束，记下一次累计量"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>6. 两个累计量一减，剩下哪几天？</h1><div class="sub">回到最初的问题，求周三到周五的总播放量。</div><div class="bd plain"><div class="tp" data-id="10"><svg viewBox="0 0 1500 600" role="img" aria-label="6. 两个累计量一减，剩下哪几天？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>7. 为什么右边加 1，左边不加？</h1><div class="sub">数组里的下标数的是位置。前缀和里的下标数的是已经读完的元素个数。</div><div class="bd plain"><div class="tp" data-id="11"><svg viewBox="0 0 1500 600" role="img" aria-label="7. 为什么右边加 1，左边不加？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>8. 先检查三个容易写错的边界</h1><div class="sub">看箭头停在哪条线上。左端、右端相同的时候，仍然要算一个元素。</div><div class="bd plain"><div class="tp" data-id="12"><svg viewBox="0 0 1500 600" role="img" aria-label="8. 先检查三个容易写错的边界"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>9. 任选两天，现场验算</h1><div class="sub">点击上排两个日期选择起止日，点同一天两次可查单日。也可以按空格看预设例题。</div><div class="bd plain"><div class="tp" data-id="13"><svg viewBox="0 0 1500 600" role="img" aria-label="9. 任选两天，现场验算"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>10. LeetCode 303　区域和检索</h1><div class="sub">数组保持不变，多次查询不同区间。这里的数可以为负数。</div><div class="bd plain"><div class="tp" data-id="14"><svg viewBox="0 0 1500 600" role="img" aria-label="10. LeetCode 303　区域和检索"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="4"><h1>11. 只建一次表，以后直接查</h1><div class="sub">LeetCode 303 · 创建 NumArray 时构建 P，每次调用 sumRange 时复用同一张表。</div><div class="bd"><div class="split"><div class="codebox" data-code="prefix" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">把 P 存在对象里，构建和查询才能共享同一张表。</div><div class="nt" data-s="1-1">开 n + 1 格并初始化为 0，给最左边的分界线留一个位置。</div><div class="nt" data-s="2-2">原数组从下标 0 开始读，每次把答案写进 P 的下一格。</div><div class="nt" data-s="3-3">构建完成后，查询函数只接收左右端点 L 和 R，无需再扫描数组。</div><div class="nt" data-s="4-4">右端后一格减去左端。建表 O(n)，每次查询 O(1)，额外空间 O(n)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="2" data-steps="3"><h1>12. 什么时候值得提前建表？</h1><div class="sub">仅统计对数值做的加减法，假设原数据不变。蓝色是建表，绿色是查表。</div><div class="bd plain"><div class="tp" data-id="16"><svg viewBox="0 0 1500 600" role="img" aria-label="12. 什么时候值得提前建表？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="4"><h1>13. LeetCode 724　中心下标</h1><div class="sub">找最靠左的位置，使它左边的和等于右边的和。中间这个数本身不能算。</div><div class="bd plain"><div class="tp" data-id="17"><svg viewBox="0 0 1500 600" role="img" aria-label="13. LeetCode 724　中心下标"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="2" data-steps="4"><h1>14. 只留一个不断更新的前缀和</h1><div class="sub">按顺序检查每个下标时，只需要当前左侧的总和，不必保存完整的 P 表。</div><div class="bd"><div class="split"><div class="codebox" data-code="pivot" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">先求整个数组的总和 total。</div><div class="nt" data-s="1-1">最左边没有元素，所以 left 的初值为 0。</div><div class="nt" data-s="2-2">先比较，再移动。右侧总和要从 total 里扣掉左侧和中心元素。</div><div class="nt" data-s="3-3">相等时立刻返回，保证找到最左边的答案。否则把当前数并入左侧。</div><div class="nt" data-s="4-4">扫完都找不到，返回 −1。两次顺序扫描，时间 O(n)，额外空间 O(1)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="5"><h1>15. 把查询换成修改</h1><div class="sub">活动现场每天都要排班。上排是原有人数，下排是接到通知后实际需要的人数。</div><div class="bd plain"><div class="tp" data-id="19"><svg viewBox="0 0 1500 600" role="img" aria-label="15. 把查询换成修改"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="2"><h1>16. 直接改数据，累计表会怎样？</h1><div class="sub">只改一个位置，观察前面建好的前缀和还能不能沿用。</div><div class="bd plain"><div class="tp" data-id="20"><svg viewBox="0 0 1500 600" role="img" aria-label="16. 直接改数据，累计表会怎样？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="6"><h1>17. 先把每天的人数换成变化量</h1><div class="sub">D[0] 等于第一天的人数。之后每一格都用今天的人数减去昨天的人数。</div><div class="bd plain"><div class="tp" data-id="21"><svg viewBox="0 0 1500 600" role="img" aria-label="17. 先把每天的人数换成变化量"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="6"><h1>18. 把变化量加回去，能还原吗？</h1><div class="sub">从 0 出发，每走一天就加上当天的差分值。</div><div class="bd plain"><div class="tp" data-id="22"><svg viewBox="0 0 1500 600" role="img" aria-label="18. 把变化量加回去，能还原吗？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>19. 三天都加 2，为什么只改两格？</h1><div class="sub">回到第一条通知。把改动前后的相邻差放在一起看。</div><div class="bd plain"><div class="tp" data-id="23"><svg viewBox="0 0 1500 600" role="img" aria-label="19. 三天都加 2，为什么只改两格？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="3"><h1>20. 为什么要在 R + 1 停下来？</h1><div class="sub">只看这条通知额外增加的人数，暂时不算原有排班。</div><div class="bd plain"><div class="tp" data-id="24"><svg viewBox="0 0 1500 600" role="img" aria-label="20. 为什么要在 R + 1 停下来？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>21. 第二条通知来了，先别急着还原</h1><div class="sub">每条通知只改差分数组。最后多留一格，专门接住越过周日的停止标记。</div><div class="bd plain"><div class="tp" data-id="25"><svg viewBox="0 0 1500 600" role="img" aria-label="21. 第二条通知来了，先别急着还原"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="6"><h1>22. 把两条通知一起结算</h1><div class="sub">每次把上面的差分加到累计值里，写回下方对应的日期。</div><div class="bd plain"><div class="tp" data-id="26"><svg viewBox="0 0 1500 600" role="img" aria-label="22. 把两条通知一起结算"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="3" data-steps="4"><h1>23. 把区间加法写成三步</h1><div class="sub">输入原数组 a 和多条 [L, R, v]。下标从 0 开始，所有操作完成后返回最终数组。</div><div class="bd"><div class="split"><div class="codebox" data-code="diff" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">n 个原始位置，差分多开一格。下面使用 long 或 long long 保存累计结果。</div><div class="nt" data-s="1-1">建差分时，第一项减 0。其余位置减去前一项。</div><div class="nt" data-s="2-2">每条操作只在 L 加 v，在 R + 1 减 v。多条操作直接累积。</div><div class="nt" data-s="3-3">所有操作处理完，再从左往右还原。只处理前 n 个位置。</div><div class="nt" data-s="4-4">返回最终数组。建表和还原各 O(n)，m 条操作 O(m)，总时间 O(n + m)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="3" data-steps="3"><h1>24. 只改两格，就一定更快吗？</h1><div class="sub">只比较更新阶段写入的次数。差分法另需建表和还原，二者各遍历一遍数组。</div><div class="bd plain"><div class="tp" data-id="28"><svg viewBox="0 0 1500 600" role="img" aria-label="24. 只改两格，就一定更快吗？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="3"><h1>25. LeetCode 1109　航班预订统计</h1><div class="sub">一笔订单 [起点, 终点, 座位数] 覆盖起止航班。航班从 1 编号，每趟起初都订了 0 座。</div><div class="bd plain"><div class="tp" data-id="29"><svg viewBox="0 0 1500 600" role="img" aria-label="25. LeetCode 1109　航班预订统计"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="3"><h1>26. 航班号和数组下标差一位</h1><div class="sub">订单写的是 [first, last, seats]。换成数组下标，L = first − 1，R = last − 1。</div><div class="bd plain"><div class="tp" data-id="30"><svg viewBox="0 0 1500 600" role="img" aria-label="26. 航班号和数组下标差一位"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="4"><h1>27. 差分里的 45，为什么变成 55？</h1><div class="sub">从左往右累加。上排记录变化，下排才是每趟航班实际预订的座位数。</div><div class="bd plain"><div class="tp" data-id="31"><svg viewBox="0 0 1500 600" role="img" aria-label="27. 差分里的 45，为什么变成 55？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="4"><h1>28. 把三笔订单交给程序</h1><div class="sub">LeetCode 1109 · 每笔订单写两格，最后只还原并返回前 n 格。</div><div class="bd"><div class="split"><div class="codebox" data-code="flights" data-hl="0:a;1:b/l;2:c/p;3:d/g;4:e/y"></div><aside class="note"><div class="stack"><div class="nt" data-s="0-0">预订量从 0 开始，直接分配 n + 1 个 0。</div><div class="nt" data-s="1-1">每次取出一笔订单，注意航班从 1 编号。</div><div class="nt" data-s="2-2">开始的位置是 first − 1，停止的位置是 last。两个位置都要累加已有的标记。</div><div class="nt" data-s="3-3">从第二格开始，加上前面已经还原的座位数。</div><div class="nt" data-s="4-4">丢掉备用格。m 笔订单和 n 趟航班，时间 O(m + n)，额外空间 O(n)。</div></div></aside></div></div></section>
+<section class="slide" data-sec="4" data-steps="4"><h1>29. 同样是周三到周五，怎么选？</h1><div class="sub">先看题目要求的是一个总量，还是让这几天的每个数都变化。按空格揭晓。</div><div class="bd plain"><div class="tp" data-id="33"><svg viewBox="0 0 1500 600" role="img" aria-label="29. 同样是周三到周五，怎么选？"></svg><div class="caption"></div></div></div></section>
+<section class="slide" data-sec="4" data-steps="2"><h1>拿到区间题，先看要做什么</h1><div class="sub">三种方法都能省掉重复工作，关键在于数据怎样变化。</div><div class="bd plain"><div class="rows"><div class="row now" data-s="0"><div class="num">01</div><div><h3>相邻区间依次移动　用滑动窗口</h3><p>下一组从上一组移过来，只处理离开和进入的元素。</p></div></div><div class="row now" data-s="1"><div class="num">02</div><div><h3>数据不变，反复查区间和　用前缀和</h3><p>先累计，再用 P[R + 1] − P[L]。多花 O(n) 空间，换来单次 O(1) 查询。</p></div></div><div class="row now" data-s="2"><div class="num">03</div><div><h3>批量给区间加减，最后统一取值　用差分</h3><p>左端开始，右端后一格停止。若每次修改后都要立即查总和，反复还原会很费时。</p></div></div></div></div></section>
+<section class="slide" data-sec="5" data-steps="0"><h1>LeetCode 题单 · 课后必做</h1><div class="sub">点题名打开原题。先写出最直接的做法，再找出反复读写的位置。</div><div class="bd"><table class="t"><tr><th style="width:10%">题号</th><th style="width:34%">题目</th><th style="width:10%">难度</th><th>练什么</th></tr><tr><td class="mono">1480</td><td><a href="https://leetcode.cn/problems/running-sum-of-1d-array/" target="_blank" rel="noopener noreferrer">一维数组的动态和</a></td><td class="lv ">简单</td><td>按顺序累加，分清第 i 项和前 i 项。</td></tr><tr><td class="mono">303</td><td><a href="https://leetcode.cn/problems/range-sum-query-immutable/" target="_blank" rel="noopener noreferrer">区域和检索 - 数组不可变</a></td><td class="lv ">简单</td><td>画出 n + 1 条分界线，检查单点和整段。</td></tr><tr><td class="mono">724</td><td><a href="https://leetcode.cn/problems/find-pivot-index/" target="_blank" rel="noopener noreferrer">寻找数组的中心下标</a></td><td class="lv ">简单</td><td>比较左右两侧，记得扣掉中心元素。</td></tr><tr><td class="mono">1732</td><td><a href="https://leetcode.cn/problems/find-the-highest-altitude/" target="_blank" rel="noopener noreferrer">找到最高海拔</a></td><td class="lv ">简单</td><td>从高度 0 出发，逐个累加高度变化。</td></tr><tr><td class="mono">1109</td><td><a href="https://leetcode.cn/problems/corporate-flight-bookings/" target="_blank" rel="noopener noreferrer">航班预订统计</a></td><td class="lv m">中等</td><td>把航班号换成下标，用差分叠加订单。</td></tr></table></div></section>
+<section class="slide" data-sec="5" data-steps="0"><h1>LeetCode 题单 · 课后拓展</h1><div class="sub">下一课进入回溯算法。我们会把所有选择画成树，再看哪些分支可以提前停下。</div><div class="bd"><table class="t"><tr><th style="width:10%">题号</th><th style="width:34%">题目</th><th style="width:10%">难度</th><th>练什么</th></tr><tr><td class="mono">238</td><td><a href="https://leetcode.cn/problems/product-of-array-except-self/" target="_blank" rel="noopener noreferrer">除自身以外数组的乘积</a></td><td class="lv m">中等</td><td>把两侧的和换成两侧的乘积。</td></tr><tr><td class="mono">525</td><td><a href="https://leetcode.cn/problems/contiguous-array/" target="_blank" rel="noopener noreferrer">连续数组</a></td><td class="lv m">中等</td><td>把 0 当成 −1，寻找相同的前缀和。</td></tr><tr><td class="mono">560</td><td><a href="https://leetcode.cn/problems/subarray-sum-equals-k/" target="_blank" rel="noopener noreferrer">和为 K 的子数组</a></td><td class="lv m">中等</td><td>用哈希表记录每个前缀和出现的次数。</td></tr><tr><td class="mono">1094</td><td><a href="https://leetcode.cn/problems/car-pooling/" target="_blank" rel="noopener noreferrer">拼车</a></td><td class="lv m">中等</td><td>乘客在终点下车，终点本身就要减人。</td></tr><tr><td class="mono">304</td><td><a href="https://leetcode.cn/problems/range-sum-query-2d-immutable/" target="_blank" rel="noopener noreferrer">二维区域和检索 - 矩阵不可变</a></td><td class="lv m">中等</td><td>用四个角的累计值算矩形区域和。</td></tr></table></div></section>
+<script>
+const CFG={"day": "17", "title": "前缀和与差分", "secs": ["暴力求和", "前缀和", "差分数组", "实战与总结", "LeetCode"]};
+const CODE={"direct": {"py": "def query(a, L, R):¦a\n    s = 0¦b\n    for i in range(L, R+1):¦c\n        s += a[i]¦d\n    return s¦e", "java": "long query(int[] a, int L, int R) {¦a\n    long s = 0;¦b\n    for (int i=L; i<=R; i++)¦c\n        s += a[i];¦d\n    return s;¦e\n}¦e", "cpp": "long long query(¦a\n    const vector<int>& a,¦a\n    int L, int R) {¦a\n    long long s = 0;¦b\n    for (int i=L; i<=R; ++i)¦c\n        s += a[i];¦d\n    return s;¦e\n}¦e"}, "prefix": {"py": "class NumArray:¦a\n    def __init__(self, a):¦a\n        n = len(a)¦b\n        self.P = [0] * (n+1)¦b\n        for i in range(n):¦c\n            self.P[i+1] = self.P[i] + a[i]¦c\n    def sumRange(self, L, R):¦d\n        return self.P[R+1] - self.P[L]¦e", "java": "class NumArray {¦a\n    private int[] P;¦a\n    public NumArray(int[] a) {¦a\n        P = new int[a.length+1];¦b\n        for (int i=0; i<a.length; i++)¦c\n            P[i+1] = P[i] + a[i];¦c\n    }¦c\n    public int sumRange(int L, int R) {¦d\n        return P[R+1] - P[L];¦e\n    }¦e\n}¦e", "cpp": "class NumArray {¦a\n    vector<int> P;¦a\npublic:¦a\n    NumArray(vector<int>& a) {¦a\n        P.assign(a.size()+1, 0);¦b\n        for (int i=0; i<a.size(); ++i)¦c\n            P[i+1] = P[i] + a[i];¦c\n    }¦c\n    int sumRange(int L, int R) {¦d\n        return P[R+1] - P[L];¦e\n    }¦e\n};¦e"}, "pivot": {"py": "def pivotIndex(a):¦a\n    total = sum(a)¦a\n    left = 0¦b\n    for i, x in enumerate(a):¦b\n        if left == total-left-x:¦c\n            return i¦d\n        left += x¦d\n    return -1¦e", "java": "int pivotIndex(int[] a) {¦a\n    int total = 0;¦a\n    for (int x : a) total += x;¦a\n    int left = 0;¦b\n    for (int i=0; i<a.length; i++) {¦b\n        if (left == total-left-a[i])¦c\n            return i;¦d\n        left += a[i];¦d\n    }¦b\n    return -1;¦e\n}¦e", "cpp": "int pivotIndex(vector<int>& a) {¦a\n    int total = 0;¦a\n    for (int x : a) total += x;¦a\n    int left = 0;¦b\n    for (int i=0; i<a.size(); ++i) {¦b\n        if (left == total-left-a[i])¦c\n            return i;¦d\n        left += a[i];¦d\n    }¦b\n    return -1;¦e\n}¦e"}, "diff": {"py": "def update(a, ops):¦a\n    n = len(a)¦a\n    d = [0] * (n+1)¦a\n    for i in range(n):¦b\n        prev = a[i-1] if i else 0¦b\n        d[i] = a[i] - prev¦b\n    for L, R, v in ops:¦c\n        d[L] += v¦c\n        d[R+1] -= v¦c\n    for i in range(1, n):¦d\n        d[i] += d[i-1]¦d\n    return d[:n]¦e", "java": "long[] update(int[] a, int[][] ops) {¦a\n    int n = a.length;¦a\n    long[] d = new long[n+1];¦a\n    for (int i=0; i<n; i++) {¦b\n        long prev = i==0 ? 0 : a[i-1];¦b\n        d[i] = a[i] - prev;¦b\n    }¦b\n    for (int[] q : ops) {¦c\n        d[q[0]] += q[2];¦c\n        d[q[1]+1] -= q[2];¦c\n    }¦c\n    for (int i=1; i<n; i++)¦d\n        d[i] += d[i-1];¦d\n    return Arrays.copyOf(d, n);¦e\n}¦e", "cpp": "vector<long long> update(¦a\n    vector<int>& a,¦a\n    vector<vector<int>>& ops) {¦a\n    int n = a.size();¦a\n    vector<long long> d(n+1);¦a\n    for (int i=0; i<n; ++i) {¦b\n        long long p = i ? a[i-1] : 0;¦b\n        d[i] = a[i] - p;¦b\n    }¦b\n    for (auto& q : ops) {¦c\n        d[q[0]] += q[2];¦c\n        d[q[1]+1] -= q[2];¦c\n    }¦c\n    for (int i=1; i<n; ++i)¦d\n        d[i] += d[i-1];¦d\n    d.resize(n);¦e\n    return d;¦e\n}¦e"}, "flights": {"py": "def corpFlightBookings(bookings, n):¦a\n    d = [0] * (n+1)¦a\n    for first, last, v in bookings:¦b\n        d[first-1] += v¦c\n        d[last] -= v¦c\n    for i in range(1, n):¦d\n        d[i] += d[i-1]¦d\n    return d[:n]¦e", "java": "int[] corpFlightBookings(¦a\n    int[][] bookings, int n) {¦a\n    int[] d = new int[n+1];¦a\n    for (int[] b : bookings) {¦b\n        d[b[0]-1] += b[2];¦c\n        d[b[1]] -= b[2];¦c\n    }¦b\n    for (int i=1; i<n; i++)¦d\n        d[i] += d[i-1];¦d\n    return Arrays.copyOf(d, n);¦e\n}¦e", "cpp": "vector<int> corpFlightBookings(¦a\n    vector<vector<int>>& bookings,¦a\n    int n) {¦a\n    vector<int> d(n+1);¦a\n    for (auto& b : bookings) {¦b\n        d[b[0]-1] += b[2];¦c\n        d[b[1]] -= b[2];¦c\n    }¦b\n    for (int i=1; i<n; ++i)¦d\n        d[i] += d[i-1];¦d\n    d.resize(n);¦e\n    return d;¦e\n}¦e"}};
+const SCENES={"5": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "先圈出周三、周四、周五", "note": "两端都要算。对应的数组下标是 2、3、4。", "l": 2, "r": 4, "t": 1}, {"eq": "0 + 1 = 1", "note": "从 0 开始，先加上周三的 1 万次。", "l": 2, "r": 4, "t": 2}, {"eq": "1 + 2 = 3", "note": "再加周四，已经算了两天。", "l": 2, "r": 4, "t": 3}, {"eq": "3 + 4 = 7 万次", "note": "最后加周五。只查这一次，三次加法就够了。", "l": 2, "r": 4, "t": 4}], "kind": "walk"}, "6": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "1 + 2 + 4 = 7", "note": "第一笔查询只用了三天的数据。", "k": 1}, {"eq": "3 + 1 + 2 + 4 + 3 = 13", "note": "第二笔从周二加到周六。刚才那三天又被加了一遍。", "k": 2}, {"eq": "4 + 3 + 1 = 8", "note": "第三笔从周五查到周日。周五的 4 在三次查询里都用到了。", "k": 3}, {"eq": "3 + 5 + 3 = 11 次加法", "note": "这里只统计求和时执行的加法。查的次数越多，重复读同一格的机会就越多。", "k": 3, "hot": 4}], "kind": "history", "qs": [[2, 4], [1, 5], [4, 6]]}, "8": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "周一到周三　2 + 3 + 1 = 6", "note": "上一课把刚算出的 6 留下来，下一组就可以接着算。", "l": 0, "r": 2, "t": 2}, {"eq": "周二到周四　6 − 2 + 2 = 6", "note": "只向右滑一格。移出周一、移入周四，中间两天不用重算。", "l": 1, "r": 3, "t": 3, "drop": 0, "enter": 3}, {"eq": "下一问　周五到周日", "note": "这次两个区间完全错开了。原来那一组没有一天能直接留下。", "l": 4, "r": 6, "t": 3}, {"eq": "能不能提前算好每天结束时的累计量？", "note": "既然不知道下一次会查哪几天，就把每个日期之前的总量都记下来。", "l": 0, "r": 6, "t": 6, "idea": true}], "kind": "walk"}, "9": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "P[0] = 0", "note": "周一还没开始，已经过去 0 天，所以最左边先写一个 0。", "k": 0}, {"eq": "P[1] = 0 + 2 = 2", "note": "读完周一，来到第一条分界线。P[1] 里只有周一的播放量。", "k": 1}, {"eq": "P[2] = 2 + 3 = 5", "note": "读完周二，前两天一共 5 万次。这个数待会儿要用。", "k": 2}, {"eq": "P[3] = 5 + 1 = 6", "note": "读完周三，只需要在前两天的总量上再加 1。", "k": 3}, {"eq": "P[4] = 6 + 2 = 8", "note": "读完周四，把 8 写在周四右边。", "k": 4}, {"eq": "P[5] = 8 + 4 = 12", "note": "读完周五，前五天累计 12 万次。", "k": 5}, {"eq": "P[6] = 12 + 3 = 15", "note": "再加周六的 3，得到 15。", "k": 6}, {"eq": "P[7] = 15 + 1 = 16", "note": "七天对应八条分界线。最左边是 0，最右边就是全周总量。", "k": 7}], "kind": "build"}, "10": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "先取周五结束时的总量　P[5] = 12", "note": "这 12 万次里包含周一到周五，比我们想要的多算了两天。", "stage": 0}, {"eq": "多算的周一、周二　P[2] = 5", "note": "把周三之前的两天单独对齐。两行开头的 2 和 3 完全相同。", "stage": 1}, {"eq": "相同的两天抵消", "note": "减去下面这一段，周三、周四、周五正好留下。", "stage": 2}, {"eq": "P[5] − P[2] = 12 − 5 = 7 万次", "note": "和逐项加出的 7 一样。累计表已经建好以后，每次只要做一次减法。", "stage": 3}], "kind": "cut"}, "11": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "要查 a[2] 到 a[4]", "note": "周三是下标 2，周五是下标 4。注意两端都要保留。", "l": 2, "r": 4, "phase": 0}, {"eq": "先走过下标 4　→　P[5]", "note": "要把周五也算进去，就走到它右边。此时已经读完 5 天。", "l": 2, "r": 4, "phase": 1}, {"eq": "再扣掉下标 2 之前的部分　→　P[2]", "note": "周三本身要留下，所以只减掉它左边的两天。", "l": 2, "r": 4, "phase": 2}, {"eq": "区间和 = P[R + 1] − P[L]", "note": "记住两个位置就够了。<em>右端的后一条线，减去左端的前一条线。</em>", "l": 2, "r": 4, "phase": 3}], "kind": "prefix"}, "12": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "周一到周三　P[3] − P[0] = 6", "note": "从第一天开始，左边没有多余的天数。最初补的 0 正好派上用场。", "l": 0, "r": 2}, {"eq": "只查周五　P[5] − P[4] = 4", "note": "两个相邻累计量相减，刚好得到那一天的新增量。", "l": 4, "r": 4}, {"eq": "周五到周日　P[7] − P[4] = 8", "note": "查到末尾时，要用 P[7]。因此 7 个元素需要长度为 8 的前缀和数组。", "l": 4, "r": 6}, {"eq": "全周　P[7] − P[0] = 16", "note": "一个公式能覆盖所有非空合法区间，不必给周一或周日单独加判断。", "l": 0, "r": 6}], "kind": "prefix"}, "13": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "", "note": "先查周三到周五，下面同时给出两种算法的结果。", "l": 2, "r": 4}, {"eq": "", "note": "换到周二至周六。区间加长了，查表仍然只减一次。", "l": 1, "r": 5}, {"eq": "", "note": "再换到周五至周日。预处理好的表格不需要改动。", "l": 4, "r": 6}, {"eq": "", "note": "试试单日查询。点上排任意两天，还可以继续验算。", "l": 1, "r": 1}], "kind": "prefix", "live": true}, "14": {"a": [-2, 0, 3, -5, 2, -1], "frames": [{"eq": "原数组　−2、0、3、−5、2、−1", "note": "先看上排。下标 2 到 5 如果逐项相加，结果是 3 − 5 + 2 − 1。", "l": 2, "r": 5, "phase": 0, "hide": true}, {"eq": "P[6] − P[2] = −3 − (−2) = −1", "note": "查表得到同样的 −1。注意减掉一个负数，相当于加上它的相反数。", "l": 2, "r": 5}, {"eq": "P[3] − P[0] = 1 − 0 = 1", "note": "区间跳回下标 0 到 2。前缀和的大小可以下降，两段相减仍然成立。", "l": 0, "r": 2}, {"eq": "P[6] − P[0] = −3", "note": "这里用到的是加减抵消，所以不用假设每个数都为正。", "l": 0, "r": 5}], "kind": "prefix"}, "16": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "", "note": "只查一次三天总量，直接做 3 次加法就行。建表再查反而要做 8 次运算。", "n": 7, "q": 1, "k": 3}, {"eq": "", "note": "刚才三笔查询长度是 3、5、3。暴力法用 11 次，前缀和用 7 + 3 次。", "n": 7, "q": 3, "k": null}, {"eq": "", "note": "一年内随机查 100 段，每段 30 天。直接加要 3,000 次，建表再查只要 465 次。", "n": 365, "q": 100, "k": 30}, {"eq": "", "note": "查询越多，建表成本越容易分摊。总时间从最坏 O(nq) 降到 O(n + q)。", "n": 365, "q": 1000, "k": 30}], "kind": "cost"}, "17": {"a": [1, 7, 3, 6, 5, 6], "frames": [{"eq": "先试下标 0　　左边 0，右边 27", "note": "最直接的办法是逐个试，每换一次中心，就重新算左右两边。", "at": 0}, {"eq": "再试下标 1　　左边 1，右边 20", "note": "左边只多了一个数。右边刚才算过的大部分数据，也还在原处。", "at": 1}, {"eq": "全数组总和 = 左边 + 中心 + 右边", "note": "先求总和 28。知道左边和中间这个数，就可以反推出右边。", "at": 1, "law": true}, {"eq": "下标 2　　右边 = 28 − 8 − 3 = 17", "note": "中心移到 3，左边是 1 + 7 = 8。左右不相等，继续。", "at": 2}, {"eq": "下标 3　　右边 = 28 − 11 − 6 = 11", "note": "左边 1 + 7 + 3，右边 5 + 6。<em>答案是下标 3，不是元素值 6。</em>", "at": 3}], "kind": "pivot"}, "19": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "第一条通知　周二到周四，每天加 2 人", "note": "按最直接的办法，先找到这三天，再逐格修改。", "count": 0}, {"eq": "周二　3 + 2 = 5", "note": "先改周二，周三和周四还没有动。", "count": 1}, {"eq": "周三　1 + 2 = 3", "note": "再改周三。同一条通知，要对涉及的每一天重复做加法。", "count": 2}, {"eq": "周四　2 + 2 = 4", "note": "第一条通知一共改了 3 格。", "count": 3}, {"eq": "第二条通知　周四到周日，每天再加 1 人", "note": "周四是两条通知重叠的那一天，所以还要再加一次。", "count": 4}, {"eq": "两条通知，3 + 4 = 7 次修改", "note": "周四最终需要 2 + 2 + 1 = 5 人。把这排结果留下来，稍后核对。", "count": 7}], "kind": "staff"}, "20": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "周三原本安排 1 人", "note": "先把原排班和累计人数放在一起。这里的累计单位是人次。", "stage": 0}, {"eq": "周三临时加 2 人", "note": "从第三天开始，所有包含周三的前缀和都会受影响。粉色标出还没改的旧值。", "stage": 1}, {"eq": "P[3] 到 P[7] 都要加 2", "note": "原数组只改一格，显式维护这张累计表却要改五格。能否只记录变化发生在哪里？", "stage": 2}], "kind": "stale"}, "21": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "D[0] = 2 − 0 = 2", "note": "把周一之前的人数看作 0。周一需要 2 人，所以开头记 2。", "k": 0}, {"eq": "D[1] = 3 − 2 = +1", "note": "周二比周一多 1 人。这里记录的是变化量。", "k": 1}, {"eq": "D[2] = 1 − 3 = −2", "note": "周三比周二少 2 人。负号表示减少，周三实际仍有 1 人。", "k": 2}, {"eq": "D[3] = 2 − 1 = +1", "note": "周四又比周三多 1 人。", "k": 3}, {"eq": "D[4] = 4 − 2 = +2", "note": "周五相对周四多了 2 人。", "k": 4}, {"eq": "D[5] = 3 − 4 = −1", "note": "周六少 1 人。", "k": 5}, {"eq": "D[6] = 1 − 3 = −2", "note": "把相邻两天的差依次记下来，就得到了原数组的<b>差分数组</b>。", "k": 6}], "kind": "derive"}, "22": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "0 + 2 = 2", "note": "周一从 0 加到 2。", "k": 0, "d": [2, 1, -2, 1, 2, -1, -2, 0]}, {"eq": "2 + 1 = 3", "note": "周二比前一天多 1，所以人数是 3。", "k": 1, "d": [2, 1, -2, 1, 2, -1, -2, 0]}, {"eq": "3 + (−2) = 1", "note": "周三少 2 人，实际人数回到 1。", "k": 2, "d": [2, 1, -2, 1, 2, -1, -2, 0]}, {"eq": "1 + 1 = 2", "note": "每一步只要保留上次得到的人数。", "k": 3, "d": [2, 1, -2, 1, 2, -1, -2, 0]}, {"eq": "2 + 2 = 4", "note": "把周五的变化量加进来，得到 4。", "k": 4, "d": [2, 1, -2, 1, 2, -1, -2, 0]}, {"eq": "4 + (−1) = 3", "note": "周六少 1 人，还剩 3 人。", "k": 5, "d": [2, 1, -2, 1, 2, -1, -2, 0]}, {"eq": "3 + (−2) = 1", "note": "原排班全部还原。<em>对差分数组做前缀累加，就能拿回原数组。</em>", "k": 6, "d": [2, 1, -2, 1, 2, -1, -2, 0]}], "kind": "recover", "spare": false}, "23": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "周二、周三、周四各加 2 人", "note": "先在原排班上试改一遍，观察从周一到周五的人数变化。", "stage": 0}, {"eq": "周二　5 − 2 = 3　　原来的差是 1", "note": "周二加了 2，周一没变。跨进这段日期的第一格，差分增加 2。", "stage": 1}, {"eq": "周三　3 − 5 = −2　　周四　4 − 3 = 1", "note": "里面两天的前后两项一起加 2，相减时抵消了。<em>这两格不用动。</em>", "stage": 2}, {"eq": "周五　4 − 4 = 0　　原来的差是 2", "note": "周四加了 2，周五没变。跨出区间时，差分就要减少 2。", "stage": 3}, {"eq": "D[1] 加 2　　　D[4] 减 2", "note": "一个位置让加人开始生效，另一个让它从周五开始失效。", "stage": 4}], "kind": "edges"}, "24": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "只在周二记 +2", "note": "从周二开始累加。还没有遇到抵消项，后面每一天都会多 2 人。", "stop": null}, {"eq": "如果在周四就记 −2", "note": "周四一开始就抵消了，只有周二和周三加到人。<b>最后一天少算了。</b>", "stop": 3}, {"eq": "在周五记 −2", "note": "周四还保留着这 2 人，到了周五再抵消。这样才覆盖完整的三天。", "stop": 4}, {"eq": "D[L] += v　　　D[R + 1] −= v", "note": "区间两端都包含在内。加人从 L 开始，到 R 的下一格停止。", "stop": 4, "ok": true}], "kind": "pulse"}, "25": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "原差分数组　末尾补一个 0", "note": "下标 0 到 6 对应一周。下标 7 是备用格，不代表新的一天。", "d": [2, 1, -2, 1, 2, -1, -2, 0], "op": 0}, {"eq": "第一条　D[1] += 2", "note": "从周二开始加人，原来是 1，现在是 3。", "d": [2, 3, -2, 1, 2, -1, -2, 0], "op": 1}, {"eq": "第一条　D[4] −= 2", "note": "周四是下标 3，停止标记要放在下标 4。原来的 2 变成 0。", "d": [2, 3, -2, 1, 0, -1, -2, 0], "op": 2}, {"eq": "第二条　D[3] += 1", "note": "周四到周日，每天再加 1 人。周四的差分从 1 变成 2。", "d": [2, 3, -2, 2, 0, -1, -2, 0], "op": 3}, {"eq": "第二条　D[7] −= 1", "note": "周日已经是最后一天。停止标记落进备用格，最终还原只读前 7 格。", "d": [2, 3, -2, 2, 0, -1, -2, -1], "op": 4}], "kind": "update"}, "26": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "周一　0 + 2 = 2", "note": "两条通知都没覆盖周一，仍然需要 2 人。", "k": 0, "d": [2, 3, -2, 2, 0, -1, -2, -1]}, {"eq": "周二　2 + 3 = 5", "note": "从周二开始，第一条通知生效。", "k": 1, "d": [2, 3, -2, 2, 0, -1, -2, -1]}, {"eq": "周三　5 − 2 = 3", "note": "周三原来只有 1 人，现在有 3 人。", "k": 2, "d": [2, 3, -2, 2, 0, -1, -2, -1]}, {"eq": "周四　3 + 2 = 5", "note": "两条通知同时生效，和直接算出的 2 + 2 + 1 相同。", "k": 3, "d": [2, 3, -2, 2, 0, -1, -2, -1]}, {"eq": "周五　5 + 0 = 5", "note": "差分为 0，说明今天和昨天一样多。今天仍有 5 人。", "k": 4, "d": [2, 3, -2, 2, 0, -1, -2, -1]}, {"eq": "周六　5 − 1 = 4", "note": "第二条通知还在生效。周六原有 3 人，现在多了 1 人。", "k": 5, "d": [2, 3, -2, 2, 0, -1, -2, -1]}, {"eq": "周日　4 − 2 = 2", "note": "结果是 <em>2、5、3、5、5、4、2</em>，和逐项修改完全一致。备用格不输出。", "k": 6, "d": [2, 3, -2, 2, 0, -1, -2, -1]}], "kind": "recover", "spare": true}, "28": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "", "note": "两条通知逐项改 7 次，差分写 4 次。但只有这一点数据，建表和还原未必划算。", "n": 7, "q": 2, "k": null}, {"eq": "", "note": "100 条通知，每条覆盖 30 天。逐项改 3,000 次，差分写 200 次，再统一还原。", "n": 365, "q": 100, "k": 30}, {"eq": "", "note": "每条只改一天时，直接改 100 次就够了。差分反而要写 200 次。", "n": 365, "q": 100, "k": 1}, {"eq": "", "note": "每条都改全年，逐项写 36,500 次，差分仍只写 200 次。<em>区间越长，省得越多。</em>", "n": 365, "q": 100, "k": 365}], "kind": "cost", "changes": true}, "29": {"a": [0, 0, 0, 0, 0], "frames": [{"eq": "先按航班逐个登记", "note": "先看第一笔订单 [1, 2, 10]。1 号、2 号航班都要加 10 个座位。", "k": 0}, {"eq": "第 1 笔　1 到 2 号各加 10", "note": "这笔订单覆盖两趟航班，所以要改两格。", "k": 1}, {"eq": "第 2 笔　2 到 3 号各加 20", "note": "2 号航班已经有 10 座，再加 20，累计 30 座。", "k": 2}, {"eq": "第 3 笔　2 到 5 号各加 25", "note": "最后一笔又改了四格。总共写了 8 次。先记下 2 号航班的 55 座。", "k": 3}], "kind": "flight", "orders": [[1, 2, 10], [2, 3, 20], [2, 5, 25]]}, "30": {"a": [0, 0, 0, 0, 0], "frames": [{"eq": "第 1 笔　L = 0，R = 1", "note": "1 号航班对应下标 0。2 号航班对应下标 1，停止位置就是下标 2。", "k": 0}, {"eq": "d[0] += 10　　　d[2] −= 10", "note": "航班初值全是 0，差分也从 0 开始。第一笔只写两个标记。", "k": 1}, {"eq": "d[1] += 20　　　d[3] −= 20", "note": "第二笔覆盖 2、3 号航班。注意停止位置直接用订单里的 last。", "k": 2}, {"eq": "d[1] += 25　　　d[5] −= 25", "note": "第三笔也从 2 号航班开始，d[1] 叠加成 45。最后的 −25 写入备用格。", "k": 3}], "kind": "booking", "orders": [[1, 2, 10], [2, 3, 20], [2, 5, 25]]}, "31": {"a": [0, 0, 0, 0, 0], "frames": [{"eq": "1 号　0 + 10 = 10", "note": "1 号航班只有第一笔订单。", "k": 0, "d": [10, 45, -10, -20, 0, -25]}, {"eq": "2 号　10 + 45 = 55", "note": "45 是比前一趟多出的座位数。加上前面的 10，实际是 55。", "k": 1, "d": [10, 45, -10, -20, 0, -25]}, {"eq": "3 号　55 − 10 = 45", "note": "第一笔到 2 号就结束了，剩下第二笔和第三笔。", "k": 2, "d": [10, 45, -10, -20, 0, -25]}, {"eq": "4 号　45 − 20 = 25", "note": "第二笔结束，只剩第三笔的 25 座。", "k": 3, "d": [10, 45, -10, -20, 0, -25]}, {"eq": "5 号　25 + 0 = 25", "note": "输出 <em>[10, 55, 45, 25, 25]</em>，和逐项登记相同。到这里就停。", "k": 4, "d": [10, 45, -10, -20, 0, -25]}], "kind": "recover", "spare": true, "plane": true}, "33": {"a": [2, 3, 1, 2, 4, 3, 1], "frames": [{"eq": "问题一　周三到周五的播放量一共多少？", "note": "假设会反复查询不同日期，先想好应该查哪两个位置。", "stage": 0}, {"eq": "查区间和　P[5] − P[2] = 7", "note": "读两个累计量，得到一个答案。原数据保持不变。", "stage": 1}, {"eq": "问题二　周三到周五每天少排 1 人", "note": "这次有很多条排班通知，全部执行后再看最终结果。哪一格开始减？哪一格恢复？", "stage": 2}, {"eq": "改区间　D[2] −= 1，D[5] += 1", "note": "周三开始少排 1 人，周六取消这次减少。<em>减法操作的停止标记是加号。</em>", "stage": 3}, {"eq": "核对排班　2、3、0、1、3、3、1", "note": "周三、周四、周五各少了 1 人。前后日期都没有受影响。", "stage": 4}], "kind": "choose"}};
+</script>
+<div class="overlay" id="ov"><h2>全部页面（点击跳转，按 O 或 Esc 关闭）</h2><div class="ovgrid"></div></div>
+<div class="overlay" id="help"><h2>演示快捷键</h2><div class="keys">
+<kbd>→ / ↓ / 空格 / PageDown / 单击</kbd><span>下一步（翻页笔的“下一页”也可以）</span>
+<kbd>← / ↑ / PageUp</kbd><span>上一步</span>
+<kbd>1 / 2 / 3 / 0</kbd><span>放大 Python / Java / C++ 或恢复三栏</span><kbd>R</kbd><span>本页动画从头重播</span>
+<kbd>O</kbd><span>页面总览，点击跳转</span>
+<kbd>F</kbd><span>全屏 / 退出全屏</span>
+<kbd>B 或 .</kbd><span>黑屏（再按一次恢复）</span>
+<kbd>Home / End</kbd><span>第一页 / 最后一页</span>
+<kbd>H 或 ?</kbd><span>打开 / 关闭这张说明</span>
+</div><p style="font-size:22px;color:#77736b;margin-top:30px">点击顶部分段可跳页。刷新后保留当前页和动画进度。</p></div>
+<div id="black"></div>
+</main></div>
+<script>
+(function(){
+const deck=document.getElementById('deck');
+const slides=[...deck.querySelectorAll('.slide')];
+const LANGS=[['py','Python'],['java','Java'],['cpp','C++']];
+let page=0, step=0;
+document.title=`25天算法必修课 · Day ${CFG.day} · ${CFG.title}`;
+deck.querySelector('#top .day').textContent=`DSA / ${CFG.day}`;
+deck.querySelector('#foot .tagline').textContent=`25天算法必修课 · Lesson ${CFG.day} · ${CFG.title}`;
+
+const MAP=[
+ [['阶段一','基础数据结构',['线性表与数组','链表','栈','队列','字符串','哈希表'],1],
+  ['阶段二','查找与排序',['查找算法','排序算法','递归与分治'],7],
+  ['阶段三','非线性数据结构',['树与二叉树','搜索树','堆','字典树','图'],10]],
+ [['阶段四','常用算法技巧',['双指针','滑动窗口','前缀和与差分'],15],
+  ['阶段五','核心算法思想',['回溯算法','贪心算法','动态规划','位运算'],18],
+  ['阶段六','高级数据结构与算法',['并查集','图论进阶','高级数据结构','高级算法'],22]]];
+const TODAY=+CFG.day;
+deck.querySelectorAll('[data-map]').forEach(m=>{
+  m.innerHTML=MAP[+m.dataset.map].map(([si,h,ls,start])=>`<div class="stg"><div class="si">${si}</div><h2>${h}</h2>${
+    ls.map((t,i)=>{const no=start+i;const c=no<TODAY?'past':no===TODAY?'today':'';
+      return `<div class="les ${c}"><span class="no">${String(no).padStart(2,'0')}</span><span>${t}</span><span class="chip"></span></div>`}).join('')}</div>`).join('');
+});
+
+function pickDay(e){
+ const hit=e.target.closest('[data-pick]');
+ if(!hit)return false;
+ const sl=slides[page],box=sl.querySelector('.tp');
+ if(!box||!SCENES[box.dataset.id].live)return false;
+ const index=Number(hit.dataset.pick),anchor=box.anchor;
+ box.anchor=anchor==null?index:null;
+ const start=anchor??index;
+ drawModel(sl,step,[Math.min(start,index),Math.max(start,index),anchor==null]);
+ return true;
+}
+function drawModel(sl,st,custom){
+ const box=sl.querySelector('.tp');if(!box)return;
+ const scene=SCENES[box.dataset.id],{a,kind}=scene,z=scene.frames[st],n=a.length;
+ const svg=box.querySelector('svg'),caption=box.querySelector('.caption');
+ const play=typeof svg.animate==='function' && (box.dataset.frame==st-1||!!custom) && !deck.classList.contains('instant') && !(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+ box.dataset.frame=st;if(!custom)box.anchor=null;
+ const ink='#292c30',red='#913247',green='#10634d',blue='#236b99',gold='#815c14',muted='#656972',pale='#f1f2f4',ice='#e1f3ff',cream='#fff2bd',pink='#ffe3ec',mint='#d9f5e8',lilac='#eee7ff';
+ const day=k=>'周'+'一二三四五六日'[k];
+ const tx=(x,y,t,fs=32,c=ink,w=500)=>'<text x="'+x+'" y="'+y+'" font-size="'+fs+'" fill="'+c+'" font-weight="'+w+'">'+esc(String(t))+'</text>';
+ const rect=(x,y,w,h,c,r=13)=>'<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" fill="'+c+'" rx="'+r+'"/>';
+ const path=(d,c,w=4)=>'<path d="'+d+'" stroke="'+c+'" fill="none" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>';
+ const group=(k,v,x=0,y=0,w=0)=>'<g data-key="'+k+'" data-x="'+x+'" data-y="'+y+'" data-w="'+w+'">'+v+'</g>';
+ const old=new Map([...svg.querySelectorAll('[data-key]')].map(el=>[el.dataset.key,el]));
+ const pill=(x,y,w,t,bg,fg=ink,fs=30)=>rect(x,y,w,67,bg,14)+tx(x,y,t,fs,fg,650);
+ const range=(i,j)=>a.slice(i,j+1),sum=(i,j)=>range(i,j).reduce((u,v)=>u+v,0);
+ const prefix=[0];for(let val of a)prefix.push(prefix[prefix.length-1]+val);
+ const dif=a.map((v,i)=>v-(a[i-1]||0));
+ const greenBg=mint,sign=v=>v>0?'+'+v:String(v).replace('-','−'),num=v=>String(v).replace('-','−');
+ let b='',formula=z.eq,note=z.note;
+ const col=(cnt)=>Math.min(190,1250/cnt);
+ const X=(i,cnt=n)=>826+(i-(cnt-1)/2)*col(cnt);
+ const label=(y,s,c=muted)=>{b+=tx(100,y,s,29,c,620)};
+ const line=(name,y,vals,opt={})=>{
+  const count=vals.length,ht=opt.h||88,wd=col(count)-12;
+  label(y,name,opt.c||muted);
+  vals.forEach((v,i)=>{
+   const x=X(i,count),fill=opt.fill?.(i)||pale,fg=opt.fg?.(i)||ink;
+   const tile=rect(x,y,wd,ht,fill,12)+tx(x,y,v,opt.size||39,fg,650);
+   b+=group('cell'+y+'_'+i,tile);
+  })
+ };
+ const heads=(count,format=i=>day(i),y=45)=>{for(let i=0;i<count;i++)b+=tx(X(i,count),y,format(i),26,muted,600)};
+ const focus=(key,left,right,cy,h,c,count=n)=>{
+  if(left>right)return;
+  const x=X(left,count)-col(count)/2-2,w=(right-left+1)*col(count)+4;
+  b+=group(key,rect(x+w/2,cy,w,h,c,15),x,cy,w)
+ };
+ const pointer=(key,x,y,c,up=false)=>{
+  const s=up?1:-1;
+  b+=group(key,path('M'+x+' '+(y+39*s)+' V'+y+' m-10 '+(s*11)+' l10 '+(-s*11)+' 10 '+(s*11),c,5),x,y)
+ };
+ const hint=(s,y=391,c=muted)=>{b+=group('hint',tx(750,y,s,31,c,600))};
+ const values=v=>v.map(num);
+ if(kind==='walk'){
+  const {l,r,t}=z;
+  heads(n,i=>day(i)+' · '+i,74);
+  focus('area',l,r,194,118,'#f3cd69');
+  line('每日新增',194,values(a),{h:104,fill:i=>i===z.drop?pink:i===z.enter?mint:i>=l&&i<=r?i<=t?cream:'#fffaf0':pale,fg:i=>i===z.drop?red:i===z.enter?green:i>=l&&i<=r&&i>t?'#898989':ink});
+  if(t>=l)pointer('read',X(t),257,red,true);
+  if(z.idea)line('累计',363,prefix.slice(1),{fill:()=>mint,h:76});
+  else hint(t<l?'准备从'+day(l)+'开始':day(l)+'至'+day(r)+'　　　已累加 '+(t-l+1)+' 天　　　当前总量 '+sum(l,t)+' 万次',363);
+ }else if(kind==='history'){
+  heads(n);
+  scene.qs.forEach(([l,r],i)=>{
+   const y=129+i*122;
+   if(i>=z.k)return;
+   const letters=a.map((v,j)=>j>=l&&j<=r?v:'');
+   line('查询 '+(i+1),y,letters,{fill:j=>j<l||j>r?'#f9f9fa':j===z.hot?pink:i===z.k-1?cream:ice,fg:j=>j===z.hot?red:ink});
+  });
+ }else if(['build','prefix','stale'].includes(kind)){
+  const build=kind==='build', stale=kind==='stale',days=scene.a.length===7;
+  const l=custom?custom[0]:z.l,r=custom?custom[1]:z.r,k=z.k,phase=z.phase??3;
+  const p=161,edge=i=>777+(i-n/2)*p,cell=i=>edge(i)+p/2;
+  for(let i=0;i<n;i++){
+   const x=cell(i),v=stale&&z.stage>0&&i===2?a[i]+2:a[i];
+   let fill=build?(i<k?i===k-1?cream:ice:pale):stale?(i===2?pink:pale):i>=l&&i<=r?cream:pale;
+   let tile=rect(x,118,p-12,122,fill)+tx(x,89,days?day(i)+' · '+i:'下标 '+i,24,muted,600)+tx(x,139,num(v),44,ink,680);
+   if(scene.live)tile='<g data-pick="'+i+'">'+tile+'</g>';
+   b+=group('a'+i,tile);
+  }
+  b+=tx(777,22,days?'每日新增 / 万次'.replace('每日新增 / 万次',stale?'排班人数':'每日新增（万次）'):'原数组 a',26,muted,550);
+  for(let i=0;i<=n;i++){
+   let x=edge(i),v=prefix[i],fill=pale,fg=ink;
+   if(build){fill=i===k?mint:i<k?ice:pale;if(i===k)fg=green}
+   else if(stale){if(i>=3&&z.stage){fill=z.stage===1?pink:mint;fg=z.stage===1?red:green;if(z.stage===2)v+=2}}
+   else if(i===l&&phase>=2){fill=pink;fg=red}
+   else if(i===r+1&&phase>=1){fill=mint;fg=green}
+   const hidden=z.hide||build&&i>k;
+   b+=group('p'+i,rect(x,314,p-18,105,fill)+tx(x,289,'P['+i+']',23,fg,550)+tx(x,334,hidden?'·':num(v),39,hidden?'#aaa':fg,680));
+   b+=path('M'+x+' 172 V196','#bbbfc2',2.6);
+  }
+  if(build){
+   if(k>0)hint('P[i + 1] = P[i] + a[i]',410,blue);
+   pointer('right',edge(k),251,green);
+   if(k>0)pointer('left',edge(k-1),251,red);
+   if(k>0)b+=group('plus',tx(cell(k-1),222,'+ '+a[k-1],29,gold,650),cell(k-1),222);
+  }else if(!stale){
+   if(phase>=1)pointer('right',edge(r+1),251,green);
+   if(phase>=2)pointer('left',edge(l),251,red);
+   if(scene.live){
+    formula='P['+(r+1)+'] − P['+l+'] = '+prefix[r+1]+' − '+prefix[l]+' = '+sum(l,r)+' 万次';
+    hint('逐项相加　'+range(l,r).join(' + ')+' = '+sum(l,r),410);
+    if(custom)note=custom[2]?'已选'+day(l)+'。再点一天确定另一端，点击同一天可查单日。':'已选'+day(l)+'到'+day(r)+'。两种算法的结果一致，点击任意一天可重新选择。';
+   }
+  }else hint(z.stage===0?'今天的人数改变，会影响哪几格？':z.stage===1?'粉色累计值需要更新':'每个受影响的累计值都增加了 2',410);
+ }else if(kind==='cut'){
+  heads(n);
+  line('前五天',136,a.map((v,i)=>i<5?v:''),{fill:i=>i>=5?pale:i<2&&z.stage>=1?pink:i>=2&&z.stage>=2?cream:ice});
+  if(z.stage>=1)line('减去',259,a.map((v,i)=>i<2?v:''),{fill:i=>i<2?pink:'#fafafa',fg:()=>red});
+  if(z.stage>=2){
+   for(let i=0;i<2;i++)b+=group('cancel'+i,path('M'+(X(i)-47)+' 165 l94 -58 M'+(X(i)-47)+' 288 l94 -58',red,4));
+   line('剩下',382,a.map((v,i)=>i>=2&&i<=4?v:''),{fill:i=>i>=2&&i<=4?mint:'#fafafa',fg:()=>green,h:78});
+  }
+ }else if(kind==='cost'){
+  const changes=!!scene.changes,naive=z.k?z.q*z.k:changes?7:11,work=changes?2*z.q:z.q,prep=changes?0:z.n,ratio=935/Math.max(naive,work+prep);
+  b+=group('inputs',tx(750,42,z.n+' 天　　　'+z.q+(changes?' 条通知':' 次查询')+'　　　'+(z.k?'每次 '+z.k+' 天':changes?'分别改 3、4 天':'分别查 3、5、3 天'),36,ink,650));
+  for(let k=0;k<2;k++){
+   const y=155+130*k,v=k?prep+work:naive,off=k?prep*ratio:0,w=k?work*ratio:naive*ratio;
+   b+=tx(129,y,k?changes?'差分标记':'前缀和':changes?'逐项改':'逐项加',33,k?green:red,680)+rect(740,y,935,63,'#f4f5f6',8);
+   if(off)b+=group('prep',rect(272.5+off/2,y,off,63,'#a9dafa',3),272.5,y,off);
+   b+=group('cost'+k,rect(272.5+off+w/2,y,w,63,k?'#93d9bd':'#f6adbd',3),272.5+off,y,w);
+   b+=group('total'+k,tx(1347,y,v.toLocaleString('en-US')+' 次',35,k?green:red,650));
+  }
+  hint(changes?'逐项修改按覆盖天数计次　　　差分每条通知写两个位置':'建表 '+prep+' 次加法　＋　查询 '+work+' 次减法',407);
+ }else if(kind==='pivot'){
+  const j=z.at,ls=prefix[j],rs=prefix[n]-prefix[j+1];
+  heads(n,i=>'下标 '+i,57);
+  line('原数组',167,a,{fill:i=>i<j?ice:i===j?cream:mint,h:107});
+  pointer('center',X(j),235,red,true);
+  b+=group('left',pill(365,357,355,'左侧和　'+ls,ice,blue,32))+group('mid',pill(750,357,277,'中心　'+a[j],cream,gold,32))+group('right',pill(1135,357,355,'右侧和　'+rs,mint,green,32));
+ }else if(kind==='staff'){
+  let steps=[1,2,3,3,4,5,6],v=a.slice();
+  for(let j=0;j<z.count;j++)v[steps[j]]+=j<3?2:1;
+  heads(n);
+  line('原排班',126,a);
+  const current=steps[z.count-1];
+  line('调整后',314,v,{fill:i=>i===current?cream:a[i]===v[i]?pale:mint,h:100});
+  for(let i=0;i<n;i++)if(v[i]!==a[i])b+=group('add'+i,tx(X(i),218,sign(v[i]-a[i]),30,green,700));
+  if(z.count)pointer('actual',X(current),377,red,true);
+  else b+=group('initial',path('M'+X(1)+' 204 v25 h'+(2*col(n))+' v-25',red));
+ }else if(kind==='derive'){
+  const k=z.k;
+  heads(n);
+  line('排班 a',125,a,{fill:i=>i===k?cream:i===k-1?pink:pale});
+  line('差分 D',329,dif.map((v,i)=>i<=k?sign(v):'·'),{fill:i=>i===k?mint:i<k?ice:pale,fg:i=>i>k?'#aaa':dif[i]<0?red:green});
+  pointer('read',X(k),266,green);
+  if(k)b+=group('subtract',tx(X(k-1),241,'减去 '+a[k-1],27,red,580),X(k-1),241);
+ }else if(kind==='edges'){
+  const stage=z.stage,v=a.map((x,i)=>x+(i>=1&&i<=3?2:0)),diff=v.map((x,i)=>x-(v[i-1]||0));
+  const ready=i=>i===1&&stage>=1||i>=2&&i<=3&&stage>=2||i===4&&stage>=3||stage===4;
+  heads(n,i=>day(i),29);
+  line('原人数',92,a,{h:68,size:33});
+  line('加人后',175,v,{fill:i=>i>=1&&i<=3?cream:pale,h:68,size:33});
+  line('原差分',290,dif.map(sign),{fill:i=>ready(i)&&i===1?mint:ready(i)&&i===4?pink:pale,h:69,size:33});
+  line('新差分',371,diff.map((v,i)=>ready(i)?sign(v):'·'),{h:69,size:34,fill:i=>ready(i)?i===1?mint:i===4?pink:ice:pale,fg:i=>!ready(i)?'#aaa':i===1?green:i===4?red:ink});
+  if(stage>=1)b+=group('up',tx(X(1),231,'+2',27,green,700));
+  if(stage>=3)b+=group('down',tx(X(4),231,'−2',27,red,700));
+ }else if(kind==='pulse'){
+  heads(n);
+  let marks=a.map((_,i)=>i===1?2:i===z.stop?-2:0);
+  line('变化量',139,marks.map(sign),{fill:i=>i===1?mint:i===z.stop?pink:pale,fg:i=>i===1?green:i===z.stop?red:muted});
+  const last=(z.stop??n)-1;
+  focus('extra',1,last,330,103,z.ok?'#83d1b4':'#f4d273');
+  line('多排人数',330,marks.map((_,i)=>i>=1&&i<=last?'+2':0),{fill:i=>i>=1&&i<=last?i<=3?mint:pink:i===3?pink:pale});
+  pointer('start',X(1),262,green);
+  if(z.stop!=null)pointer('stop',X(z.stop),262,red);
+ }else if(kind==='update'||kind==='booking'){
+  const plane=kind==='booking',count=n+1,op=plane?z.k:z.op;
+  const idx=plane?scene.orders[Math.max(op-1,0)]:op>2?[4,7,1]:[2,4,2];
+  const l=idx[0]-1,r=idx[1]-1,x=i=>X(i,count);
+  heads(count,i=>i===n?'备用格':plane?(i+1)+' 号':day(i),39);
+  focus('interval',l,r,123,92,'#efd077',count);
+  line(plane?'本单订座':'本次排班',123,Array.from({length:count},(_,i)=>i>=l&&i<=r?'+'+idx[2]:'·'),{fill:i=>i>=l&&i<=r?cream:pale,h:76,size:34});
+  const d=plane?Array(count).fill(0):z.d;
+  if(plane)for(const [s,e,num] of scene.orders.slice(0,op)){d[s-1]+=num;d[e]-=num}
+  const start=op>0,stop=plane?op>0:op>0&&op%2===0;
+  if(start)pointer('start',x(l),254,green);
+  if(stop)pointer('stop',x(r+1),254,red);
+  line('差分',318,d.map(sign),{fill:i=>start&&i===l?mint:stop&&i===r+1?pink:i===n?lilac:pale});
+  for(let i=0;i<count;i++)b+=tx(x(i),400,'下标 '+i,25,muted);
+ }else if(kind==='recover'){
+  const count=z.d.length,k=z.k;
+  heads(count,i=>i===n?'备用格':scene.plane?(i+1)+' 号':day(i),48);
+  line('差分',137,z.d.map(sign),{fill:i=>i===n?lilac:i===k?cream:pale,fg:i=>i===n?muted:z.d[i]<0?red:green});
+  let running=0;
+  const result=z.d.map((v,i)=>{running+=v;return i===n?'不输出':i<=k?running:'·'});
+  line(scene.plane?'预订座位':'实际人数',335,result,{fill:i=>i===n?lilac:i===k?mint:i<k?ice:pale,fg:i=>i===n||i>k?muted:ink,size:count===8?32:37});
+  pointer('read',X(k,count),271,green);
+  if(k)b+=group('add',tx(X(k-1,count),238,'已有 '+result[k-1],26,muted,600),X(k-1,count),238);
+ }else if(kind==='flight'){
+  let seats=a.slice();
+  for(let j=0;j<3;j++){
+   const [first,last,v]=scene.orders[j],visible=j<z.k;
+   line('订单 '+(j+1),80+93*j,a.map((_,i)=>{
+    if(i+1<first||i+1>last)return '';
+    if(visible)seats[i]+=v;
+    return visible?'+'+v:'·'
+   }),{h:72,size:33,fill:i=>i+1>=first&&i+1<=last?[ice,cream,lilac][j]:'#fafafa'});
+  }
+  heads(n,i=>(i+1)+' 号航班',19);
+  line('合计',384,seats,{fill:()=>mint,h:85});
+ }else if(kind==='choose'){
+  const step=z.stage;
+  heads(n,i=>day(i)+' · '+i,48);
+  line(step<2?'播放量':'原排班',136,a,{fill:i=>i>=2&&i<=4?cream:pale});
+  if(step===1)hint('P[5] = 12　　　　　P[2] = 5',316);
+  if(step===3||step===4){
+   line(step===3?'变化标记':'新排班',326,a.map((x,i)=>step===3?i===2?'−1':i===5?'+1':0:x-(i>=2&&i<=4?1:0)),{fill:i=>step===3?i===2?pink:i===5?mint:pale:i>=2&&i<=4?mint:pale});
+   pointer('l',X(2),266,red);
+   pointer('r',X(5),266,green);
+  }
+  if(step===0||step===2)hint(step===0?'反复查询　·　数据保持不变':'批量修改　·　最后统一查看',311);
+ }
+ if(formula)b+=group('formula',tx(750,490,formula,formula.length>27?35:40,ink,670));
+ svg.innerHTML=b;caption.innerHTML=note;
+ if(!play)return;
+ const smooth={duration:540,easing:'cubic-bezier(.2,.72,.27,1)'};
+ for(const cur of svg.querySelectorAll('[data-key]')){
+  const key=cur.dataset.key,prev=old.get(key);
+  if(!prev){cur.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'translateY(0)'}],smooth);continue}
+  const dx=+prev.dataset.x-cur.dataset.x,dy=+prev.dataset.y-cur.dataset.y,w=+cur.dataset.w,ratio=w?+prev.dataset.w/w:1;
+  if(dx||dy||ratio!==1){
+   const off=+prev.dataset.x-ratio*cur.dataset.x;
+   cur.animate([{transform:'matrix('+ratio+',0,0,1,'+off+','+dy+')',transformOrigin:'0px 0px'},{transform:'matrix(1,0,0,1,0,0)',transformOrigin:'0px 0px'}],smooth);
+  }
+  const p=prev.firstElementChild,q=cur.firstElementChild;
+  if(p&&q&&p.hasAttribute('fill')&&q.hasAttribute('fill')&&p.getAttribute('fill')!==q.getAttribute('fill'))q.animate([{fill:p.getAttribute('fill')},{fill:q.getAttribute('fill')}],smooth);
+  if(prev.textContent!==cur.textContent&&!dx&&!dy)cur.animate([{opacity:.2},{opacity:1}],{duration:350});
+ }
+ caption.animate([{opacity:.2},{opacity:1}],{duration:340});
+}
+
+/* ---------- code highlighting ---------- */
+const KW={py:'def return if elif else while for in and or not is None True False import from class pass break continue lambda self',
+ java:'public private protected static var return if else while for new class import final this null true false void',
+ cpp:'return if else while for const auto using namespace class public private struct new this nullptr true false void'};
+const TY={py:'int float str list dict set len print range max min deque',
+ java:'int long double boolean char String Integer Long Character HashMap List ArrayList Deque ArrayDeque Queue LinkedList TreeNode Math TreeMap TreeSet Map HashMap System',
+ cpp:'int long double bool char string unordered_map vector stack queue string TreeNode max min map set'};
+const kwS={},tyS={};for(const k in KW){kwS[k]=new Set(KW[k].split(' '));tyS[k]=new Set(TY[k].split(' '))}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src,lg){
+  let out='',i=0;const n=src.length,kw=kwS[lg],ty=tyS[lg];let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if((lg==='py'&&c==='#')||(lg!=='py'&&rest.startsWith('//'))){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(lg==='cpp'&&(m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+(\.\d+)?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0],after=src.slice(i+w.length);let cls='';
+      if(kw.has(w))cls='kw';else if(ty.has(w))cls='ty';else if(/^\s*\(/.test(after))cls='fn';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+function buildCode(box){
+  const src=CODE[box.dataset.code];
+  if(!src){box.textContent='missing code: '+box.dataset.code;return}
+  /* 参照 Day 08 紧凑版：三种语言并排三栏，各有一条彩色栏头 */
+  const want=(box.dataset.langs||'py,java,cpp').split(',');   /* 长代码拆页：data-langs="py,java" / "cpp" */
+  const have=LANGS.filter(([k])=>src[k]&&want.includes(k));
+  const grid=document.createElement('div');grid.className='codegrid cols'+have.length;box.append(grid);
+  
+  /* 每栏宽度按这门语言最长的一行分配，少折行 */
+  const clean=ln=>{const p=ln.indexOf('¦');return (p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2')};
+  const wid=have.map(([k])=>Math.max(24,...src[k].split('\n').map(l=>clean(l).length)));
+  grid.style.gridTemplateColumns=wid.map(w=>`minmax(0,${w+4}fr)`).join(' ');
+  for(const [k,label] of have){
+    const col=document.createElement('div');col.className='codecol';col.innerHTML=`<h2>${label}</h2>`;grid.append(col);
+    const pre=document.createElement('pre');pre.className='code';pre.dataset.lang=k;
+    const lines=src[k].replace(/^\n+/,'').replace(/\s+$/,'').split('\n');
+    pre.innerHTML=lines.map((ln,ix)=>{const p=ln.indexOf('¦');const tags=p>=0?ln.slice(p+1).trim():'';const code=(p>=0?ln.slice(0,p):ln).replace(/\s+$/,'').replace(/(\S)\s{2,}(#|\/\/)/,'$1  $2');
+      return `<div class="cl" data-tags="${tags}"><span class="n">${ix+1}</span><span class="c">${hilite(code,k)||' '}</span></div>`}).join('');
+    col.append(pre);
+  }
+}
+
+/* ---------- step machinery ---------- */
+function parseMap(s){return s.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf(':');return [parseInt(x.slice(0,i),10),x.slice(i+1).trim()]}).sort((a,b)=>a[0]-b[0])}
+function pick(list,st){let v=null;for(const [k,val] of list){if(k<=st)v=val;else break}return v}
+function parseRange(s){const i=s.indexOf('-');if(i<0)return [+s,Infinity];const a=s.slice(0,i),b=s.slice(i+1);return [a===''?0:+a,b===''?Infinity:+b]}
+function countSteps(sl){
+  if(sl.dataset.steps)return +sl.dataset.steps;
+  let mx=0;
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);mx=Math.max(mx,a,isFinite(b)?b:0)});
+  sl.querySelectorAll('[data-c],[data-p],[data-hl]').forEach(e=>{for(const at of ['c','p','hl']){if(e.dataset[at])parseMap(e.dataset[at]).forEach(([k])=>mx=Math.max(mx,k))}});
+  sl.querySelectorAll('[data-t]').forEach(e=>Object.keys(JSON.parse(e.dataset.t)).forEach(k=>mx=Math.max(mx,+k)));
+  return mx;
+}
+function applyCode(box,st){
+  const v=box.dataset.hl?pick(parseMap(box.dataset.hl),st):null;
+  let tags=[],col='';
+  if(v&&v!=='-'){const parts=v.split('/');tags=parts[0].split(',').map(s=>s.trim());col=parts[1]||''}
+  
+  box.querySelectorAll('pre.code').forEach(pre=>{
+    let any=false;
+    pre.querySelectorAll('.cl').forEach(cl=>{const ts=cl.dataset.tags.split(',');const on=tags.length>0&&tags.some(t=>ts.includes(t));
+      cl.className='cl'+(on?' hl'+(col?' '+col:''):'');if(on)any=true});
+    pre.classList.toggle('focus',any);
+  });
+}
+function apply(sl,st){
+  drawModel(sl,st);
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);e.classList.toggle('off',!(st>=a&&st<=b))});
+  sl.querySelectorAll('[data-c]').forEach(e=>{const m=parseMap(e.dataset.c);m.forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&e.classList.remove(c)));const v=pick(m,st);if(v)v.split(/\s+/).forEach(c=>c&&e.classList.add(c))});
+  sl.querySelectorAll('[data-p]').forEach(e=>{if(e.dataset.ol===undefined){e.dataset.ol=e.style.left;e.dataset.ot=e.style.top}
+    const v=pick(parseMap(e.dataset.p),st);if(v){const [x,y]=v.split(',');e.style.left=x+'px';e.style.top=y+'px'}else{e.style.left=e.dataset.ol;e.style.top=e.dataset.ot}});
+  sl.querySelectorAll('[data-t]').forEach(e=>{const o=JSON.parse(e.dataset.t);if(e.dataset.originalText===undefined)e.dataset.originalText=e.innerHTML;let v=e.dataset.originalText;Object.keys(o).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k<=st)v=o[k]});if(e.innerHTML!==v)e.innerHTML=v});
+  sl.querySelectorAll('[data-code]').forEach(b=>applyCode(b,st));
+}
+
+/* ---------- init ---------- */
+deck.querySelectorAll('[data-code]').forEach(buildCode);
+deck.querySelectorAll('.split').forEach(s=>{if(s.querySelector(':scope>.codebox'))s.classList.add('codeslide')});
+deck.querySelectorAll('.bd,.bx,.tab,.note .k,.row .tag,.note-line .lead,.cols3>div,.stg,.cv').forEach(e=>e.classList.add('rb'));
+const steps=slides.map(countSteps);
+const secBox=deck.querySelector('#top .secs');
+/* 每个章节一种颜色：进度条在本章节内由浅到深 */
+/* 参照 Day 08：每个章节一组，一页一格；已过 = 中色，当前 = 深色，未到 = 浅色 */
+const NAVC=['nav-a','nav-b','nav-c','nav-d','nav-e'];
+const secOf=slides.map((s,i)=>Math.max(1,+(s.dataset.sec||0)));   /* 开场页并入第一章 */
+const isCover=slides.map(s=>s.classList.contains('cover'));
+secBox.innerHTML=CFG.secs.map((s,i)=>{const cells=slides.map((_,k)=>k).filter(k=>!isCover[k]&&secOf[k]===i+1);
+  return `<div class="sec navgroup ${NAVC[i%NAVC.length]}" data-i="${i+1}" style="flex:${Math.max(2,cells.length)}"><div class="navlabel"><span class="nav-dot"></span>${s}</div><div class="navtrack">${cells.map(k=>`<i class="navcell" data-k="${k}"></i>`).join('')}</div></div>`}).join('');
+function setProg(){secBox.querySelectorAll('.navcell').forEach(c=>{const k=+c.dataset.k;c.className='navcell'+(k<page?' done':k===page?' here':'')})}
+/* 示意图自动放大：把每个 .stage 的内容按所有步骤的外框放大到填满（代码不受影响） */
+function fitSlide(sl){
+  if(sl.dataset.fit)return;sl.dataset.fit='1';
+  sl.querySelectorAll('svg .w').forEach(e=>{try{e.style.setProperty('--len',(e.getTotalLength()+2).toFixed(1))}catch(_){}});
+  /* 代码三栏：字号从 24 往下调，直到不超出高度（最小 15） */
+  /* 代码三栏：优先选“不折行且放得下”的最大字号（24→15）；实在做不到，再退而求“放得下”的最大字号 */
+  sl.querySelectorAll('.codebox').forEach(cb=>{const set=f=>cb.style.setProperty('--fs',f+'px');
+    const over=()=>cb.scrollHeight>cb.clientHeight+1;
+    const wraps=()=>[...cb.querySelectorAll('.cl')].filter(l=>l.offsetHeight>parseFloat(getComputedStyle(l).lineHeight)*1.5).length;
+    let pick=0,fit=0;for(let f=26;f>=14;f--){set(f);const o=over();if(!o&&!fit)fit=f;if(!o&&wraps()<=0&&f>=15){pick=f;break}}
+    set(pick||fit||14)});
+  const stgs=[...sl.querySelectorAll('.stage')];if(!stgs.length)return;
+  const idx=slides.indexOf(sl);
+  const boxes=stgs.map(stg=>{let w=stg.querySelector(':scope>.fit');if(!w){w=document.createElement('div');w.className='fit';while(stg.firstChild)w.appendChild(stg.firstChild);stg.appendChild(w)}w.style.transform='none';return {stg,w,b:[1e9,1e9,-1e9,-1e9]}});
+  for(let st=0;st<=steps[idx];st++){apply(sl,st);
+    boxes.forEach(o=>{const S=o.stg.getBoundingClientRect(),k=S.width/o.stg.offsetWidth||1,W=S.width,H=S.height;
+      o.w.querySelectorAll('*').forEach(e=>{if(e.tagName==='svg'||e.tagName==='g'||e.tagName==='defs'||e.closest('defs,marker'))return;const r=e.getBoundingClientRect();if(r.width<=0&&r.height<=0)return;if(r.width>=W*.97&&r.height>=H*.97)return;
+        const b=o.b;b[0]=Math.min(b[0],(r.left-S.left)/k);b[1]=Math.min(b[1],(r.top-S.top)/k);b[2]=Math.max(b[2],(r.right-S.left)/k);b[3]=Math.max(b[3],(r.bottom-S.top)/k)})})}
+  boxes.forEach(o=>{const [x0,y0,x1,y1]=o.b;if(x1<=x0)return;const W=o.stg.offsetWidth,H=o.stg.offsetHeight,pad=14;
+    let sc=Math.min((W-2*pad)/(x1-x0),(H-2*pad)/(y1-y0),1.4);if(sc<1.03)return;
+    const tx=(W-(x1-x0)*sc)/2-x0*sc,ty=(H-(y1-y0)*sc)/2-y0*sc;o.w.style.transform=`translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${sc.toFixed(3)})`;o.w.dataset.sc=sc.toFixed(3)});
+}
+const dotsBox=deck.querySelector('#foot .dots'),pgBox=deck.querySelector('#foot .pg');
+const ov=document.getElementById('ov'),help=document.getElementById('help'),black=document.getElementById('black');
+ov.querySelector('.ovgrid').innerHTML=slides.map((s,i)=>{const h=s.querySelector('h1');const t=s.dataset.title||(h?h.textContent:'');return `<button data-go="${i}"><b>${String(i+1).padStart(2,'0')}</b>${esc(t)}</button>`}).join('');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');e.stopPropagation();if(b){ov.classList.remove('show');show(+b.dataset.go,0,false)}});
+help.addEventListener('click',e=>{e.stopPropagation();help.classList.remove('show')});
+
+function show(p,s,animate){
+  const changed=p!==page; if(changed&&page>=0&&slides[page]?.querySelector('.solo'))zoomCode(0);
+  page=Math.max(0,Math.min(slides.length-1,p));
+  step=Math.max(0,Math.min(steps[page],s));
+  const instant=!animate||changed;
+  if(instant)deck.classList.add('instant');
+  slides.forEach((x,i)=>x.classList.toggle('active',i===page));
+  if(!slides[page].dataset.fit){deck.classList.add('instant');fitSlide(slides[page]);if(!instant)deck.classList.remove('instant')}
+  apply(slides[page],step);setProg();
+  const sl=slides[page],sec=secOf[page];
+  deck.classList.toggle('is-cover',sl.classList.contains('cover'));
+  secBox.querySelectorAll('.sec').forEach(x=>x.classList.toggle('on',+x.dataset.i===sec));
+  dotsBox.innerHTML=Array.from({length:steps[page]},(_,i)=>`<span class="sdot${i<step?' on':''}"></span>`).join('');
+  pgBox.textContent=`${page+1} / ${slides.length}`;
+  ov.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===page));
+  try{history.replaceState(null,'',`#${page+1}.${step}`)}catch(e){}
+  if(instant){void deck.offsetWidth;requestAnimationFrame(()=>requestAnimationFrame(()=>deck.classList.remove('instant')))}
+}
+function zoomCode(n){
+ const cb=slides[page].querySelector('.codebox');if(!cb)return;
+ const grid=cb.querySelector('.codegrid');
+ if(grid.children[n-1]?.classList.contains('chosen'))n=0;
+ if(!cb.dataset.normal)cb.dataset.normal=cb.style.getPropertyValue('--fs');
+ grid.classList.toggle('solo',!!n);
+ [...grid.children].forEach((col,i)=>col.classList.toggle('chosen',i+1===n));
+ cb.style.setProperty('--fs',cb.dataset.normal);
+ if(n){
+ const col=grid.children[n-1], lines=col.querySelectorAll('.cl');
+ if(lines.length>=21){
+  col.classList.add('long');
+  const first=[...lines].find(l=>l.dataset.tags==='d');
+  if(first)first.classList.add('break');
+ }
+}
+ if(n)for(let fs=38;fs>=16;fs--){
+  cb.style.setProperty('--fs',fs+'px');
+  if(grid.querySelector('.chosen pre').scrollWidth>grid.querySelector('.chosen pre').clientWidth+2)continue;
+  if([...grid.querySelectorAll('.chosen .cl')].some(l=>l.offsetHeight>parseFloat(getComputedStyle(l).lineHeight)*1.4))continue;
+  if(grid.getBoundingClientRect().height<=cb.getBoundingClientRect().height+1)break;
+ }
+}
+
+function next(){if(step<steps[page])show(page,step+1,true);else if(page<slides.length-1)show(page+1,0,false)}
+function prev(){if(step>0)show(page,step-1,false);else if(page>0)show(page-1,steps[page-1],false)}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){}}
+function resize(){deck.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  const aliases={Left:'ArrowLeft',Up:'ArrowUp',Right:'ArrowRight',Down:'ArrowDown',Spacebar:' '};
+  const codes={37:'ArrowLeft',38:'ArrowUp',39:'ArrowRight',40:'ArrowDown',32:' ',33:'PageUp',34:'PageDown',8:'Backspace'};
+  const k=aliases[e.key]||((!e.key||e.key==='Unidentified')?codes[e.keyCode||e.which]:e.key)||codes[e.keyCode||e.which];
+  if(ov.classList.contains('show')||help.classList.contains('show')){if(['Escape','o','O','h','H','?'].includes(k)){ov.classList.remove('show');help.classList.remove('show')}return}
+  if(black.classList.contains('show')&&!['b','B','.'].includes(k)){black.classList.remove('show');return}
+  if(['1','2','3','0'].includes(k)&&slides[page].querySelector('.codebox')){e.preventDefault();zoomCode(+k);return}
+  if([' ','ArrowRight','ArrowDown','PageDown','Enter'].includes(k)){e.preventDefault();e.stopImmediatePropagation();next()}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();e.stopImmediatePropagation();prev()}
+  else if(k==='Home'){e.preventDefault();show(0,0,false)}
+  else if(k==='End'){e.preventDefault();show(slides.length-1,0,false)}
+  
+  else if(k==='f'||k==='F'){full()}
+  else if(k==='r'||k==='R'){show(page,0,false)}
+  else if(k==='o'||k==='O'){ov.classList.add('show')}
+  else if(k==='b'||k==='B'||k==='.'){black.classList.toggle('show')}
+  else if(k==='h'||k==='H'||k==='?'){help.classList.add('show')}
+},true);
+deck.addEventListener('click',e=>{if(pickDay(e))return;if(e.target.closest('.tab,.overlay,a,button'))return;const h=e.target.closest('.codecol h2');if(h){zoomCode([...h.parentNode.parentNode.children].indexOf(h.parentNode)+1);return}const cell=e.target.closest('.navcell');if(cell){show(+cell.dataset.k,0,false);return}next()});
+/* 鼠标按下不让浏览器放光标、选文字；双击也不会选中 */
+deck.addEventListener('mousedown',e=>{if(!e.target.closest('.overlay'))e.preventDefault()});
+document.addEventListener('selectstart',e=>e.preventDefault());
+/* 鼠标 2 秒不动就隐藏指针，一动就出现 */
+let idleT;function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2000)}
+addEventListener('mousemove',wake);wake();
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);
+resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+page=-1;show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={show,steps,slides,next,prev,get state(){return {page,step}}};
+})();
+</script>
+</body>
+</html>

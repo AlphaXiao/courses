@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天汇编必修课 · Day 03 · 内存与寻址</title>
+<style>
+:root{--ink:#fffefa;--muted:#d3d0d9;--red:#ff96a6;--green:#8bf0c3;--blue:#dcc4ff;--sans:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Cascadia Mono","Liberation Mono",monospace}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+body{margin:0;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans)}
+#viewport{display:flex;position:fixed;inset:0;align-items:center;justify-content:center}
+#deck{position:relative;width:1600px;height:900px;flex:none;background:#000;overflow:hidden;transform-origin:center}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.idle,.idle *{cursor:none!important}
+#top{position:absolute;left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:flex;align-items:flex-end;gap:9px;border-bottom:0}
+.sec{display:flex;flex-direction:column;gap:9px;min-width:0}
+.label{font-size:22px;line-height:28px;height:28px;text-align:center;color:#c4c1cb;font-weight:500}
+.label:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mid);margin:0 8px 2px 0}
+.sec.active .label,.label:hover{color:var(--ink);font-weight:700}
+.track{display:flex;gap:1px;overflow:hidden;border-radius:2px}
+.track button{height:12px;background:var(--light);flex:1;transition:background .3s}
+.track .done{background:var(--mid)}.track button:hover{background:var(--deep)}.track button.here{background:#fff}
+#mark{position:absolute;left:30px;top:84px;color:#ff4b51;font-weight:700;font-size:24px;line-height:30px;z-index:10;pointer-events:none}
+#foot{position:absolute;bottom:0;left:30px;right:30px;border-top:0;height:46px;display:flex;align-items:center;justify-content:space-between;font-size:23px;color:#bfbbc5}
+#foot div{display:flex;align-items:center;gap:17px}#foot button:hover{color:var(--red)}
+#dots{display:flex;gap:6px}#dots i{height:10px;width:10px;background:#47454b;border-radius:50%}#dots .yes{background:#f9d88b}
+#pageNo{font-variant-numeric:tabular-nums}
+#cover{display:none;position:absolute;inset:40px 60px;text-align:center;flex-direction:column;align-items:center;justify-content:center}
+.cover #cover{display:flex}.cover #mark{top:26px}.cover #top,.cover #foot,.cover #slide{display:none}
+.kicker{font-size:27px;letter-spacing:9px;color:#bdb8c4}
+.big{font-size:110px;line-height:1.18;font-weight:700;letter-spacing:5px;margin:22px 0 6px}
+.english{font-size:38px;color:#bdb8c4}
+#art{width:1240px;height:340px}
+.slogan{font-size:32px;color:#bfbbc5;margin-top:12px}
+.base{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#bdb8c4}
+#slide{position:absolute;top:101px;left:30px;right:30px;height:745px;text-align:center}
+h1{font-size:53px;line-height:69px;margin:0 auto;font-weight:700;white-space:nowrap;max-width:1100px}
+#sub{font-size:32px;color:#bfbbc5;line-height:49px;height:49px;margin:0}
+svg text{dominant-baseline:central;text-anchor:middle;font-variant-numeric:tabular-nums}
+svg text.m{font-family:var(--mono)}
+#stage{width:1500px;height:536px;display:block;margin:6px auto 0}
+#caption{display:flex;justify-content:center;align-items:center;height:76px;font-size:34px;line-height:1.42;font-weight:500;white-space:nowrap}
+#caption b{color:var(--red)}#caption em{color:var(--green);font-style:normal;font-weight:700}
+#caption code{font-family:var(--mono);font-weight:bold}
+#modal{position:absolute;inset:0;z-index:9;background:#050506;padding:62px 65px 24px;display:none}
+#modal.open{display:block}#modal.open~#mark{top:20px}
+#modal h2{font-size:43px;text-align:center;margin:0 0 25px}
+#close{position:absolute;right:48px;top:31px;font-size:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px;grid-auto-flow:column}
+.grid button,.shortcut{font-size:25px;line-height:1.22;display:flex;gap:19px;align-items:center;padding:8px 15px;border-radius:2px;text-align:left;background:#101012}
+.grid b{color:var(--blue);font-size:22px}
+.grid button.sel{background:#181322}.grid button:hover{background:#241c0c}
+.shortcut{font-size:30px;padding:16px 30px;margin:12px auto;width:1060px}.shortcut b{width:440px;color:var(--blue);font-family:var(--mono)}
+#black{position:absolute;inset:0;display:none;background:black;z-index:20}
+#black.on{display:block}
+[data-act]{cursor:pointer}[data-act]:hover rect{filter:brightness(1.35)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#scores{margin:95px auto;width:1030px;text-align:center;background:#101012;border-radius:2px;padding:36px 20px;font-size:31px}
+#scores input{user-select:text;caret-color:auto;font:700 40px var(--mono);color:#dcc4ff;background:#000;border:none;border-radius:2px;width:144px;padding:13px 15px;margin:45px 50px 45px 15px}
+#scores button{display:block;margin:8px auto 30px;background:#0b2018;color:#8bf0c3;border-radius:2px;padding:18px 60px;font-weight:700}
+#modal.open #inside .grid button{padding:3px 13px;font-size:24px}
+#work{width:1390px;margin:0 auto}
+#taskdesc{text-align:center;color:#e4e0da;font-size:30px;line-height:1.5}
+#workgrid{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin:42px auto 30px}
+.wlabel{font-size:29px;font-weight:bold;color:var(--blue);margin:0 0 18px}
+#srcinput{width:100%;height:255px;resize:none;background:#101012;font:600 37px/1.6 var(--mono);border:0;outline:none;caret-color:var(--blue);user-select:text;-webkit-user-select:text;padding:20px 32px;border-radius:2px}
+#srcinput:focus{box-shadow:inset 0 -4px #dcc4ff}
+#srcinput::placeholder{font:26px var(--sans);color:#aca8b0}
+.actions{display:flex;gap:12px;margin-top:17px}
+.actions button{border-radius:2px;background:#252328;font-size:26px;padding:13px 22px;flex:1 0 auto}
+#one{background:#181322;color:#dcc4ff;font-weight:bold}
+#judge,.good,.wrow strong.hit{background:#0b2018;color:#8bf0c3;font-weight:bold}
+.wrow{display:flex;align-items:center;margin-bottom:7px;background:#111113;border-radius:2px;height:63px;font-size:27px}
+.wrow>*{flex:1;text-align:center}
+.wrow>*:first-child{flex:1.3}
+.wrow:first-child{background:#26180f;color:#ffc196}
+.wrow strong{font:700 33px/63px var(--mono);border-radius:2px}
+#verdict{padding:19px 24px;text-align:center;border-radius:2px;font-size:28px;min-height:84px;line-height:1.45}
+#verdict.bad{background:#251114;color:#ff96a6}
+#verdict.blue{background:#181322;color:#dcc4ff}
+.whelp{text-align:center;margin:24px auto;font-size:24px;color:#bfbbc5}
+
+:root{color-scheme:dark}
+#modal{background:#000}
+.label:before{display:none}
+.sec.active .label,.label:hover{color:var(--deep)}
+.track{gap:3px;border-radius:0}
+.track button{height:10px}
+#dots i{height:9px;width:9px;border-radius:50%}
+#pageNo{color:#efede9;font:600 23px var(--mono)}
+#foot{color:#bdbbc5}
+.kicker{font:600 26px var(--mono);letter-spacing:8px;color:var(--green)}
+.big{letter-spacing:4px;margin:19px 0 11px}
+.english{color:#fbdc96;font-size:37px}
+
+.base{color:#c9c6d0}
+#art{margin:18px auto 4px}
+.slogan{display:flex;gap:24px;align-items:center;justify-content:center;margin-top:1px;color:#0c0b10;line-height:1.42;font-size:30px}
+.slogan span{background:#b7f3d5;padding:1px 10px 2px;font-weight:600}
+.slogan span:nth-child(2){background:#ffe4ac}
+.slogan span:nth-child(3){background:#e2cdff}
+.slogan span:nth-child(4){background:#ffc3d3}
+h1{color:#fffefa;letter-spacing:.3px}
+#sub{color:#f3dca4}
+#caption{color:#faf9f7}
+#caption b{color:#ff9ead}
+#stage [data-act] rect{stroke-width:2}
+#srcinput,#scores input{color:var(--ink);outline:1px solid #544f62}
+.grid button.sel,#one{background:#302541}
+.grid button:hover{color:#ffdc94;background:#31260e}
+#judge,#scores button,.good,.wrow strong.hit{background:#123927}
+#verdict.bad{background:#41191f}
+.wrow>*+*{border-left:1px solid #36333a}
+.actions button:hover,#scores button:hover{filter:brightness(1.4)}
+#srcinput::selection,#copyfield::selection{color:#000;background:#ffdc99}
+
+/* 文字和图形直接呈现在黑色画布上 */
+.link text,.actions button,#scores button{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:7px}
+[data-act]:hover text{fill:#fff0bb}
+.grid button,.shortcut,.grid button.sel,.grid button:hover,#scores,.actions button,#one,#judge,#scores button,.wrow,.wrow:first-child,.wrow strong.hit,#verdict.good,#verdict.bad,#verdict.blue{background:transparent}
+.grid button.sel,.grid button.sel b{color:#8bf0c3;font-weight:700}
+.grid button:hover,.grid button:hover b,.actions button:hover,#one:hover,#judge:hover{color:#ffdb94}
+.wrow>*+*{border:0}
+.wrow:first-child{border-bottom:1px solid #82756e}
+#srcinput,#scores input{outline:0;border-radius:0;border-bottom:1px solid #9d90b7}
+#srcinput{background:#0d0d0e}
+#srcinput:focus{box-shadow:none;border-color:#dcc4ff}
+#stage [data-act^="bit"]:hover text[fill="#0c0b10"]{fill:#0c0b10}
+#stage [data-act^="bit"]:hover rect{filter:brightness(1.07)}
+#stage .cmd text{text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:1.3px}
+#stage .cmd:hover text{fill:#ffda88}
+#modal.open #inside .grid button{font-size:23px;padding:2px 10px}
+#taskdesc{font-size:28px}
+#srcinput{height:230px;padding:14px 20px;font:600 32px/1.55 var(--mono);white-space:pre}
+#workgrid{grid-template-columns:630px 1fr;gap:46px;margin:28px auto 20px}
+#history{font:600 26px/1.6 var(--mono)}
+#history .snap{display:flex;justify-content:space-between;align-items:center;line-height:58px}
+#history small{font:25px var(--sans);color:var(--muted)}
+#history .last{color:var(--green)}
+#history .target{color:#ffda88}
+#verdict{line-height:1.45;padding:12px;font-size:27px}
+#work .whelp{margin-top:15px}
+#inside .actions button{font-size:25px;padding:10px 14px}
+#modal{padding-top:68px}
+#copyfield{background:#0c0c0d;font:600 29px/1.5 var(--mono);color:var(--ink);width:950px;height:590px;padding:25px;display:block;margin:auto;user-select:text;-webkit-user-select:text}
+#art{margin-top:14px}
+#caption{font-size:33px}
+#modal.open #inside .grid{gap:4px 22px}#modal.open #inside .grid button{font-size:22px}
+#modal{padding-top:50px}#modal h2{margin-bottom:16px}
+#stage [data-act]:hover text[fill="#0c0b10"]{fill:#0c0b10}
+#copyfield{width:1230px;height:646px;font-size:26px;line-height:1.31}
+#history .snap{line-height:55px}
+#inside .instructions{font-size:25px;line-height:1.6;color:#d3d0d9;text-align:center;margin:17px}
+#inside .instructions a{color:#b7f3d5}
+#inside .actions button{padding:8px}
+#verdict{white-space:pre-wrap}
+#stage g[role="button"]:focus-visible{outline:2px solid #e2cdff}
+#mark{z-index:10}
+#caption{font-size:32px}
+</style></head>
+<body><div id="viewport"><main id="deck" class="cover">
+<nav id="top" aria-label="章节及页码"></nav>
+<section id="cover">
+<div class="kicker">ASSEMBLY LANGUAGE</div><div class="big">内存与寻址</div><div class="english">Day 03　·　一对方括号，改变了什么？</div>
+<svg viewBox="0 0 1240 340" id="art"></svg>
+<div class="slogan"><span>地址与内容</span><span>段与偏移</span><span>有效地址</span><span>单步读写</span></div><div class="base">12天汇编必修课　·　Lesson 03　·　Intel 语法</div>
+</section>
+<section id="slide"><h1 id="title"></h1><p id="sub"></p><svg id="stage" viewBox="0 0 1500 536" role="img"></svg><div id="caption" aria-live="polite"></div></section>
+<footer id="foot"><button data-key="o" title="O　页面总览">12天汇编必修课 · Lesson 03 · 内存与寻址</button><div><span id="dots"></span><button id="pageNo" data-key="h" title="H　快捷键"></button></div></footer>
+<div id="modal" role="dialog"><button id="close" data-key="escape">关闭　×</button><div id="inside"></div></div>
+<div id="mark">B站up主筱可爱233制作</div><div id="black"></div>
+<noscript>请用 Chrome 或 Edge 打开本地 HTML 文件并启用 JavaScript。</noscript>
+</main></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), deck=$('deck'),stage=$('stage');
+const I='#fffefa',R='#ff96a6',G='#8bf0c3',B='#dcc4ff',M='#d3d0d9',V='#ffc196',O='#ffda88',gray='#101013',ice='#181322',pink='#251114',mint='#0b2018',yl='#241c0c',lav='#26180f',peach='#24121c',W='#050506',line='#adabb8';
+const sections=['地址与内容','从分段到分页','有效地址','本机验证','读写实战'];
+const colors=[['#7854b6','#bf94ff','#e3ccff'],['#ab7797','#ffc7df','#ffd3e6'],['#679e8c','#b2f2d9','#c1f6e2'],['#ac9766','#fff0b3','#fff0bd'],['#bd886e','#ffd0b3','#ffdbc6']];
+const paper=['#b7f3d5','#ffe4ac','#e2cdff','#ffc3d3','#ffd1ac'];
+function highlight(x,y,value,size,bg,weight=700,mono=false,pad=12){
+ const chars=Array.from(value).reduce((n,ch)=>n+(ch.charCodeAt(0)>255?1:mono ? .60 : ch===' ' ? .30 : .58),0);
+ const w=Math.ceil(chars*size+pad*2),h=Math.round(size*1.48);
+ put('<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" fill="'+bg+'"/>');
+ tx(x,y,value,size,'#0c0b10',weight,mono)
+}
+function leftText(x,y,t,f,c,w=500,m=false){
+ put('<text x="'+x+'" y="'+y+'" style="text-anchor:start" class="'+(m?'m':'')+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'">'+esc(t)+'</text>')
+}
+const pages=[{sec:0,t:'封面',caps:['']}],pad=i=>('0'+i).slice(-2);
+function page(sec,t,sub,caps,draw){pages.push({sec,t,sub,caps,draw})}
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let out='',p=0,s=0,anim=false,modal='',idle;
+const put=z=>{out+=z};
+function tx(x,y,t,f=32,c=I,w=550,m=false){put('<text x="'+x+'" y="'+y+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'" class="'+(m?'m':'')+'">'+esc(t)+'</text>')}
+function eq(x,y,c=M){tx(x,y,'=',33,c,500,true)}
+function dot(x,y,r,c){put('<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>')}
+
+function path(d,c=line,w=4){put('<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>')}
+function arrow(x,y,X,Y,c=R,w=5){let a=Math.atan2(Y-y,X-x),k=15;path('M'+x+' '+y+'L'+X+' '+Y,c,w);path('M'+(X-k*Math.cos(a-.57))+' '+(Y-k*Math.sin(a-.57))+'L'+X+' '+Y+'L'+(X-k*Math.cos(a+.57))+' '+(Y-k*Math.sin(a+.57)),c,w)}
+function key(name,x,y,fn){put('<g data-k="'+name+'" data-x="'+x+'" data-y="'+y+'" transform="translate('+x+' '+y+')">');fn();put('</g>')}
+function pointer(x,y,label='当前',c=R,name='point'){key(name,x,y,()=>{tx(0,-58,label,26,c,700);arrow(0,-35,0,-3,c,4)})}
+// Keep values fixed. A small tracer follows each transfer without covering its endpoints.
+const pace={reading:500,fill:740,pointer:1100,travel:len=>Math.min(1500,1050+len*.5)};
+let transfers=[];
+function transfer(x,y,X,Y,color=G,route=''){
+ if(anim)transfers.push({x,y,X,Y,color,route});
+}
+function traceTransfers(){
+ const ns='http://www.w3.org/2000/svg';
+ for(const {x,y,X,Y,color,route} of transfers){
+   const curve=document.createElementNS(ns,'path');
+   curve.setAttribute('d',route||('M'+x+' '+y+'L'+X+' '+Y));
+   const len=curve.getTotalLength(),inset=Math.min(48,len*.28);
+   if(len<68)continue;
+   const point=document.createElementNS(ns,'circle');
+   point.setAttribute('r','7');point.setAttribute('fill',color);
+   point.setAttribute('aria-hidden','true');point.setAttribute('pointer-events','none');
+   point.setAttribute('class','tracer');
+   const frames=Array.from({length:61},(_,i)=>{
+     const t=i/60;
+     // Let the eye locate each endpoint before and after the move.
+     const u=Math.max(0,Math.min(1,(t-.1)/.8));
+     const distance=u*u*(3-2*u)*.35+u*.65;
+     const pt=curve.getPointAtLength(inset+(len-inset*2)*distance);
+     const f=Math.min(1,14*t,14*(1-t)),scale=f*f*(3-2*f);
+     return {transform:'translate('+pt.x+'px,'+pt.y+'px) scale('+scale+')',offset:t};
+   });
+   stage.prepend(point);
+   const motion=point.animate(frames,{duration:pace.travel(len),easing:'linear',fill:'both'});
+   motion.onfinish=()=>point.remove();
+ }
+}
+function codeList(x,y,w,lines,idx,gap=84,f=36){
+ const size=Math.min(f,(w-94)/Math.max(...lines.map(t=>t.length))/.61);
+ lines.forEach((str,j)=>{
+   let yy=y+gap*j,now=j===idx,past=j<idx;
+   tx(x-w/2+36,yy,pad(j+1),23,now?R:past?G:M,600,true);
+   put('<text x="'+(x-w/2+89)+'" y="'+yy+'" text-anchor="start" style="text-anchor:start" class="m" font-size="'+size+'" fill="'+(now?R:past?G:I)+'" font-weight="650">'+esc(str)+'</text>')
+ });
+ if(idx>=0&&idx<lines.length)key('ip',x-w/2-10,y+idx*gap,()=>arrow(-53,0,0,0,R))
+}
+function tag(x,y,str,c=M){tx(x,y,str,28,c,600)}
+function action(act,fn){put('<g data-act="'+act+'">');fn();put('</g>')}
+const ink='#111015',dim='#a29da9',initial=0x1122334455667788n;
+const hex=(v,n=2)=>BigInt.asUintN(n*4,BigInt(v)).toString(16).toUpperCase().padStart(n,'0');
+const bytes=(v,n=8)=>hex(v,n*2).match(/../g);
+const bin=(v,n=8)=>BigInt.asUintN(n,BigInt(v)).toString(2).padStart(n,'0');
+const startBytes=bytes(initial);
+const signed=v=>Number(BigInt.asIntN(8,BigInt(v)));
+const mono=(x,y,t,f=38,c=I)=>tx(x,y,t,f,c,700,true);
+const mark=(x,y,t,c=0,f=37)=>highlight(x,y,t,f,paper[c],700,true,11);
+function button(a,x,y,label,w,c=B,f=28){
+ action(a,()=>{put('<g class="cmd"><rect x="'+(x-w/2)+'" y="'+(y-31)+'" width="'+w+'" height="62" fill="transparent"/>');tx(x,y,label,f,c,700);put('</g>')})
+}
+function brace(l,r,y,text,c=G,fs=27){
+ path('M'+l+' '+y+'v14H'+r+'v-14',c,3);
+ if(text)tx((l+r)/2,y+50,text,fs,c,650)
+}
+const X=(v,n=4)=>'0x'+hex(v,n),E=(x,y,t,c=I,f=36)=>mono(x,y,t,f,c);
+const msg=(y,t,c=I,f=33)=>tx(750,y,t,f,c,650),formula=(y,t,c=O,f=39)=>E(750,y,t,c,f);
+const active=(i,k)=>i===k?G:i<k?I:dim;
+const bx=i=>355+i*137;
+function mem(y,lo,buf,from=0,len=0,color=0,fmt=v=>v,x=bx){
+ tx(147,y,'地址',27,M);tx(147,y+82,'字节',27,I);
+ buf.forEach((v,i)=>{let a=i>=from&&i<from+len;E(x(i),y,fmt(lo+i),a?paper[color]:M,28);if(v==='')return;
+ if(a)mark(x(i),y+82,v,color,40);else E(x(i),y+82,v,I,37)})
+}
+function row(y,n,c,t,r,k,clr=G){
+ let on=n===k,q=n<=k;
+ if(on)key('row',74,y,()=>arrow(-45,0,-6,0,R,4));
+ E(240,y,c,on?clr:q?I:dim,31);tx(763,y,q?t:'？',30,on?O:I,600);if(q)tx(1240,y,r,29,on?clr:M,600)
+}
+function down(x,y,end,c=G){arrow(x,y,x,end,c,3.5);transfer(x,y-15,x,end+15,c)}
+function horiz(x,y,x2,c=G){arrow(x,y,x2,y,c,3.5);transfer(x-10,y,x2+10,y,c)}
+let flights=[];
+function land(x,y,u,v,value,tone=0,size=36,delay=0){
+ const id='flight'+flights.length;
+ put('<g id="'+id+'">');mark(u,v,value,tone,size);put('</g>');
+ if(anim)flights.push({id,x,y,u,v,delay})
+}
+function runFlights(){
+ stage.querySelectorAll('.oldbyte').forEach(g=>g.animate([{opacity:1},{opacity:0}],{delay:1050,duration:255,fill:'forwards'}));
+ for(const {id,x,y,u,v,delay} of flights){
+  const el=$(id);stage.append(el);
+  const frames=Array.from({length:61},(_,i)=>{
+   let t=i/60,q=t*t*(3-2*t),px=(1-q)*(x-u),py=(1-t)*(y-v);
+   return {transform:'translate('+px+'px,'+py+'px)'};
+  });
+  el.animate(frames,{duration:1380,delay,easing:'ease-in-out',fill:'backwards'})
+ }
+}
+function guide(x,y,xx,yy,c=G){
+ const d='M'+x+' '+y+' C '+x+' '+((y+yy)/2)+' '+xx+' '+((y+yy)/2)+' '+xx+' '+(yy-10);
+ path(d,c,3);arrow(xx,yy-11,xx,yy,c,3);transfer(x,y,xx,yy,c,d)
+}
+const first=['78','56','34','12','AA','BB','CC','DD'];
+const vals=[10,20,30,40],array=vals.flatMap(v=>bytes(v,4).reverse());
+function strip(y,from=-1,len=0,buf=array){
+ for(let j=0;j<16;j++){
+  let x=135+82*j+Math.floor(j/4)*24,on=j>=from&&j<from+len;
+  if(j%4===0)E(x+123,y,hex(4096+j,4),on?O:M,27);
+  if(on)mark(x,y+72,buf[j],0,35);else E(x,y+72,buf[j],I,33)
+ }
+}
+const centers=[258,610,962,1314];
+function groups(y,focus=-1,scores=vals){
+ scores.forEach((v,i)=>{const x=centers[i];E(x,y,'score['+i+']',i===focus?G:M,29);
+  if(i===focus)mark(x,y+76,String(v),0,42);else E(x,y+76,v,I,41);
+  E(x,y+146,X(4096+i*4),i===focus?O:M,29)})
+}
+function tipAt(x,y,dir=-1){key('seek',x,y,()=>arrow(0,-dir*54,0,0,R,4))}
+function drawCover(){
+ out='';E(620,45,'RBX = 100',O,40);
+ E(232,148,'mov eax, ebx',B,40);arrow(452,148,770,148,B,4);mark(940,148,'100',2,42);
+ E(232,265,'mov eax, [rbx]',G,40);arrow(452,265,540,265,G,4);
+ ['78','56','34','12'].forEach((v,i)=>{E(595+i*78,210,100+i,M,24);mark(595+i*78,265,v,0,32)});
+ arrow(891,265,972,265,G,4);E(1083,265,'?',G,60);
+ $('art').innerHTML=out
+}
+drawCover();
+page(0,'多一对方括号，拿到的还是 100 吗？','沿用第二课的假想地址。RBX 里放十进制的 100，下面每格是一个十六进制字节。',[
+ '先猜两次写入 EAX 的值。两条指令各自从相同的状态开始。',
+ 'EBX 是 RBX 的低 32 位。直接复制，结果就是十进制 100。',
+ '方括号让 MOV 去地址 100 取数。EAX 有 32 位，所以从这里连续读四个字节。',
+ '低地址的 78 放在结果低位。四个字节拼成 <em>0x12345678</em>，RBX 仍是 100。'
+],k=>{
+ E(750,49,'RBX = 100',O,38);
+ mem(141,100,first,0,k>=2?4:0);
+ [0,1].forEach(i=>{let y=344+116*i,c=i?G:B;
+ E(348,y,i?'mov eax, [rbx]':'mov eax, ebx',c,36);arrow(586,y,750,y,c,4);
+ if(i&&k===3){
+ E(934,y,'EAX = 0x',G,32);
+ [0,1,2,3].forEach(j=>land(bx(j),223,1092+(3-j)*88,y,first[j],0,34,j*190))
+ }else E(1040,y,!i&&k?'EAX = 100':'EAX = ?',k>=(i?3:1)?c:M,37)});
+ if(k===2)guide(661,79,bx(0),109);
+});
+page(0,'同一个 100，可以扮演三种角色','下面三行分别执行。前两行直接给值，第三行才访问数据内存。',[
+ '立即数直接写在指令里。没写 0x 的 100 表示十进制，等于 0x64。',
+ '寄存器提供数值。选择 EBX，并不要求它的内容是一个有效地址。',
+ 'RBX 提供地址。MOV 从那里读数据，这一步叫解引用。',
+ '只把 RBX 改成 104，第一行仍是 100。第二行变成 104，第三行读到另一组字节。'
+],k=>{
+ const v=k===3?104:100;E(750,42,'RBX = '+v,O,34);
+ mem(110,100,first,v-100,k>1?4:0);
+ ['mov eax, 100','mov eax, ebx','mov eax, [rbx]'].forEach((cmd,i)=>{
+ let y=287+93*i;E(321,y,cmd,k===i?G:I,33);tx(750,y,['立即数','寄存器','内存'][i],29,M);
+ E(1110,y,i<=k?['100',String(v),v===100?'0x12345678':'0xDDCCBBAA'][i]:'?',G,34)
+ });if(k===3)transfer(bx(5),214,1110,453)
+});
+page(0,'地址只定起点，宽度决定终点','RBX = 100。方括号给出起点，这四条普通 MOV 的目标寄存器决定读取宽度。',[
+ '同一个起点，先读 AL。只需要一个字节，结果为 0x78。',
+ '换成 AX，多读一格。低地址先放低字节，得到 0x5678。',
+ '换成 EAX，读到地址 103 为止。RAX 高 32 位同时清零。',
+ '换成 RAX，读取八个字节。地址仍是 100，数据宽度从 1 变成了 8。'
+],k=>{
+ const n=1<<k;
+ formula(60,'mov '+['al','ax','eax','rax'][k]+', [rbx]',G,43);
+ mem(166,100,first,0,n);brace(bx(0)-49,bx(n-1)+49,300,'',G);
+ E(750,392,'0x'+first.slice(0,n).reverse().join(''),O,43);
+ msg(485,'起点 100　　末地址 '+(99+n)+'　　共 '+n+' 字节',M,29)
+});
+page(0,'目标是 EAX，就一定读四字节吗？','现在地址 100 放着 FB。固定 RBX = 100，比较直接加载和扩展加载。',[
+ '普通 mov eax, [rbx] 从地址 100 开始取四字节。它们拼成 0x123456FB。',
+ 'MOVZX 的 BYTE PTR 指定源只有一字节。FB 后面的 56、34、12 没有被读入。',
+ '换成 MOVSX，仍只读一个字节。FB 的最高位是 1，符号扩展到 EAX 得到 −5。',
+ '先由源宽度圈出内存范围，再看如何填满目标。三条指令都写 EAX，RAX 高半部都清零。'
+],k=>{
+ mem(52,100,['FB',...first.slice(1)],0,k?1:4,k===2?1:0);
+ const a=['mov eax, [rbx]','movzx eax, byte ptr [rbx]','movsx eax, byte ptr [rbx]'];
+ a.forEach((v,i)=>{let y=262+i*102;leftText(159,y,v,33,i===k?G:i<k?I:dim,600,true);
+ if(i<=k){horiz(737,y,883,paper[i]);E(1153,y,['0x123456FB','0x000000FB','0xFFFFFFFB'][i],paper[i],38)}
+ else E(1153,y,'?',dim,36)})
+});
+page(0,'把 0xBEEF 写回中间两格','RBX = 100，AX = 0xBEEF。目标是内存，起点向右移两个字节。',[
+ '这一回方括号在逗号左边。请先找出会被覆盖的两个位置。',
+ '100 加 2 得到 102。源是 AX，宽度两字节，只选中 102 和 103。',
+ '0xBEEF 的低字节是 EF，写进低地址 102。BE 放到 103。',
+ '改完再从 100 读 DWORD，结果是 0xBEEF5678。存储指令没有改动 RBX。'
+],k=>{
+ formula(43,'mov [rbx + 2], ax',G);
+ E(355,136,'100 + 2',O,32);if(k)horiz(448,136,538,O);
+ if(k)E(605,136,'102',O,33);
+ mark(1004,136,'BE',2,36);mark(1120,136,'EF',1,36);
+ mem(238,100,k>=2?['78','56','','','AA','BB','CC','DD']:first,2,k===1?2:0,2);
+ if(k>=2){
+ if(k===2&&anim){put('<g class="oldbyte">');E(bx(2),320,'34',M,37);E(bx(3),320,'12',M,37);put('</g>')}
+ land(1120,136,bx(2),320,'EF',1,40);land(1004,136,bx(3),320,'BE',2,40,290)}
+ if(k===3)formula(462,'mov eax, [rbx]    →    0xBEEF5678',G,35);
+ else msg(460,k===0?'内存里哪些字节会变？':k===1?'先选地址，再看低字节在哪一边':'只替换两格，其他六格保持原样',M)
+});
+page(0,'mov [rbx], 5　到底要写多宽？','以下采用 Intel 风格的显式宽度写法。每轮都从相同的八个字节开始。',[
+ '这里没有变量类型或寄存器提示宽度。只写一个 5，汇编器无法据此选定内存宽度。',
+ 'BYTE PTR 指定一字节。05 只替换 78，后面的 56 留下。',
+ 'DWORD PTR 指定四字节。写入 05 00 00 00，后面四个字节原样保留。',
+ '换成 mov [rbx], eax，宽度可由 EAX 确定。内存写四字节不会额外清掉相邻四字节。'
+],k=>{
+ formula(60,['mov [rbx], 5','mov byte ptr [rbx], 5','mov dword ptr [rbx], 5','mov [rbx], eax'][k],k?G:R,39);
+ const n=[0,1,4,4][k];
+ msg(150,['1、2、4 还是 8 个字节？','只写 1 字节','写满 4 字节','假设 EAX = 5'][k],O,29);
+ let v=first.slice();if(n)v.splice(0,n,...bytes(5,n).reverse());mem(247,100,v,0,n);
+ msg(465,k<2?'PTR 前面的类型指定这次访问多宽':'写内存与写 32 位寄存器，影响的范围不同',B,31)
+});
+page(0,'从一处内存复制到另一处','RSI 指向 100，RDI 指向 104。把第一个 DWORD 复制到第二个，保留原件。',[
+ '普通 MOV 不接受两个显式内存操作数。我们用一个可用的临时寄存器中转。',
+ '第一条从 [rsi] 读四个字节，把 0x12345678 放进 EAX。',
+ '第二条把 EAX 写到 [rdi]，地址 104 到 107 被覆盖。',
+ '两处都有相同的内容。RSI、RDI 没有移动，临时寄存器 EAX 的旧值被覆盖。'
+],k=>{
+ if(!k)formula(60,'mov [rdi], [rsi]',R,44);
+ else {E(409,60,'mov eax, [rsi]',k===1?G:I,34);E(1085,60,'mov [rdi], eax',k===2?G:I,34)}
+ mem(196,100,k>=2?[...first.slice(0,4),...first.slice(0,4)]:first,k>1?4:0,k?4:0);
+ E(560,129,'RSI',B,31);E(1108,129,'RDI',O,31);
+ E(750,448,k?'EAX = 0x12345678':'EAX = ?',B,38);
+ if(k===1)guide(550,321,710,406);if(k===2){arrow(964,424,1100,326,G,4);transfer(953,437,1105,315)}
+});
+page(1,'8086 怎样用两个 16 位数找地址？','8086 有 20 根地址线，能定位 1 MiB。实模式下用段值和段内偏移共同定位。',[
+ '一个 16 位偏移只能指出 65536 个位置。要在更大的空间里走，先确定这一段的起点。',
+ '段值 0x1234 乘以 16，相当于十六进制末尾添一个 0，得到段基址 0x12340。',
+ 'BX 存偏移 0x0020。由段基址再向前走 32 个字节，到 0x12360。',
+ '执行 mov ax, [bx]，默认用 DS。若这里依次是 78、56，AX 就收到 0x5678。'
+],k=>{
+ E(352,52,'DS = 0x1234',B,38);E(1135,52,'BX = 0x0020',O,38);
+ if(k){down(352,95,165,B);E(352,208,'0x12340',B,39);E(480,130,'× 16',B,29)}
+ if(k>=2){down(1135,95,165,O);E(1135,208,'+ 0x0020',O,38)}
+ path('M131 338 H1371',M,3);
+ for(let i=0;i<9;i++){let x=150+150*i;path('M'+x+' 322 v32',M,2);if(i%2===0)E(x,392,X(0x12330+i*8,5),i===6&&k>=2?G:M,26)}
+ if(k){path('M450 338H'+(k>1?1050:466),B,8);key('pa',k===1?450:1050,338,()=>arrow(0,-65,0,-9,G,4))}
+ if(!k)msg(219,'偏移从 0x0000 到 0xFFFF，共 64 KiB',I,35);
+ if(k===1)msg(479,'段基址落在 16 字节的整数倍上',B,31);
+ if(k===2)formula(480,'0x12340 + 0x0020 = 0x12360',G,36);
+ if(k===3)formula(480,'mov ax, [bx]      78 56   →   AX = 0x5678',G,34)
+});
+page(1,'两个段地址，能指向同一个字节吗？','冒号左边是段值，右边是偏移。这一页的数字全部按十六进制读。',[
+ '从 1234:0020 出发，起点是 12340，继续走 20，终点是 12360。',
+ '把段值改成 1235，段基址向右移动 10，也就是十进制的 16 字节。',
+ '第二条路只走 10，就能到同一个位置。两种写法访问的是同一个物理字节。',
+ '在第一条路径写 5A，从第二条路径读也会看到 5A。这叫地址别名。'
+],k=>{
+ for(let i=0;i<2;i++){let y=142+i*202,x=582+i*267;
+ E(231,y,i?'1235:0010':'1234:0020',i?O:B,34);
+ if(i>k)continue;
+ path('M505 '+y+'H1376',dim,2);
+ for(let j=0;j<3;j++){let q=582+j*267;path('M'+q+' '+(y-13)+'v26',M,3);E(q,y+56,'123'+(4+j)+'0',M,26)}
+ dot(x,y,8,i?O:B);
+ if(!i||k>1){horiz(x+10,y,1100,i?O:B);E((x+1116)/2,y-52,i?'+ 10':'+ 20',i?O:B,29);dot(1116,y,9,G)}
+ }
+ if(k>=2)path('M1152 142 Q1310 243 1152 344',G,3);
+ if(k===3)mark(1262,245,'5A',0,39);
+ msg(479,k>=2?'12340 + 20  =  12350 + 10  =  12360':'段起点不同，终点还没确定',G,31)
+});
+page(1,'程序用哪一个段？','8086 多段程序可以分别安排指令、数据和栈。段寄存器决定相应的起点。',[
+ '取下一条指令看 CS:IP。CS 给代码段，IP 给指令偏移。',
+ '普通数据访问 [bx] 默认取 DS。程序先要把数据段的段值装入 DS。',
+ 'PUSH、POP 用 SS:SP。显式寻址含 BP 时默认用 SS，栈操作第八课展开。',
+ '串复制 MOVSB 默认从 DS:SI 到 ES:DI。两个地址可能属于不同的段。'
+],k=>{
+ const a=[['CS:IP','取指令','代码段'],['DS:BX','mov ax, [bx]','数据段'],['SS:SP','push ax','栈段'],['DS:SI → ES:DI','movsb','串复制']];
+ a.forEach(([r,c,t],i)=>{let y=69+126*i;tx(172,y,t,30,active(i,k),650);
+ if(i<=k){E(571,y,c,i===k?O:I,34);horiz(803,y,934,paper[i]);E(1193,y,r,paper[i],37)}
+ else E(1193,y,'?',dim,33)})
+});
+page(1,'把数据段和偏移真正装进去','8086 实模式示意。假设 0x12360 起存放 78、56。四步走完，预测 AX。',[
+ '先把段值 0x1234 放进 AX。8086 的 MOV 不能直接把立即数装入 DS。',
+ '再把 AX 复制给 DS。DS 保存段值 0x1234，对应的段基址是 0x12340。',
+ '把段内偏移 0x20 放进 BX。现在 DS:BX 能定位到 0x12360。',
+ '最后加载一个字。AX 改成 0x5678，DS 保留之前复制的 0x1234。'
+],k=>{
+ const cmds=['mov ax, 0x1234','mov ds, ax','mov bx, 0x0020','mov ax, [bx]'];
+ cmds.forEach((v,i)=>{let y=81+i*96;leftText(195,y,v,35,active(i,k),650,true)});
+ key('dsStep',151,81+k*96,()=>arrow(-60,0,0,0,G,4));
+ ['AX','DS','BX'].forEach((v,i)=>{let y=78+103*i;E(838,y,v,M,32);E(1156,y,[k===3?'0x5678':'0x1234',k?'0x1234':'—',k>=2?'0x0020':'—'][i],paper[i],39)});
+ if(k===1)transfer(1160,117,1160,161,B);
+ if(k>=2)E(1072,385,'0x12340 + 0x20',O,32);
+ if(k===3)formula(478,'[0x12360]   78 56   →   AX = 0x5678',G,32);
+ else msg(478,'绿箭头标出本步刚执行的指令',M,28)
+});
+page(1,'8086 的方括号，哪些寄存器能放进去？','16 位地址形式有固定组合。下面示例采用 Intel 写法，表中的 4 表示字节位移。',[
+ '直接给偏移，或用 BX、BP、SI、DI 中的一个。只用 [ax] 或 [sp] 都不能编码。',
+ 'BX 或 BP 选一个，SI 或 DI 选一个，还能加常数。BX 加 SI 默认用 DS。',
+ '换成 BP 加 DI，默认段改为 SS。BX 加 BP、SI 加 DI 都不是可编码的组合。',
+ '显式段超越可以改用 ES。8086 这里没有乘 4 的索引，比例寻址要到后面。'
+],k=>{
+ const ops=['mov al, [0x20]','mov ax, [bx+si+4]','mov ax, [bp+di+4]','mov ax, es:[bx]'];
+ const off=['0x0020','BX + SI + 4','BP + DI + 4','BX'];
+ ['指令','偏移','采用的段'].forEach((v,i)=>tx([383,910,1292][i],43,v,27,M));
+ ops.forEach((v,i)=>{let y=134+i*103;E(383,y,v,active(i,k),33);
+ E(910,y,i<=k?off[i]:'?',i===k?O:M,31);
+ if(i<=k)mark(1292,y,['DS','DS','SS','ES'][i],i,31);else E(1292,y,'?',dim,31)})
+});
+page(1,'到 IA-32，段值还要乘 16 吗？','这里比较三种典型工作模式。以后在 64 位程序里读 [rbx]，先按第三行理解。',[
+ '8086 实模式按段值乘 16 加偏移，在这个例子里直接得到物理地址。',
+ 'IA-32 保护模式用段选择子定位描述符，从描述符取得段基址、界限和访问属性。',
+ '常见 32 位平坦模型让代码和数据段基址为 0。偏移直接对应线性地址。',
+ '64 位模式中 CS、DS、ES、SS 基址按 0 处理。FS 和 GS 仍可提供额外基址。'
+],k=>{
+ const rows=[['8086 实模式','段值 × 16','+ 偏移','物理地址'],['IA-32 保护模式','选择子 → 段基址','+ 偏移','线性地址'],['32 位平坦模型','段基址 = 0','+ 偏移','线性地址'],['64 位普通数据','DS 基址 = 0','+ 有效地址','线性地址']];
+ rows.forEach((a,i)=>{let y=68+i*126;tx(201,y,a[0],30,active(i,k),650);if(i>k)return;
+ tx(587,y,a[1],31,paper[i],620);tx(942,y,a[2],31,I);horiz(1082,y,1166,paper[i]);tx(1308,y,a[3],30,paper[i],650)})
+});
+page(1,'调试器显示的是物理地址吗？','示意一次已映射的访问，采用 4 KiB 页。程序看到的是本进程的虚拟地址。',[
+ '先把 0x12345 拆成虚拟页号 0x12 和页内偏移 0x345。4 KiB 正好是 0x1000。',
+ '处理器借助页表做地址转换，并检查访问权限。这里把虚拟页 0x12 映射到物理页框 0xAB。',
+ '页内位置不变。物理地址为 0xAB345。调试器中仍然使用原来的虚拟地址。',
+ '另一个进程的同一虚拟地址可以映射到别处。没有映射或权限不足时可能触发缺页异常。'
+],k=>{
+ tx(236,82,'进程 A',34,B,700);mark(627,82,'12',2,39);mark(756,82,'345',1,39);E(1139,82,'0x12345',B,36);
+ tx(627,155,'页号',25,B);tx(756,155,'页内偏移',25,O);
+ if(k){tx(236,265,'地址转换',30,M);E(535,265,'12',B);horiz(606,265,749,G);E(832,265,'AB',G);tx(1139,265,'本次允许读取',29,G)}
+ if(k>=2){tx(236,380,'物理内存',31,G);land(832,266,627,380,'AB',0,39);land(756,82,756,380,'345',1,39);E(1139,380,'0xAB345',G,36)}
+ if(k===3)msg(495,'进程 B　　0x12345　→　另一个页框　→　0xCD345',R,31)
+});
+page(1,'从程序文件到正在运行的变量','同一个程序可以有多个存放区域。下面按用途排列，实际地址和布局以调试器为准。',[
+ '可执行文件里的 .text 常放机器指令。RIP 指向将要执行的指令。',
+ '全局变量可能在 .data，只读常量常放 .rdata。PE 的节与 8086 的段不是同一个概念。',
+ '函数调用会使用栈，动态分配的数据可能来自堆。局部变量也可能一直保留在寄存器里。',
+ '普通读写先看虚拟地址和权限。遇到 FS 或 GS 前缀，还须考虑对应的段基址。'
+],k=>{
+ const a=[['.text','指令字节','通常可读、可执行'],['.data / .rdata','全局数据 / 只读常量','按区域区分写权限'],['栈 / 堆','调用现场 / 动态分配','有各自的生存期'],['GS + 偏移','线程相关数据示例','先加基址，再访问']];
+ a.forEach(([c,t,r],i)=>row(77+i*125,i,c,t,r,k,paper[i]))
+});
+page(2,'要取第三个分数，往右走几格？','从这里开始，地址前缀 0x 表示十六进制。四个分数按十进制显示，每个占四字节。',[
+ '首地址 0x1000 放的是第一个分数。下标从 0 开始，所以第三项下标为 2。',
+ '跨过第一项，已经走了 4 字节。地址 0x1004 对应 score[1]。',
+ '再跨过 4 字节，到了 0x1008。两次跨越，可以写成 2 × 4。',
+ '这里的四个字节是 1E 00 00 00。按小端序读成 0x1E，也就是十进制的 30。'
+],k=>{
+ const n=Math.min(k,2);groups(50,n);tipAt(centers[n],252);
+ if(k<3)formula(384,'0x1000 + '+n+' × 4  =  '+X(4096+4*n),O,40);
+ if(k===3){strip(357,8,4);transfer(962,162,962,407,G)}
+ else msg(484,'下标数的是元素，地址加的是字节',B,31)
+});
+page(2,'拆开方括号里的四个量','例子是一排记录。每条记录占 8 字节，前 4 字节是编号，后 4 字节是分数。',[
+ 'RBX 是基址，指向第一条记录的开头。常用公式是基址 + 索引 × 比例 + 位移。',
+ 'RCX 是下标。RCX = 2 表示越过两条记录。比例 8 把下标换成字节数。',
+ '再加位移 4，跳过这条记录里的编号。0x1000 + 16 + 4 = 0x1014。',
+ 'EAX 只读四字节。比例 8 是相邻记录的间距，跟本次读取宽度是两件事。'
+],k=>{
+ formula(55,'mov eax, [rbx + rcx*8 + 4]',I,40);
+ const a=[['RBX','0x1000'],['RCX','2'],['比例','8'],['位移','4']];
+ a.forEach(([t,v],i)=>{let x=287+309*i;tx(x,154,t,28,paper[i],650);if(k>=[0,1,1,2][i])mark(x,225,v,i,34);else E(x,225,'?',dim)});
+ for(let i=0;i<6;i++){let x=185+226*i;E(x,325,X(4096+i*4),M,27);let text=(i%2?'分数 ':'编号 ')+Math.floor(i/2);if(i===(k>=2?5:k?4:0))highlight(x,401,k===3?'30':text,31,paper[k===3?0:2]);else tx(x,401,text,29,I)}
+ key('track',185+226*(k>=2?5:k?4:0),441,()=>arrow(0,54,0,0,R,4))
+});
+page(2,'同一个地址，MOV 和 LEA 各拿到什么？','回到四个连续的分数。RBX = 0x1000，RCX = 2。两条指令独立执行。',[
+ '先不看指令名。两处方括号都算出 0x1000 加 2 乘 4。',
+ 'LEA 把算出的有效地址写给 RDX。它不读数据内存，也不改算术标志。',
+ 'MOV 把这个结果当作访问起点，从那里读取四个字节，EAX 收到 30。',
+ '把第三个分数改成 99 再各算一次。RDX 依旧是 0x1008，EAX 跟着数据变了。'
+],k=>{
+ E(401,59,'lea rdx, [rbx+rcx*4]',B,34);E(1104,59,'mov eax, [rbx+rcx*4]',G,34);
+ formula(159,'0x1000 + 2 × 4  =  0x1008',O,36);
+ if(k){guide(631,193,397,292,B);E(397,351,'RDX = 0x1008',B,37);tx(397,455,'到地址为止',31,M)}
+ if(k>=2){guide(875,190,1100,239,G);
+ (k===3?['63','00','00','00']:['1E','00','00','00']).forEach((v,i)=>mark(947+i*102,291,v,0,34));down(1100,341,394,G);E(1100,452,'EAX = '+(k===3?99:30),G,38)}
+ if(!k)msg(358,'你想拿到这个位置，还是这个位置里的数？',M,34)
+});
+page(2,'方括号里的算式，真能随便写吗？','这里用 x86-64 的默认 64 位地址形式。例子展示能否编码，不保证算出的地址可访问。',[
+ '基址、索引和位移可以省略部分项。[rbx − 4] 从当前指针向低地址退四个字节。',
+ '比例只能是 1、2、4、8。RSP 可作基址，不能充当缩放索引。R12 可以作索引。',
+ '比例 3 没有单独编码。同一个 RCX 同时作基址和索引，LEA 也能算 3 倍。',
+ '默认用 64 位地址寄存器。用 32 位地址形式时，不能把 RBX 和 ECX 混搭。'
+],k=>{
+ const l=[['[rbx-4]','[rbx+16]'],['[rsp+rcx*4]','[rcx+rsp*4]'],['[rcx+rcx*2]','[rcx*3]'],['[rbx+rcx*4]','[rbx+ecx*4]']];
+ for(let i=0;i<4;i++){let y=78+122*i;E(386,y,l[i][0],i<=k?G:M,36);E(1000,y,l[i][1],i<=k?(i?R:G):dim,36);
+ if(i<=k){tx(117,y,'可用',26,G,650);tx(1293,y,i?['','索引限制','比例限制','位宽混用'][i]:'也可用',28,i?R:G,650)}}
+});
+let idx=2,scale=4,disp=0;
+function resetLab(){idx=2;scale=4;disp=0}
+const labPage=pages.length;
+const delta=()=>idx*scale+disp;
+function labText(){
+ const d=delta();
+ if(d<0||d+4>16)return '有效地址可以算出，但四字节会超出本数组。演示停止在读内存之前。';
+ return d%4?'仍在数组内，但跨了两个元素。普通 x86 MOV 通常允许未对齐访问，这里读到的是混合字节。':'正好读到 score['+d/4+']，十进制为 <em>'+vals[d/4]+'</em>。可继续修改任一项。'
+}
+page(2,'自己改下标，预测读到哪些字节','点击下划线切换参数。一次只改一项，对照字节、有效地址和结果。R 可复位。',[
+ '基址固定为 0x1000，目标 EAX 决定这次 MOV 要读四个字节。',
+ '下标 2 乘 4，得到 8 字节。加到起点得到 0x1008。',
+ '选中从 0x1008 开始的四个字节。地址下方的四组数是内存原貌。',
+ '现在试着改位移，再换一次下标。'
+],k=>{
+ let d=delta(),ok=d>=0&&d+4<=16;
+ const off=disp<0?' - '+(-disp):disp?' + '+disp:'';
+ formula(46,'mov eax, [rbx + rcx*'+scale+off+']',I,36);
+ E(249,141,'RBX = 0x1000',B,30);button('idx',605,141,'下标　'+idx,249,G,30);button('scale',940,141,'比例　'+scale,248,O,30);button('disp',1256,141,'位移　'+(disp>0?'+':'')+disp,249,R,30);
+ if(k)formula(238,'0x1000 + '+idx+' × '+scale+off+'  =  '+X(4096+d),O,35);
+ strip(327,d,k>=2&&ok?4:0);
+ if(k===3){if(ok)formula(490,'EAX = 0x'+array.slice(d,d+4).reverse().join(''),G,36);else msg(488,'超出示例范围　　没有执行读取',R,30)}
+});
+page(2,'没对齐，和越界是一回事吗？','同一块内存，只比较访问范围。这里用普通整数 MOV，假设页允许读取且未启用对齐检查。',[
+ '0x1008 是 4 的整数倍。读这四个字节，正好是一份分数。',
+ '从 0x1009 读到 0x100C，仍在数组内。末尾的 28 来自下一个分数。',
+ '从 0x100E 起读四字节，最后两字节越过数组。即使程序没有立刻报错，也不能这样取元素。',
+ '如果还跨入无权访问的页面，可能触发异常。程序的数组边界和系统的页边界要分别检查。'
+],k=>{
+ const d=[8,9,14,14][k];formula(64,'['+X(4096+d)+' … '+X(4096+d+3)+']',O,40);
+ strip(177,d,4);if(k>1){path('M1465 155v162',R,4);tx(1310,326,'数组到此结束',25,R)}
+ if(k===0)formula(408,'1E 00 00 00  →  0x0000001E',G);
+ if(k===1)formula(408,'00 00 00 28  →  0x28000000',O);
+ if(k>=2)msg(410,k===2?'00　00　？　？　　　缺少两个属于本数组的字节':'数组范围由程序定义　　页权限由系统维护',R,32)
+});
+page(2,'从 &p 走到 *p，要读几次内存？','假设一个变量 p 放在 0x2000。p 的值为 0x1008，指向一个 32 位分数。',[
+ 'RBX 保存变量 p 自己的地址。图中的两个位置相隔很远。',
+ '先执行 mov rdx, [rbx]。按 64 位指针取八个字节，得到 0x1008。',
+ '再执行 mov eax, [rdx]。这次读取的是分数本身，四字节表示 30。',
+ '用 LEA 拿到 &p 不能代替第一次读取。这里从 &p 出发，先拿 p，再拿 *p。'
+],k=>{
+ E(242,94,'RBX',B,32);mark(242,185,'0x2000',2,38);E(242,267,'&p',B,33);
+ E(750,94,'[0x2000]',O,32);mark(750,185,'0x1008',1,38);E(750,267,'p',O,33);
+ E(1250,94,'[0x1008]',G,32);mark(1250,185,'30',0,39);E(1250,267,'*p',G,34);
+ if(k){horiz(375,185,614,B);E(460,391,'mov rdx, [rbx]',O,33);tx(462,466,'读指针　8 字节',29,O)}
+ if(k>=2){horiz(875,185,1144,G);E(1052,391,'mov eax, [rdx]',G,33);tx(1052,466,'读分数　4 字节',29,G)}
+ if(k===3)msg(25,'&p　→　p　→　*p',I,27)
+});
+page(2,'用 EAX 接一个 64 位指针，会怎样？','同一份八字节内存。低地址在左。指针是 0x0000000100001008，特意让高半部非零。',[
+ '先按小端序找到低四字节。它们只能表示这个地址的一部分。',
+ 'mov rax, [rbx] 一次取八字节，完整指针保留。',
+ 'mov eax, [rbx] 只取四字节，还会清掉 RAX 高 32 位。两个地址已经不同。',
+ '后来补零无法找回丢掉的 01。读反汇编时，先从指令确认取了几个字节。'
+],k=>{
+ mem(61,0,['08','10','00','00','01','00','00','00'],0,k===1?8:4,2,v=>'+'+v);
+ for(let i=0;i<2;i++){let y=283+i*105;E(349,y,i?'mov eax, [rbx]':'mov rax, [rbx]',I,33);
+ if(k>i){E(873,y,i?'00000000':'00000001',i?R:G,39);E(1087,y,'00001008',O,39);E(1327,y,'RAX',M,26)}else E(950,y,'?',dim)}
+ if(k===3)msg(488,'相差 0x100000000 个字节，也就是 4 GiB',R,29)
+});
+page(2,'反汇编里的 RIP 指向哪一条？','假设当前指令从 0x140001000 开始，长度 6 字节。位移字段是有符号的 32 位数。',[
+ '8B 05 后面还有四个字节。把这一整条指令的长度算进去。',
+ '起点加 6 得到 0x140001006。RIP 相对寻址用下一条指令地址作为计算基准。',
+ '位移字节为 1A 00 00 00，按小端序得到 +0x1A。两者相加，目标为 0x140001020。',
+ 'MOV 从目标读四字节。若这里是 1E 00 00 00，EAX 得到 30。位移也可以为负。'
+],k=>{
+ formula(49,'mov eax, [rip + 0x1A]',B,37);
+ E(301,153,'0x140001000',M,31);if(!k)key('pc',79,153,()=>arrow(-40,0,13,0,R,4));
+ ['8B','05','1A','00','00','00'].forEach((v,i)=>mark(645+111*i,153,v,i<2?2:1,35));
+ if(k){E(301,264,'0x140001006',G,31);tx(838,264,'下一条指令的起点',30,G);key('pc',79,264,()=>arrow(-40,0,13,0,R,4))}
+ if(k>=2)formula(367,'0x140001006 + 0x1A = 0x140001020',O,36);
+ if(k===3)formula(474,'1E 00 00 00    →    EAX = 30',G,34)
+});
+page(2,'从机器码读出一次数组访问','以 8B 44 8B 04 为例。观察反汇编工具怎样把四个字节还原成一个地址表达式。',[
+ '第一个 8B 指定从寄存器或内存读入寄存器。这里使用默认的 32 位操作数。',
+ '44 拆成 01、000、100。三段分别告诉我们有一字节位移、目标 EAX、还有一个 SIB 字节。',
+ '第二个 8B 是 SIB。10、001、011 分别表示比例 4、索引 RCX、基址 RBX。',
+ '04 是位移 +4。若 RBX 为 0x1000、RCX 为 1，起点就是 0x1008。'
+],k=>{
+ const a=[['8B','操作码','读入寄存器'],['44','ModR/M','01  000  100'],['8B','SIB','10  001  011'],['04','位移','+4']];
+ a.forEach(([v,tag,t],i)=>{let x=219+i*355;mark(x,77,v,i,40);tx(x,169,tag,30,paper[i],650);
+ if(i<=k){down(x,210,263,paper[i]);E(x,309,t,paper[i],i?31:28)}});
+ if(k===3)formula(453,'mov eax, [rbx + rcx*4 + 4]',G,38);
+ else msg(454,['先看数据移动的方向','ModR/M 决定后面还有哪些字段','SIB 给出比例、索引和基址'][k],M,32)
+});
+const cpp=[
+ '#include <cstdint>',
+ 'int main() {',
+ '    volatile std::uint32_t score[] = {10, 20, 30, 40};',
+ '    volatile int i = 2;',
+ '    auto before = score[i];',
+ '    score[i] = 99;',
+ '    auto after = score[i];',
+ '    return (before == 30 && after == 99) ? 0 : 1;',
+ '}'
+];
+function opt(act,x,y,t,c=B){button(act,x,y,t,294,c,28)}
+page(3,'Visual Studio 里准备一个小程序','使用 Windows 版 Visual Studio，选择 C++ 控制台应用。无需把示意地址输入调试器。',[
+ '在 Visual Studio Installer 里安装“使用 C++ 的桌面开发”。启动 VS，创建 C++ 控制台应用。',
+ '切到 Debug 和 x64。点击复制源码，替换项目里原有的主程序，保存为 .cpp。',
+ '在第 5 行打断点。此时数组和 i 已经初始化，读取尚未执行。',
+ '继续单步后，before 应为 30，after 应为 99。volatile 便于观测实际访问。'
+],k=>{
+ opt('copy',245,41,'复制 C++ 源码',B);opt('src',750,41,'查看完整源码',G);opt('docs',1258,41,'调试窗口指南',O);
+ cpp.forEach((t,i)=>{let y=114+46*i,hit=k===2&&i===4||k===3&&i>=4&&i<=6;
+ if(k>=2&&i===4)dot(80,y,10,R);
+ E(130,y,pad(i+1),M,23);leftText(207,y,t,29,hit?G:k===1?I:i<2?M:B,600,true)})
+});
+page(3,'断点停下后，先找数组的真实地址','在源代码窗口操作。黄色箭头所指的语句还没有执行。实际地址由本次运行决定。',[
+ '把光标放在 auto before = score[i] 这一行。F9 切换断点，F5 开始调试。',
+ '停住后打开“调试 → 窗口 → 内存 → 内存 1”。若菜单缺失，先确认正在断点处暂停。',
+ '地址栏输入 &score[0]，按回车，以单字节十六进制查看。把窗口首地址记作 B。',
+ '从 B 往后 8 字节找第三项，或直接在地址栏输入 &score[2]。核对读到 1E 00 00 00。'
+],k=>{
+ const a=[['F9  →  F5','在第 5 行暂停'],['调试  →  窗口  →  内存 1','显示本进程内存'],['&score[0]','首地址记作 B'],['&score[2]','从 B + 8 取四字节']];
+ for(let i=0;i<4;i++){let y=55+85*i;tx(445,y,a[i][0],32,active(i,k),650);if(i<=k){horiz(747,y,847,paper[i]);tx(1120,y,a[i][1],30,paper[i],600)}}
+ if(k>=2){for(let i=0;i<4;i++)E(centers[i],390,['B','B+4','B+8','B+12'][i],M,27);
+ array.forEach((v,i)=>{let x=135+82*i+Math.floor(i/4)*24;if(k===3&&i>=8&&i<12)mark(x,470,v,0,34);else E(x,470,v,I,33)})}
+ else msg(435,'看不到内存窗口？在“工具 → 选项 → 调试 → 常规”启用地址级调试。',M,27)
+});
+page(3,'三次 F10，哪个字节先变？','保持源码窗口有焦点。下面按 C++ 语句模拟，每步执行一整行。B 表示数组首地址。',[
+ '停在读取之前，第三个元素是 1E 00 00 00。先预测写入 99 会让哪一格改变。',
+ '第一次 F10，before 拿到 30。停在赋值行，内存还没变。',
+ '第二次 F10，写入 99。四字节都被写入，只有第一个字节从 1E 变为 63。',
+ '第三次 F10，after 拿到 99。before 保留当初复制的 30，程序将返回 0。'
+],k=>{
+ const buf=array.slice();if(k>=2)buf[8]='63';
+ codeList(480,67,736,['auto before = score[i];','score[i] = 99;','auto after = score[i];','return …;'],k,73,32);
+ E(1138,90,'before = '+(k?'30':'?'),k?B:M,33);E(1138,203,'after  = '+(k===3?'99':'?'),k===3?G:M,33);
+ for(let i=0;i<4;i++)E(centers[i],362,['B','B+4','B+8','B+12'][i],i===2?O:M,27);
+ buf.forEach((v,i)=>{let x=135+82*i+Math.floor(i/4)*24;if(i>=8&&i<12){if(i===8&&k===2)land(498,141,x,446,v,1,36);else mark(x,446,v,i===8&&k>1?1:0,36)}else E(x,446,v,I,33)});
+ if(k===1||k===3)transfer(973,407,1138,k===1?118:231,G)
+});
+page(3,'从源码切到反汇编，找到真正的那次读写','重新调试并停在第 5 行。下面是等价的示意指令，VS 分配的寄存器和栈偏移可能不同。',[
+ '在断点处打开“调试 → 窗口 → 反汇编”，也可以按 Ctrl + Alt + D。右键可显示代码字节。',
+ '再从“调试 → 窗口”打开“寄存器”。先辨认数组基址和下标所在的寄存器。',
+ '让反汇编窗口保持焦点，F10 逐条走。先算方括号，再在内存窗口检查该地址。',
+ '寻找把 0x63 写进同一位置的指令，也可能经过临时寄存器。看内存变化验证，别硬套寄存器名。'
+],k=>{
+ E(750,53,'auto before = score[i];      score[i] = 99;',M,32);
+ E(750,160,'mov eax, dword ptr [rbx + rcx*4]',k>=1?G:I,36);
+ if(k)formula(248,'RBX = B        RCX = 2',B,32);
+ if(k>=2){E(397,333,'B + 8',O,34);horiz(516,333,639,O);E(844,333,'1E 00 00 00',G,35);E(1247,333,'EAX = 30',G,32)}
+ if(k===3)formula(453,'mov dword ptr [rbx + rcx*4], 0x63',R,36);
+ if(!k)msg(370,'右键查看源码和机器码，找到对应的指令区间',B,30)
+});
+const asm=['lea rdx, [rbx+rcx*4]','mov eax, [rdx]','mov dword ptr [rdx], 99','mov r8d, [rdx]'];
+const simPage=pages.length;
+page(3,'同一段程序，按指令走四步','课件内模拟。起点 RBX = 0x1000，RCX = 2。红箭头指向下一条，横向看目标位置的四个字节。',[
+ '先找第三项的位置。点击“单步”或按空格，每次执行一条。',
+ 'LEA 算出 0x1008。RDX 收到地址，内存还没改。',
+ 'EAX 收到 30，这份副本独立保留。下一条会改内存。',
+ '第三项已改成 99，EAX 仍是 30。RDX 还指向原地址。',
+ 'R8D 是 R8 的低 32 位。它重新读取这四字节，拿到 99。'
+],k=>{
+ opt('step',230,42,'单步　Step',G);opt('reset',525,42,'重置',B);E(1122,42,'RBX = 0x1000    RCX = 2',O,28);
+ codeList(490,142,734,asm,k,82,32);
+ ['RDX','EAX','R8D'].forEach((r,i)=>{let y=140+i*86;E(972,y,r,M,31);E(1228,y,k>=[1,2,4][i]?['0x1008','30','99'][i]:'—',paper[i],37)});
+ E(318,478,'[0x1008]',O,32);(k>=3?['63','00','00','00']:['1E','00','00','00']).forEach((v,i)=>mark(637+i*138,478,v,k>=3?1:0,35));E(1335,476,k>=3?'99':'30',I,37);
+ if(k===2||k===4)transfer(1051,446,1212,k===2?244:324,G);
+ if(k===3)transfer(551,326,644,452,O)
+});
+const tasks=[
+ {title:'自己写，读出第 i 个分数',goal:'RBX 指向数组开头，RCX 是下标。用一条 MOV 把 score[i] 读进 EAX。',result:'EAX',cmd:'mov eax, [rbx+rcx*4]',err:'mov eax, [rbx+rcx]',cue:'先用 RCX 乘每项的字节数，再加到 RBX。',ex:'少了乘 4，访问起点会落在 0x1002。',ok:'这条指令读的是四个字节。换一个下标，它也能找到正确的元素。'},
+ {title:'自己写，只求地址，不读分数',goal:'RBX 指向数组开头，RCX 是下标。用一条指令把 &score[i] 放到 RDX，不访问内存。',result:'RDX',cmd:'lea rdx, [rbx+rcx*4]',err:'mov rdx, [rbx+rcx*4]',cue:'目标是 64 位地址，只计算即可。',ex:'MOV 会从这个位置读八字节。我们只需要地址。',ok:'LEA 计算地址，RDX = 0x1008。目标若只写 EDX，可能丢掉高半部。'},
+ {title:'自己写，只改第 i 个分数',goal:'RBX 指向数组开头，RCX 是下标。用一条 MOV 把 score[i] 改成 99，写满四个字节。',result:'内存',cmd:'mov dword ptr [rbx+rcx*4], 99',err:'mov byte ptr [rbx+rcx*4], 99',cue:'目的放在左边。立即数不决定宽度，要写明 DWORD PTR。',ex:'写一个字节有时碰巧也会得到 99。旧值若是 0x12345678，结果就会是 0x12345663。',ok:'写满四字节，内容为 63 00 00 00，相邻元素不变。'}
+];
+const taskStart=pages.length;
+tasks.forEach((t,i)=>page(4,t.title,t.goal,[
+ '起点 0x1000，下标 2。先点“动手写”，提交后会换基址和下标再测。',
+ t.ex,t.ok
+],k=>{
+ groups(46,2,i===2&&k===2?[10,20,99,40]:vals);
+ E(750,286,'RBX = 0x1000    RCX = 2    →    '+['EAX = 30','RDX = 0x1008','[0x1008] = 99'][i],M,30);
+ opt('task'+i,272,426,'动手写　·　检查',B);
+ if(k===0)tx(963,422,'自己写一行，空格查看易错写法',31,M,600);
+ else if(k===1)E(954,426,t.err,R,33);
+ else mark(953,426,t.cmd,0,32)
+}));
+page(4,'反汇编里，哪一句改了数组？','设 RBX 指向四个 32 位分数，RCX = 1。先算地址，再跟踪读写。指令按顺序执行。',[
+ '这次 RCX 为 1。位移又加了 4，最后会指向哪一项？',
+ '下标 1 乘 4，再加 4，一共偏移八字节。RDX 指向 score[2]。',
+ 'EAX 从 [rdx] 读出 30。它暂时保存了旧值。',
+ '第三条把 score[2] 改为 99。EAX 仍保留旧分数 30，ECX 还是 1。',
+ '第四条把 EAX 复制给 ECX。最初的下标已被覆盖，拿到的是修改前的分数 30。',
+ '等价意图是先留一份旧分数，再改写原位置。下标寄存器后来已经被复用。'
+],k=>{
+ codeList(473,98,749,['lea rdx, [rbx+rcx*4+4]','mov eax, [rdx]','mov dword ptr [rdx], 99','mov ecx, eax'],Math.min(k,4),90,33);
+ const names=['RDX','EAX','score[2]','ECX'],vs=[k?'0x1008':'?',k>=2?'30':'?',k>=3?'99':'30',k>=4?'30':'1'];
+ names.forEach((t,i)=>{let y=98+i*90;E(980,y,t,M,31);E(1282,y,vs[i],paper[i],35)});
+ if(k===5)formula(479,'old = score[i+1];     score[i+1] = 99;',G,34);else msg(475,'RBX = 0x1000　　起始下标 i = 1',M,28)
+});
+page(4,'回到开头，自己走完一次寻址','下面三题相互独立。每次空格揭晓一题。写下取数范围和结果。',[
+ '第一题沿用上一课的假想地址。别把寄存器里的值和它指向的内容混在一起。',
+ 'AX 取 100、101 两格，按小端序合成 0x5678。接着算 0x1000 加两次 8 再加 4。',
+ 'LEA 得到 0x1014，没有读取这个位置。最后一题要先决定目标宽度。',
+ '99 的十六进制是 63。写 DWORD 覆盖四字节。下一课把这个分数再加 5，观察数值和指令。'
+],k=>{
+ const q=['RBX = 100，内存依次是 78 56 34 12，读 [rbx] 到 AX','RBX = 0x1000，RCX = 2，lea rdx, [rbx+rcx*8+4]','把 99 写入一个 DWORD，低地址起四格依次是什么？'];
+ q.forEach((t,i)=>{let y=78+133*i;E(75,y,pad(i+1),paper[i],29);leftText(137,y,t,29,I,580);E(1253,y,i<k?['0x5678','0x1014','63 00 00 00'][i]:'?',G,34)});
+ msg(481,'Day 04　算术与位运算　　score[i] += 5 怎么写？',B,32)
+});
+const drafts=['','',''];
+function addrExpr(expression){
+ let str=expression.replace(/\s*([+*-])\s*/g,'$1').trim();
+ if(!str||/\s/.test(str))throw '方括号中使用 RBX、RCX、加减号、比例和常数。';
+ let re=/([+-]?)([^+-]+)/g,m,regs=[],dis=0n,scaled=false,cursor=0;
+ while((m=re.exec(str))){
+  if(m.index!==cursor||m.index>0&&!m[1])throw '检查加减号的位置。';
+  cursor=re.lastIndex;
+  let t=m[2],minus=m[1]==='-';
+  if(/^(0x[0-9a-f]+|[0-9]+)$/.test(t)){dis+=BigInt(t)*(minus?-1n:1n);continue}
+  if(minus)throw '基址和索引不能直接相减。';
+  let h=t.match(/^(rbx|rcx)(?:\*(\d+))?$/)||t.match(/^(\d+)\*(rbx|rcx)$/);
+  if(!h)throw '本练习只用 RBX、RCX 作地址寄存器，比例可写 1、2、4、8。';
+  const rev=/^\d/.test(t),rg=rev?h[2]:h[1],sc=BigInt(rev?h[1]:h[2]||1);
+  if(![1n,2n,4n,8n].includes(sc))throw '比例只能是 1、2、4 或 8。';
+  if(sc!==1n&&scaled)throw '同一地址只能有一个带比例的索引。';
+  if(sc!==1n)scaled=true;
+  regs.push([rg,sc])
+ }
+ if(cursor!==str.length||regs.length>2)throw '地址最多用一个基址和一个索引，请检查算式。';
+ if(dis< -2147483648n||dis>2147483647n)throw '位移超出本题支持的有符号 32 位范围。';
+ return (base,index)=>BigInt.asUintN(64,regs.reduce((sum,[r,f])=>sum+(r==='rbx'?base:index)*f,dis))
+}
+function parseAnswer(i,line){
+ line=line.split(/\r?\n/).map(x=>x.split(';')[0]).join('\n').trim().toLowerCase();
+ if(line.includes('，'))throw '请用英文逗号分开两个操作数。';
+ if(!line||/[\r\n]/.test(line))throw '每题写一条指令，按“检查结果”执行。';
+ const m=line.match(/^(mov|lea)\s+([^,]+),\s*([^,]+)$/);
+ if(!m)throw '请按 Intel 语法写 MOV 或 LEA，目标在左，来源在右。';
+ const [,op]=m,l=m[2].trim(),r=m[3].trim();
+ if(i===0&&(op!=='mov'||l!=='eax'))throw '目标是 EAX。要读内存里的分数，请用 MOV。';
+ if(i===1&&(op!=='lea'||l!=='rdx'))throw '只计算地址，用 LEA 写入 RDX。MOV 加方括号会读内存。';
+ if(i===2&&(op!=='mov'||!l.includes('[')))throw '要写回数组，方括号应出现在 MOV 的左边。';
+ let memop=(i===2?l:r).match(/^(?:(byte|word|dword|qword)\s+ptr\s*)?\[([^\[\]]+)\]$/);
+ if(!memop)throw '检查方括号。若标明宽度，请用 Intel 风格的 DWORD PTR [地址]。';
+ let size=memop[1];
+ if(i===0&&size&&size!=='dword')throw 'EAX 是 32 位，显式内存宽度应为 DWORD。';
+ if(i===1&&size)throw '本题的 LEA 直接写方括号就够了，请去掉大小限定。';
+ if(i===2){
+  if(!size)throw '立即数没有指定写入宽度。请在方括号前加上 DWORD PTR。';
+  if(size!=='dword')throw '要覆盖完整四字节。旧值若为 0x12345678，只写低字节会留下 0x12345663。';
+  if(!/^(?:0x[0-9a-f]+|\d+)$/.test(r)||BigInt(r)!==99n)throw '请直接写入十进制 99 或十六进制 0x63。'
+ }
+ return addrExpr(memop[2])
+}
+const trials=[[4096n,2],[0x3010n,0],[0x4000n,3],[0x200000300n,1],[0x1123400n,2],[0x7010n,1]];
+const address=v=>'0x'+v.toString(16).toUpperCase();
+function judgeIt(i,line){
+ let f=parseAnswer(i,line);
+ for(const [n,[b,j]] of trials.entries()){
+   let actual=f(b,BigInt(j)),goal=b+4n*BigInt(j);
+   if(actual!==goal)return {b,j,actual,goal,ok:false,n}
+ }
+ return {b:4096n,j:2,actual:4104n,goal:4104n,n:6,ok:true}
+}
+function writeTask(i){
+ const job=tasks[i];modal='edit';$('modal').classList.add('open');
+ $('inside').innerHTML='<h2>'+job.title+'</h2><div id="work"><div id="taskdesc">'+job.goal+'</div><div id="workgrid"><section><div class="wlabel">写一条指令　·　Intel 语法</div><textarea spellcheck="false" id="srcinput" maxlength="146" placeholder="写入一条指令，使用英文逗号" aria-label="编辑指令"></textarea><div class="actions"><button id="judge">检查结果</button><button id="hint">看提示</button><button id="clear">清空</button></div></section><section><div class="wlabel">数组元素各占 4 字节</div><div id="history"></div></section></div><div id="verdict" role="status"></div><div class="instructions">本题只检查 MOV、LEA 和 RBX、RCX 寻址。用十进制或 0x 前缀，显式宽度用 DWORD PTR。Esc 返回。</div></div>';
+ const field=$('srcinput');field.value=drafts[i];
+ function paint(d={b:4096n,j:2,goal:4104n}){
+  let vals=[['基址 RBX',address(d.b)],['下标 RCX',d.j],['目标地址',address(d.goal)],['实际地址',d.actual===undefined?'等待检查':address(d.actual)]];
+  if(d.ok)vals.push([job.result,['30','0x1008','63 00 00 00'][i]]);
+  $('history').innerHTML=vals.map(([l,v],j)=>'<div class="snap '+(j===2?'target':j===4?'last':'')+'"><small>'+l+'</small>'+v+'</div>').join('')
+ }
+ const say=(t,cls='blue')=>{$('verdict').textContent=t;$('verdict').className=cls};
+ field.oninput=()=>{drafts[i]=field.value;paint();say('会用六组基址和下标复测。请保留随下标变化的寻址方式。')};
+ $('hint').onclick=()=>say(job.cue);
+ $('clear').onclick=()=>{field.value='';field.oninput();field.focus()};
+ $('judge').onclick=()=>{try{const d=judgeIt(i,field.value);paint(d);
+ if(d.ok)say('通过 6 组输入。'+job.ok,'good');
+ else say('第 '+(d.n+1)+' 组地址不符。目标偏移 '+d.j*4+' 字节，实际偏移 '+String(d.actual-d.b)+' 字节。'+(d.n?'不要把数组下标写死。':'检查比例和位移。'),'bad')
+ }catch(e){paint();say(String(e),'bad')}};
+ field.oninput();field.focus()
+}
+function sourceBox(doc=false){
+ modal='edit';$('modal').classList.add('open');
+ const link='https://learn.microsoft.com/zh-cn/visualstudio/debugger/';
+ if(doc){
+  $('inside').innerHTML='<h2>在断点处停住，再打开窗口</h2>'+[
+   ['准备','Visual Studio Installer → 修改 → 使用 C++ 的桌面开发'],
+   ['项目','新建 C++ 控制台应用，选择 Debug 和 x64，替换默认 .cpp。'],
+   ['断点','在第 5 行按 F9，F5 开始调试。空心断点请检查是否生成了当前项目。'],
+   ['内存','调试 → 窗口 → 内存 → 内存 1。地址输入 &amp;score[0]，每项显示一字节。'],
+   ['反汇编','调试 → 窗口 → 反汇编。对照源代码，右键显示代码字节。'],
+   ['寄存器','调试 → 窗口 → 寄存器。焦点留在反汇编窗口，按 F10 观察一条指令。'],
+   ['找不到菜单','工具 → 选项 → 调试 → 常规 → 启用地址级调试。']
+  ].map(([t,s])=>'<div class="instructions"><strong style="color:'+B+'">'+t+'</strong>　'+s+'</div>').join('')+'<div class="instructions">微软文档　'+[['memory-windows','内存'],['how-to-use-the-disassembly-window','反汇编'],['how-to-use-the-registers-window','寄存器']].map(([s,n])=>'<a href="'+link+s+'?view=visualstudio" target="_blank" rel="noopener noreferrer">'+n+' ↗</a>').join('　　　')+'</div><div class="instructions">Esc 返回课件</div>';return
+ }
+ $('inside').innerHTML='<h2>整段复制到 .cpp　·　Ctrl + C 复制，Esc 返回</h2><textarea readonly id="copyfield" aria-label="完整 C++ 代码"></textarea>';
+ $('copyfield').value=cpp.join('\n');$('copyfield').select()
+}
+async function clickAction(a){
+ if(a.startsWith('task')){writeTask(+a.slice(4));return}
+ if(a==='step'){if(s<4)next();return}
+ if(a==='reset'){show(p);return}
+ if(a==='docs'||a==='src'){sourceBox(a==='docs');return}
+ if(a==='copy'){try{await navigator.clipboard.writeText(cpp.join('\n'));let l=stage.querySelector('[data-act="copy"] text');if(l)l.textContent='已复制 ✓'}catch{sourceBox()}return}
+ let cycle=(v,seq)=>seq[(seq.indexOf(v)+1)%seq.length];
+ if(a==='idx')idx=cycle(idx,[0,1,2,3,4]);else if(a==='scale')scale=cycle(scale,[1,2,4,8]);else if(a==='disp')disp=cycle(disp,[0,1,4,-4]);else return;
+ show(labPage,3)
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const storage='asm03.xiaokeai233.memory.v1';
+function size(){deck.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'}
+size();window.addEventListener('resize',size);
+sections.forEach((name,j)=>{
+ let a=pages.map((o,i)=>i).filter(i=>i>0&&pages[i].sec===j),c=colors[j];
+ $('top').insertAdjacentHTML('beforeend','<div class="sec" style="flex:'+Math.max(4,a.length)+';--light:'+c[0]+';--mid:'+c[1]+';--deep:'+c[2]+'"><button class="label" data-go="'+a[0]+'">'+name+'</button><div class="track">'+a.map(i=>'<button data-go="'+i+'" aria-label="'+pages[i].t+'" title="'+pages[i].t+'"></button>').join('')+'</div></div>')
+});
+function show(pageNo,step=0,play=false){
+ const oldPage=p,oldStep=s;
+ if(pageNo===labPage&&step<3)resetLab();p=Math.min(pages.length-1,Math.max(0,pageNo));const o=pages[p];s=Math.min(o.caps.length-1,Math.max(0,step));
+ anim=play&&!reduce.matches&&p===oldPage&&s===oldStep+1;
+ deck.classList.toggle('cover',!p);out='';transfers=[];flights=[];
+ if(p){
+ $('title').textContent=o.t;$('sub').textContent=o.sub;
+ const fills=new Map([...stage.querySelectorAll('rect,circle')].map(n=>[[n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'),n.getAttribute('fill')]));
+ const old=new Map([...stage.querySelectorAll('[data-k]')].map(n=>[n.dataset.k,n.dataset]));
+ o.draw(s);
+ stage.innerHTML=out;
+ stage.querySelectorAll('[data-act]').forEach(n=>{n.setAttribute('role','button');n.setAttribute('tabindex','0');n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();clickAction(n.dataset.act)}}});stage.setAttribute('aria-label',o.t+'，第 '+(s+1)+' 步');
+ $('caption').innerHTML='<span>'+(p===labPage&&s===3?labText():o.caps[s])+'</span>';
+ if(anim){
+ stage.querySelectorAll('.reading').forEach(g=>g.animate([{transform:'translateY(6px)'},{transform:'translateY(0px)'}],{duration:pace.reading,easing:'ease-in-out'}));
+ stage.querySelectorAll('rect,circle').forEach(n=>{let color=fills.get([n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'));if(color&&color!==n.getAttribute('fill'))n.animate([{fill:color},{fill:n.getAttribute('fill')}],{duration:pace.fill,easing:'ease-in-out'})});
+ const settings={duration:pace.pointer,easing:'cubic-bezier(.32,.12,.38,1)',fill:'both'};
+ stage.querySelectorAll('[data-k]').forEach(n=>{let d=old.get(n.dataset.k);if(d)n.animate([{transform:'translate('+d.x+'px,'+d.y+'px)'},{transform:'translate('+n.dataset.x+'px,'+n.dataset.y+'px)'}],settings)});
+ runFlights();
+ traceTransfers();
+ }
+ $('top').querySelectorAll('.sec').forEach((el,j)=>el.classList.toggle('active',j===o.sec));
+ $('top').querySelectorAll('.track button').forEach(el=>{let i=+el.dataset.go;el.className=i<p?'done':i===p?'here':''});
+ $('dots').innerHTML=o.caps.map((_,i)=>'<i class="'+(i<=s?'yes':'')+'"></i>').join('');
+ $('pageNo').textContent=pad(p+1)+' / '+pages.length;
+ }else{stage.innerHTML=''}
+ try{localStorage.setItem(storage,JSON.stringify([p,s,idx,scale,disp]))}catch{}
+}
+function next(){if(s<pages[p].caps.length-1)show(p,s+1,true);else if(p<pages.length-1)show(p+1)}
+function prev(){if(p===labPage&&s===3)resetLab();if(s>0)show(p,s-1);else if(p>0)show(p-1,pages[p-1].caps.length-1)}
+function overlay(type=''){
+ modal=type;$('modal').classList.toggle('open',!!type);if(!type){$('inside').replaceChildren();return;}
+ $('inside').innerHTML=type==='o'?'<h2>页面总览</h2><div class="grid" style="grid-template-rows:repeat('+Math.ceil(pages.length/2)+', 32px)">'+pages.map((o,j)=>'<button class="'+(p===j?'sel':'')+'" data-go="'+j+'"><b>'+pad(j+1)+'</b>'+o.t+'</button>').join('')+'</div>':'<h2>演示快捷键</h2>'+[['空格  →  ↓  PageDown','下一步，也可以单击画面'],['←  ↑  PageUp','上一步，或点击画面最左侧'],['R','本页从头演示，隐藏参考答案'],['O  /  Esc','页面总览 / 关闭面板'],['F','进入或退出全屏'],['B  /  .','黑屏或恢复'],['Home  /  End','封面 / 末页'],['H  /  ?','显示或关闭快捷键']].map(a=>'<div class="shortcut"><b>'+a[0]+'</b>'+a[1]+'</div>').join('')
+}
+function handle(key){
+ if($('black').classList.contains('on')){$('black').classList.remove('on');return}
+ if(modal){if(['escape','h','?','o'].includes(key))overlay();return}
+ if([' ','arrowright','arrowdown','pagedown','enter'].includes(key))next();
+ else if(['arrowleft','arrowup','pageup','backspace'].includes(key))prev();
+ else if(key==='r'){if(p===labPage)resetLab();show(p)}
+ else if(key==='o')overlay('o');
+ else if(key==='h'||key==='?')overlay('h');
+ else if(key==='home')show(0);
+ else if(key==='end')show(pages.length-1);
+ else if(key==='b'||key==='.')$('black').classList.add('on');
+ else if(key==='f'){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{})}
+}
+document.addEventListener('keydown',e=>{
+ if(modal==='edit'&&e.key!=='Escape')return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ let k=e.key.toLowerCase();
+ if(k==='enter'&&document.activeElement.tagName==='BUTTON')return;
+ if([' ','arrowright','arrowdown','arrowleft','arrowup','pageup','pagedown','home','end','enter','backspace','o','h','r','?','.','b','f','escape'].includes(k)){
+ e.preventDefault();if(!e.repeat)handle(k)}
+});
+document.addEventListener('click',e=>{
+ let el=e.target.closest('[data-go],[data-key],[data-act]');
+ if(el){el.blur?.();let d=el.dataset;
+ if(d.go!==undefined){overlay();show(+d.go)}
+ else if(d.key)handle(d.key);
+ else clickAction(d.act);
+
+ return}
+ if(modal)return;
+ if($('black').classList.contains('on'))return handle('b');
+ const b=deck.getBoundingClientRect();if(e.clientX<b.left+b.width*.08)prev();else next()
+});
+document.addEventListener('mousemove',()=>{clearTimeout(idle);document.body.classList.remove('idle');idle=setTimeout(()=>document.body.classList.add('idle'),2200)});
+document.addEventListener('contextmenu',e=>{e.preventDefault();if(modal)overlay();else prev()});
+let start=[0,0];
+try{const a=JSON.parse(localStorage.getItem(storage));if(Array.isArray(a)&&Number.isInteger(a[0])&&Number.isInteger(a[1])){start=a;if([0,1,2,3,4].includes(a[2])&&[1,2,4,8].includes(a[3])&&[0,1,4,-4].includes(a[4]))[idx,scale,disp]=a.slice(2)}}catch{}
+show(start[0],start[1]);
+</script></body></html>

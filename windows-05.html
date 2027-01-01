@@ -1,0 +1,1153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天搞懂 Windows 核心编程 · Day 05 · 用内核对象同步线程</title>
+<style>
+:root{
+  --ink:#242321;--muted:#696762;--faint:#9d9a93;--line:#D8D5CE;--rule:#242321;
+  --accent:#A43829;--tint:#F3E6E0;--ok:#3F6654;--cell:#F0EEE8;--bord:#AAA69C;--codebg:#F3F1EB;
+  --red:#A43829;--paper:#FBFAF7;
+  --sans:Arial,"Helvetica Neue","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,"Microsoft YaHei",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1c1c1c;color:var(--ink);font-family:var(--sans)}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#deck{width:1600px;height:900px;position:relative;flex:none;background:var(--paper);overflow:hidden;transform-origin:center center}
+.instant *,.instant *::before,.instant *::after{transition:none!important;animation:none!important}
+
+/* ---------- frame：仿 beamer 页眉页脚 ---------- */
+#top{position:absolute;left:60px;right:60px;top:0;height:62px;display:flex;align-items:flex-end;z-index:30;font-size:19px;color:var(--muted)}
+#top .day{font-weight:700}
+#top .secs{display:flex}
+#top .sec{display:none;font-weight:700}
+#top .sec.on{display:inline}
+#top .sec.on::before{content:"/";color:var(--accent);margin:0 14px}
+#foot{position:absolute;left:60px;right:60px;bottom:0;height:50px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:17px;color:var(--muted);z-index:30}
+#foot .tag{letter-spacing:1px}
+#foot .r{display:flex;justify-content:flex-end;align-items:center;gap:22px}
+#foot .pg{color:var(--ink);font-weight:700}
+#foot .dots{display:flex;gap:6px}
+.dot{width:12px;height:2px;background:var(--line);transition:background-color .2s}
+.dot.on{background:var(--muted)}
+#deck.is-cover #top,#deck.is-cover #foot{display:none}
+
+/* ---------- slide ---------- */
+.slide{position:absolute;inset:0;display:none;flex-direction:column;padding:78px 60px 60px}
+.slide.active{display:flex}
+.slide>h1{margin:0;font-size:48px;line-height:1.22;font-weight:700;flex:none}
+.slide>.sub{margin:10px 0 0;font-size:26px;line-height:1.4;color:var(--muted);flex:none}
+.bd{flex:1;min-height:0;position:relative;margin-top:28px;display:flex;flex-direction:column}
+
+/* ---------- step reveal ---------- */
+[data-s]{transition:opacity .35s ease,transform .35s ease,visibility .35s}
+[data-s].off{opacity:0;visibility:hidden}
+.bd [data-s].off:not(.bx):not(.lbl):not(tr){transform:translateY(10px)}
+svg [data-s].off{transform:none!important}
+
+/* ---------- stage：白底细框格子，只有“当前”用红色 ---------- */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:1fr 380px;gap:48px}
+.col{display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;flex:1;min-height:0}
+.bx{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1.5px solid var(--bord);background:#fff;color:var(--ink);font-size:28px;line-height:1.25;padding:4px 10px;white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),width .6s,background-color .3s,border-color .3s,color .3s,opacity .35s,transform .35s}
+.bx small{display:block;font-size:.72em;color:var(--muted);font-weight:400;margin-top:4px}
+.bx.cur small{color:var(--accent)}
+.mono{font-family:var(--mono)}
+.bx.cur{background:var(--tint);border-color:var(--accent);border-width:2.5px;color:var(--accent);font-weight:700}
+.bx.done{background:#fff;border-color:var(--ok);border-width:2px;color:var(--ok);font-weight:700}
+.bx.wait{background:#F5F3EE;border-color:var(--bord);color:var(--muted)}
+.bx.ghost{background:transparent;border-style:dashed;border-color:#cbc7be;color:#bdb9b0}
+.bx.ghost small{color:#bdb9b0}
+.bx.ink{border:2px solid var(--ink);font-weight:700}
+.bx.proc{align-items:flex-start;justify-content:flex-start;padding:8px 14px;font-size:24px;font-weight:700;background:transparent;border:1.5px solid var(--ink)}
+.bx.small{font-size:24px}
+.bx.xs{font-size:21px}
+.zone{position:absolute;z-index:0;background:var(--cell);font-size:21px;color:var(--muted);font-weight:700;padding:10px 16px;transition:opacity .35s}
+.lbl{position:absolute;z-index:2;font-size:23px;color:var(--muted);white-space:nowrap;
+  transition:left .6s cubic-bezier(.25,.8,.25,1),top .6s cubic-bezier(.25,.8,.25,1),opacity .35s,transform .35s}
+.lbl.red{color:var(--accent);font-weight:700}
+.lbl.green{color:var(--ok);font-weight:700}
+.lbl.ink{color:var(--ink)}
+.lbl.big{font-size:30px}
+.lbl.wrap{white-space:normal}
+.idx{position:absolute;font:19px var(--mono);color:var(--faint);text-align:center}
+svg.wires{position:absolute;z-index:1;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.w{stroke:#9a968d;stroke-width:2;fill:none}
+.w.red{stroke:var(--accent)}.w.green{stroke:var(--ok)}.w.dash{stroke-dasharray:8 8}.w.ink{stroke:var(--ink)}
+
+/* ---------- side note：“这一步” ---------- */
+.note{display:flex;flex-direction:column;min-height:0;padding-top:2px}
+.note .k,.pk{font-size:21px;color:var(--ink);font-weight:700;margin-bottom:10px}
+.stack{display:grid}
+.stack>*{grid-area:1/1}
+.nt{font-size:27px;line-height:1.6}
+.nt b{color:var(--accent)}
+.nt .g{color:var(--ok);font-weight:700}
+.side .nt{font-size:23px;line-height:1.55}
+.legend{margin-top:auto;font-size:19px;line-height:1.9;color:var(--muted)}
+.legend i{display:inline-block;width:16px;height:16px;vertical-align:-2px;margin:0 6px 0 0;border:1.5px solid}
+.legend i+span{margin-right:16px}
+.legend .lc{background:var(--tint);border-color:var(--accent);border-width:2px}
+.legend .lw{background:#F5F3EE;border-color:var(--bord)}
+.legend .ld{background:#fff;border-color:var(--ok);border-width:2px}
+mark{background:none;color:var(--accent);font-weight:700;padding:0}
+mark.g{color:var(--ok)}
+code,.c{font-family:var(--mono);font-size:.9em}
+
+/* ---------- code：浅米色底，几乎单色 ---------- */
+.codebox{display:flex;flex-direction:column;min-height:0;--fs:24px}
+.tabs{display:flex;align-items:flex-end;gap:24px;padding:0 2px 8px;flex:none}
+.tab{font-size:19px;padding:0 0 4px;color:var(--ink);font-weight:700;border-bottom:2px solid var(--accent);font-family:var(--mono)}
+.tab.bad{border-bottom-color:var(--accent);color:var(--accent);font-family:var(--sans)}
+.tab.good{border-bottom-color:var(--ok);color:var(--ok);font-family:var(--sans)}
+.tabs .copy{all:unset;margin-left:auto;cursor:pointer;font-size:17px;color:var(--muted);padding:2px 10px 3px;border:1px solid var(--bord);background:#fff;font-family:var(--sans)}
+.tabs .copy:hover{color:var(--accent);border-color:var(--accent)}
+.tabs .copy.done{color:var(--ok);border-color:var(--ok)}
+.cl.gap .n{color:var(--faint);font-size:.8em}
+pre.code{margin:0;padding:12px 0 14px;font-family:var(--mono);font-size:var(--fs);line-height:1.6;overflow:hidden;flex:none;background:var(--codebg)}
+.cl{display:grid;grid-template-columns:2.4em 1fr;padding-right:18px;white-space:pre;transition:background-color .25s,opacity .25s,box-shadow .25s}
+.cl .n{color:#b3afa6;text-align:right;padding-right:.8em;font-size:.66em;align-self:center}
+.cl.hl{background:#E7E2D6;box-shadow:inset 4px 0 var(--accent)}
+.cl.hl.g{box-shadow:inset 4px 0 var(--ok)}
+pre.code.focus .cl:not(.hl){opacity:.35}
+.nonum .cl{grid-template-columns:.8em 1fr}.nonum .cl .n{visibility:hidden}
+.kw{color:var(--ink);font-weight:700}.ty{color:var(--ink)}.st{color:var(--ok)}.nu{color:var(--ink)}.cm{color:var(--muted);font-style:italic}.fn{color:var(--ink)}
+.codecol{display:flex;flex-direction:column;min-height:0;gap:16px}
+
+/* ---------- 运行面板：变量 + 控制台 ---------- */
+.run{display:grid;grid-template-columns:1fr 430px;gap:44px;flex:1;min-height:0}
+.side{display:flex;flex-direction:column;min-height:0;gap:6px}
+.pk{border-bottom:1px solid var(--ink);padding-bottom:6px;margin:12px 0 4px;font-size:19px}
+table.wt{width:100%;border-collapse:collapse;font:20px/1.35 var(--mono)}
+.wt td{padding:7px 0;border-bottom:1px solid var(--line);transition:color .3s}
+.wt td:first-child{color:var(--muted);width:40%}
+.wt td.v{font-weight:700}
+.wt tr{transition:opacity .35s}
+.con{font:20px/1.5 var(--mono);border:1.5px solid var(--bord);background:#fff;padding:10px 14px;white-space:pre;min-height:76px;color:var(--ink)}
+.conlbl{font-size:17px;color:var(--faint);margin-top:12px}
+.hot{color:var(--accent)!important}
+.bar{position:absolute;height:12px;background:var(--ink);z-index:2;transition:opacity .35s}
+.bar.dash{background:none;height:0;border-top:3px dashed var(--bord);margin-top:5px}
+.bar.red{background:var(--accent)}
+
+/* ---------- text ---------- */
+.rows{display:flex;flex-direction:column;margin:auto 0;border-top:1px solid var(--ink)}
+.row{display:grid;grid-template-columns:120px 1fr;align-items:baseline;gap:20px;padding:22px 4px;border-bottom:1px solid var(--line);transition:opacity .35s,transform .35s}
+.row .num{font:700 52px/1 var(--sans);color:#d2cec5;transition:color .3s}
+.row h3{margin:0;font-size:34px;line-height:1.3;font-weight:700}
+.row p{margin:8px 0 0;font-size:26px;line-height:1.5;color:var(--muted)}
+.row.now .num{color:var(--accent)}
+.row .tag{font-size:19px;color:var(--muted);font-weight:700;margin-bottom:4px}
+.para{font-size:28px;line-height:1.6}
+.note-line{font-size:26px;line-height:1.6;padding:12px 0 0;border-top:1px solid var(--line)}
+.note-line .lead{display:inline-block;min-width:5.2em;font-size:22px;color:var(--accent);font-weight:700}
+.note-line .lead.g{color:var(--ok)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.cols2>*{padding:4px 40px}
+.cols2>*:first-child{padding-left:0;border-right:1px solid var(--line)}
+.cols3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-top:1px solid var(--ink)}
+.cols3>*{padding:18px 30px 14px;border-right:1px solid var(--line)}
+.cols3>*:first-child{padding-left:4px}.cols3>*:last-child{border-right:0}
+.big-h{font-size:32px;font-weight:700;margin:0 0 8px;color:var(--accent)}
+.big-p{font-size:25px;line-height:1.55;margin:0}
+table.t{width:100%;border-collapse:collapse;font-size:27px}
+.t th{font-weight:700;color:var(--ink);font-size:21px;text-align:left;padding:11px 18px 11px 0;border-top:1.5px solid var(--ink);border-bottom:1px solid var(--ink)}
+.t td{padding:12px 18px 12px 0;border-bottom:1px solid var(--line);line-height:1.35;transition:color .3s}
+.t tr:last-child td{border-bottom:1.5px solid var(--ink)}
+.t td.mono{font-family:var(--mono);color:#4a4945}
+.t tr.nowr td{color:var(--accent);font-weight:700}
+.t .red{color:var(--accent);font-weight:700}
+.t .grn{color:var(--ok);font-weight:700}
+.bigline{font:34px/1.5 var(--mono);background:var(--codebg);padding:22px 28px;white-space:pre}
+.uline{border-bottom:4px solid transparent;transition:border-color .3s,color .3s}
+.uline.on{border-bottom-color:var(--accent);color:var(--accent)}
+/* 内核对象卡片 */
+.kcard{position:absolute;z-index:2;background:#fff;border:1.5px solid var(--ink);font-size:25px}
+.kcard .h{font-weight:700;text-align:center;padding:12px;border-bottom:1.5px solid var(--ink)}
+.kcard .r{padding:9px 18px;border-bottom:1px solid var(--line);transition:color .3s}
+.kcard .r:last-child{border-bottom:0}
+.kcard .r.m{color:var(--muted)}
+.kcard .r.red{color:var(--accent);font-weight:700}
+.kcard .sep{border-bottom:1.5px solid var(--ink)}
+/* VS 监视窗口仿制 */
+.vs{border:1.5px solid var(--bord);background:#fff;font-size:22px}
+.vs .ttl{padding:8px 14px;border-bottom:1px solid var(--bord);font-weight:700;color:var(--muted);font-size:19px}
+.vs table{width:100%;border-collapse:collapse}
+.vs td,.vs th{padding:9px 14px;border-bottom:1px solid var(--line);text-align:left;font-family:var(--mono);font-size:20px}
+.vs th{font-family:var(--sans);font-size:18px;color:var(--muted);font-weight:700}
+
+/* ---------- cover：大号红色期数 ---------- */
+.slide.cover{padding:0}
+.cv{position:absolute;inset:0;padding:66px 100px 56px;display:flex;flex-direction:column}
+.cv-kicker{color:var(--muted);font-size:21px;letter-spacing:1px}
+.cv-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center}
+.cv-day{font:700 200px/.9 var(--sans);color:var(--accent);letter-spacing:-6px}
+.cv-title{font-size:96px;line-height:1.08;margin:16px 0 10px;font-weight:700;letter-spacing:3px}
+.cv-eng{font-size:32px;color:var(--muted)}
+.cv-tag{font-size:30px;line-height:1.55;margin:44px 0 0}
+.cv-art svg{width:100%;height:auto}
+.cv-art text{font-family:var(--sans);font-size:26px;fill:var(--ink)}
+.cv-art .draw{stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.cv-art .pop{opacity:0;animation:pop .5s ease forwards}
+@keyframes pop{to{opacity:1}}
+.cv-foot{display:flex;justify-content:space-between;font-size:19px;color:var(--muted)}
+
+/* ---------- course map ---------- */
+.map{display:grid;grid-template-columns:repeat(4,1fr);gap:40px;margin:auto 0}
+.stg .si{font-size:19px;color:var(--muted)}
+.stg h2{font-size:28px;margin:6px 0 6px;padding-bottom:12px;border-bottom:1px solid var(--ink)}
+.les{display:flex;align-items:baseline;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);font-size:23px;color:var(--muted)}
+.les .no{font:22px var(--mono);color:#b6b2a9;width:32px;flex:none}
+.les .st{margin-left:auto;font-size:17px;color:var(--faint);flex:none}
+.les.today{color:var(--accent);font-weight:700}
+.les.today .no,.les.today .st{color:var(--accent)}
+.legendline{font-size:20px;color:var(--muted);margin-top:22px}
+
+/* ---------- overlays ---------- */
+.overlay{position:absolute;inset:0;z-index:100;background:var(--paper);display:none;padding:50px 60px;overflow:auto}
+.overlay.show{display:block}
+.overlay h2{margin:0 0 22px;font-size:32px;padding-bottom:14px;border-bottom:1px solid var(--ink)}
+.ovgrid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:40px}
+.ovgrid button{all:unset;cursor:pointer;padding:10px 4px;font-size:20px;line-height:1.35;border-bottom:1px solid var(--line)}
+.ovgrid button b{color:var(--faint);margin-right:10px;font-family:var(--mono);font-weight:400}
+.ovgrid button.cur{color:var(--accent);font-weight:700}
+.ovgrid button:hover{background:var(--cell)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:14px 30px;font-size:26px;max-width:900px}
+.keys kbd{font:22px var(--mono);border-bottom:2px solid var(--ink);padding:0 4px;white-space:nowrap}
+#black{position:absolute;inset:0;background:#000;z-index:120;display:none}
+#black.show{display:block}
+</style>
+</head>
+<body>
+<div id="viewport"><main id="deck" aria-label="课堂演示">
+<div id="top"><span class="day">WCP / 05</span><span class="secs"></span></div>
+<div id="foot"><span>Windows 核心编程</span><span class="tag">KERNEL-OBJECT SYNC</span><span class="r"><span class="dots"></span><span class="pg"></span></span></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a968d"/></marker>
+<marker id="ahr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A43829"/></marker>
+<marker id="ahg" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3F6654"/></marker>
+<marker id="ahk" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#242321"/></marker>
+</defs></svg>
+
+<!-- ===================== 1 封面 ===================== -->
+<section class="slide cover" data-sec="0" data-title="封面">
+ <div class="cv">
+  <div class="cv-kicker">12天搞懂 Windows 核心编程　/　WINDOWS SYSTEM PROGRAMMING</div>
+  <div class="cv-grid">
+   <div>
+    <div class="cv-day">05</div>
+    <div class="cv-title" style="font-size:80px">用内核对象<br>同步线程</div>
+    <div class="cv-eng">Thread Sync with Kernel Objects</div>
+    <p class="cv-tag">不空转，安安静静地等；<br><mark>等到了，系统来叫你。</mark></p>
+   </div>
+   <div class="cv-art">
+    <svg viewBox="0 0 640 500">
+     <rect x="40" y="60" width="160" height="70" fill="#fff" stroke="#242321" stroke-width="2" class="pop" style="animation-delay:.1s"/>
+     <text x="120" y="104" text-anchor="middle" class="pop" style="animation-delay:.1s;font-size:22px">线程 A</text>
+     <text x="120" y="160" text-anchor="middle" fill="#696762" class="pop" style="animation-delay:.2s;font-size:19px">在等待，不占 CPU</text>
+     <rect x="250" y="200" width="140" height="140" rx="70" fill="#F3E6E0" stroke="#A43829" stroke-width="3" class="pop" style="animation-delay:.5s"/>
+     <text x="320" y="278" text-anchor="middle" fill="#A43829" class="pop" style="animation-delay:.5s;font-size:24px;font-weight:700">事件</text>
+     <rect x="440" y="60" width="160" height="70" fill="#fff" stroke="#242321" stroke-width="2" class="pop" style="animation-delay:.3s"/>
+     <text x="520" y="104" text-anchor="middle" class="pop" style="animation-delay:.3s;font-size:22px">线程 B</text>
+     <path d="M520,132 C520,200 450,250 394,262" stroke="#A43829" stroke-width="2.5" fill="none" marker-end="url(#ahr)" class="draw" style="animation-delay:.8s"/>
+     <text x="560" y="220" fill="#A43829" class="pop" style="animation-delay:1s;font-size:20px">SetEvent</text>
+     <path d="M250,262 C180,250 120,200 120,172" stroke="#242321" stroke-width="2" fill="none" marker-end="url(#ahk)" class="draw" style="animation-delay:1.2s"/>
+     <text x="40" y="240" class="pop" style="animation-delay:1.3s;font-size:20px">叫醒 A</text>
+     <rect x="60" y="390" width="520" height="70" fill="#F0EEE8" class="pop" style="animation-delay:1.5s"/>
+     <text x="320" y="433" text-anchor="middle" class="pop" style="animation-delay:1.5s;font-size:21px">事件 · 信号量 · 互斥量 · 可等待计时器</text>
+    </svg>
+   </div>
+  </div>
+  <div class="cv-foot"><span>EPISODE 05 / 参考书《Windows核心编程》第 9 章 · Windows 10/11 · Visual Studio 2022 · x64</span><span>WCP SERIES</span></div>
+ </div>
+</section>
+
+<!-- ===================== 2 课程地图 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>第 5 天：用内核对象同步线程</h1>
+ <div class="sub">今天回答：一个线程怎样安静地等另一个线程？跨进程怎么同步？</div>
+ <div class="bd"><div class="map" data-map="0"></div><div class="legendline">红色：今天　　灰色带“已学”：学过的</div>
+  <div class="note-line" style="margin-top:26px" data-s="1"><span class="lead">接着用</span>Day 04 讲了：等的线程要进入“等待”状态，不能空转。今天就讲怎么让它等、谁来叫醒它。</div>
+ </div>
+</section>
+
+<!-- ===================== 3 两种同步 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>Day 04 的工具，还缺什么？</h1>
+ <div class="sub">Interlocked 和关键段很快，但有三件事做不到</div>
+ <div class="bd">
+  <table class="t">
+   <tr><th style="width:44%">想做的事</th><th>Day 04 的工具</th><th style="width:22%">今天的内核对象</th></tr>
+   <tr><td>等另一个线程“干完”或者“准备好”</td><td>只能轮询，空转</td><td>能，等的时候不占 CPU</td></tr>
+   <tr data-c="1:nowr;2:"><td>两个<b>进程</b>之间同步</td><td>关键段只在一个进程里有用</td><td>能，靠名字共享</td></tr>
+   <tr data-c="2:nowr"><td>等一会儿等不到就放弃（超时）</td><td>EnterCriticalSection 不能设超时</td><td>能</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:26px" data-s="2"><span class="lead g">代价</span>内核对象每次都要从用户态进内核，比关键段慢。所以：同一进程里只是保护数据，还是用 Day 04 的工具。</div>
+ </div>
+</section>
+
+<!-- ===================== 4 已通知/未通知 ===================== -->
+<section class="slide" data-sec="1">
+ <h1>每个内核对象都有一盏“灯”：通知 / 未通知</h1>
+ <div class="sub">等待函数的意思是：“灯亮之前，让我睡着”</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:420px">
+   <div class="bx" style="left:0;top:40px;width:320px;height:120px" data-c="0:wait;2:done">线程对象<small data-t='{"0":"线程还在跑：未通知","2":"线程结束了：已通知"}'></small></div>
+   <div class="bx small" style="left:440px;top:40px;width:340px;height:120px" data-s="1" data-c="1:wait;2:cur" data-t='{"1":"主线程<small>WaitForSingleObject：等待中，不占 CPU</small>","2":"主线程<small>灯亮了：被叫醒，接着往下跑</small>"}'></div>
+   <svg class="wires"><line class="w ink" x1="436" y1="100" x2="324" y2="100" marker-end="url(#ahk)" data-s="1"/></svg>
+   <div class="lbl wrap" style="left:860px;top:40px;width:620px;font-size:22px" data-s="1">Day 02、03 的 WaitForSingleObject(hProcess, INFINITE)，其实就是在等这盏灯。</div>
+   <div class="kcard" style="left:0;top:220px;width:1480px" data-s="3">
+    <div class="h">什么时候“亮”？每种对象规则不同</div>
+    <div class="r">进程、线程：结束了就亮，以后一直亮</div>
+    <div class="r m">今天的四种：事件、信号量、互斥量、可等待计时器，规则由你来控制</div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 5 WaitForSingleObject ===================== -->
+<section class="slide" data-sec="2">
+ <h1>等待函数：WaitForSingleObject</h1>
+ <div class="sub">两个参数：等谁、最多等多久</div>
+ <div class="bd">
+  <div class="note-line" style="font-size:27px;margin-bottom:20px"><span class="lead">写法</span><span class="mono">DWORD r = WaitForSingleObject(句柄, 毫秒数);</span>　毫秒数写 INFINITE 就是一直等。</div>
+  <table class="t" data-s="1">
+   <tr><th style="width:34%">返回值 r</th><th>意思</th></tr>
+   <tr><td class="mono">WAIT_OBJECT_0</td><td>等到了：对象“亮”了</td></tr>
+   <tr><td class="mono">WAIT_TIMEOUT</td><td>时间到了，对象还没亮</td></tr>
+   <tr data-c="2:nowr"><td class="mono">WAIT_ABANDONED</td><td>只有互斥量才有：拥有它的线程没放就死了（后面讲）</td></tr>
+   <tr><td class="mono">WAIT_FAILED</td><td>出错了，比如句柄无效。用 GetLastError 看原因</td></tr>
+  </table>
+ </div>
+</section>
+
+<!-- ===================== 6 动手① ===================== -->
+<section class="slide" data-sec="2">
+ <h1>动手①：每 300 毫秒看一眼，干完了没有？</h1>
+ <div class="sub">wait_demo.cpp 第 11–22 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="wait1" data-hl="0:create;1:wait;2:to;3:ok" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 13–15 行：建一个线程，让它干 1000 毫秒的活（Work 里就是 Sleep）。</div>
+    <div class="nt" data-s="1-1">第 17 行：最多等 300 毫秒。<br>等的这 300 毫秒里，主线程在“等待”状态，不占 CPU。</div>
+    <div class="nt" data-s="2-2">第 19 行：300 毫秒到了，线程还没结束，返回 WAIT_TIMEOUT，打印 not yet。</div>
+    <div class="nt" data-s="3-3">第 18 行：第 4 次等的时候，线程结束了，返回 WAIT_OBJECT_0，打印 done。<br><span class="g">超时让你可以“等一会儿，顺便干点别的”。</span></div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出）</div>
+   <div class="con" style="font-size:17px" data-t='{"0":"","2":"not yet...\nnot yet...\nnot yet...","3":"not yet...\nnot yet...\nnot yet...\ndone!"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 7 动手② ===================== -->
+<section class="slide" data-sec="2">
+ <h1>动手②：等三个线程，谁先干完？</h1>
+ <div class="sub">wait_demo.cpp 第 24–36 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="wait2" data-hl="0:jobs,create;1:any;2:idx;3:all" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 25–29 行：三个线程，分别干 1500、500、1000 毫秒。</div>
+    <div class="nt" data-s="1-1">第 30 行：WaitForMultipleObjects 的第 3 个参数是 <b>FALSE</b>：任意一个亮了就返回。</div>
+    <div class="nt" data-s="2-2">第 31 行：返回值减去 WAIT_OBJECT_0，就是<b>哪一个</b>亮了：1 号，干 500 毫秒的那个。</div>
+    <div class="nt" data-s="3-3">第 32 行：第 3 个参数是 <b>TRUE</b>：全部亮了才返回。Day 03 用的就是这种。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出）</div>
+   <div class="con" style="font-size:17px" data-t='{"0":"done!","2":"done!\nfirst finished: thread 1","3":"done!\nfirst finished: thread 1\nall finished"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 8 等待的副作用 ===================== -->
+<section class="slide" data-sec="2">
+ <h1>注意：有些对象，等到了会“自动关灯”</h1>
+ <div class="sub">等待成功的副作用</div>
+ <div class="bd">
+  <table class="t" style="font-size:24px">
+   <tr><th style="width:30%">对象</th><th>等到以后，系统顺手做了什么</th></tr>
+   <tr><td>进程、线程</td><td>什么都不做，灯一直亮</td></tr>
+   <tr data-c="1:nowr;2:"><td>自动重置事件</td><td>把灯关掉：<b>只放一个</b>线程过去</td></tr>
+   <tr data-c="1:nowr;2:"><td>信号量</td><td>计数减 1</td></tr>
+   <tr data-c="1:nowr;2:"><td>互斥量</td><td>记下“现在归你了”</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:24px" data-s="2"><span class="lead g">而且</span>“检查灯亮”和“关灯”是一口气做完的，中间不会被别的线程插进来。这正是同步需要的。</div>
+ </div>
+</section>
+
+<!-- ===================== 9 事件两种 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>事件：最简单的“灯”，开关由你控制</h1>
+ <div class="sub">SetEvent 开灯，ResetEvent 关灯。两种：手动重置、自动重置</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:440px">
+   <div class="bx" style="left:0;top:30px;width:340px;height:100px" data-c="1:cur">手动重置事件<small>像大门：开了大家一起进</small></div>
+   <div class="bx small" style="left:420px;top:10px;width:200px;height:60px" data-c="1:done">线程 0</div>
+   <div class="bx small" style="left:640px;top:10px;width:200px;height:60px" data-c="1:done">线程 1</div>
+   <div class="bx small" style="left:860px;top:10px;width:200px;height:60px" data-c="1:done">线程 2</div>
+   <div class="lbl green" style="left:420px;top:90px" data-s="1">SetEvent 一次：三个全醒，灯一直亮，直到你 ResetEvent</div>
+   <div class="bx" style="left:0;top:220px;width:340px;height:100px" data-s="2" data-c="2:cur">自动重置事件<small>像地铁闸机：一次只放一个</small></div>
+   <div class="bx small" style="left:420px;top:200px;width:200px;height:60px" data-s="2" data-c="2:done">线程 0</div>
+   <div class="bx small" style="left:640px;top:200px;width:200px;height:60px" data-s="2" data-c="2:wait">线程 1</div>
+   <div class="bx small" style="left:860px;top:200px;width:200px;height:60px" data-s="2" data-c="2:wait">线程 2</div>
+   <div class="lbl red wrap" style="left:420px;top:280px;width:1000px" data-s="2">SetEvent 一次：只醒一个，灯马上自动关掉；另外两个接着等</div>
+  </div>
+  <div class="note-line" data-s="3"><span class="lead g">怎么选</span>“数据准备好了，大家都可以开始”用手动；“来一个任务，叫醒一个人去干”用自动。</div>
+ </div>
+</section>
+
+<!-- ===================== 10 事件 API ===================== -->
+<section class="slide" data-sec="3">
+ <h1>事件的四个函数</h1>
+ <div class="sub">建、开灯、关灯、用完关句柄</div>
+ <div class="bd">
+  <table class="t" style="font-size:24px">
+   <tr><th style="width:52%">写法</th><th>意思</th></tr>
+   <tr data-c="1:nowr"><td class="mono">CreateEventW(nullptr, 手动?, 一开始亮?, 名字)</td><td>建一个事件。名字写 nullptr 就是没名字</td></tr>
+   <tr><td class="mono">SetEvent(h)</td><td>开灯：变成“已通知”</td></tr>
+   <tr><td class="mono">ResetEvent(h)</td><td>关灯：变成“未通知”</td></tr>
+   <tr><td class="mono">CloseHandle(h)</td><td>用完了关句柄</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:24px" data-s="2"><span class="lead">参数</span>CreateEventW 第 2 个参数：TRUE 手动重置，FALSE 自动重置；第 3 个参数：TRUE 一开始就亮，FALSE 一开始不亮。</div>
+ </div>
+</section>
+
+<!-- ===================== 11 动手③ ===================== -->
+<section class="slide" data-sec="3">
+ <h1>动手③：三个线程等同一个事件</h1>
+ <div class="sub">event_demo.cpp 第 5–13 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="evworker" data-hl="0:ev;1:wait;2:print" style="--fs:20px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 5 行：一个全局的事件句柄，三个线程都用它。</div>
+    <div class="nt" data-s="1-1">第 9 行：等这个事件，最多等 2 秒。</div>
+    <div class="nt" data-s="2-2">第 10–11 行：等到了打印 woke up；2 秒还没等到，打印 timed out。</div>
+   </div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 12 动手④ ===================== -->
+<section class="slide" data-sec="3">
+ <h1>动手④：只 SetEvent 一次，醒几个？</h1>
+ <div class="sub">event_demo.cpp 第 15–35 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="evrun" data-hl="0:create;1:threads,sleep,set;2:man;3:auto" style="--fs:16px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 19 行：建事件。第 2 个参数是 manual，由调用的人决定；第 3 个参数 FALSE：一开始不亮。</div>
+    <div class="nt" data-s="1-1">第 20–23 行：建三个线程，它们都去等。<br>第 24 行：等半秒，让它们都等上。<br>第 25 行：<b>只开一次灯</b>。</div>
+    <div class="nt" data-s="2-2">第 32 行：手动重置。运行：三个线程<b>全醒了</b>。顺序每次可能不同。</div>
+    <div class="nt" data-s="3-3">第 33 行：自动重置。只醒了<b>一个</b>，另外两个等满 2 秒，超时。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出）</div>
+   <div class="con" style="font-size:15px;min-height:230px" data-t='{"0":"","2":"manual-reset event:\n  worker 0: woke up\n  worker 2: woke up\n  worker 1: woke up","3":"manual-reset event:\n  worker 0: woke up\n  worker 2: woke up\n  worker 1: woke up\nauto-reset event:\n  worker 1: woke up\n  worker 0: timed out\n  worker 2: timed out"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 13 事件小结 ===================== -->
+<section class="slide" data-sec="3">
+ <h1>小结：事件</h1>
+ <div class="sub">一个线程说“好了”，别的线程就不用空转</div>
+ <div class="bd">
+  <div class="rows" style="margin:0">
+   <div class="row"><div class="num" style="color:var(--accent)">01</div><div><h3>Day 04 那个 while (!g_fDone) 空转，换成等一个事件</h3><p>干活的线程干完了 SetEvent；等的线程 WaitForSingleObject，等的时候不占 CPU。</p></div></div>
+   <div class="row" data-s="1"><div class="num" style="color:var(--accent)">02</div><div><h3>手动重置：叫醒所有人；自动重置：只叫醒一个</h3><p>自动重置事件等到以后会自己关灯，不用再 ResetEvent。</p></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 14 信号量 ===================== -->
+<section class="slide" data-sec="4">
+ <h1>信号量：一个停车场，只有 3 个车位</h1>
+ <div class="sub">信号量里有一个计数：还剩几个名额</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:420px">
+   <div class="kcard" style="left:0;top:20px;width:420px">
+    <div class="h">信号量</div>
+    <div class="r" data-c="1:red;2:red;3:red;4:" data-t='{"0":"计数：3（最多 3）","1":"计数：0","2":"计数：0","3":"计数：1","4":"计数：0"}'></div>
+    <div class="r" data-c="1:red;3:;4:red" data-t='{"0":"灯：亮（计数大于 0）","1":"灯：灭（计数等于 0）","3":"灯：亮","4":"灯：灭"}'></div>
+   </div>
+   <div class="bx small" style="left:520px;top:10px;width:200px;height:60px" data-s="1" data-c="1:cur;3:ghost">任务 0</div>
+   <div class="bx small" style="left:740px;top:10px;width:200px;height:60px" data-s="1" data-c="1:cur">任务 1</div>
+   <div class="bx small" style="left:960px;top:10px;width:200px;height:60px" data-s="1" data-c="1:cur">任务 2</div>
+   <div class="lbl" style="left:1190px;top:24px" data-s="1">三个进去了</div>
+   <div class="bx small" style="left:520px;top:140px;width:200px;height:60px" data-s="2" data-c="2:wait;4:cur">任务 3</div>
+   <div class="bx small" style="left:740px;top:140px;width:200px;height:60px" data-s="2" data-c="2:wait">任务 4</div>
+   <div class="lbl red" style="left:970px;top:154px" data-s="2">没名额：等待</div>
+   <div class="lbl wrap" style="left:520px;top:260px;width:900px" data-s="3">任务 0 干完，ReleaseSemaphore：还回一个名额，计数 0 → 1。</div>
+   <div class="lbl wrap" style="left:520px;top:330px;width:900px" data-s="4">任务 3 等到了，进去，计数又变成 0。任务 4 接着等。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 15 信号量 API ===================== -->
+<section class="slide" data-sec="4">
+ <h1>信号量的两个函数</h1>
+ <div class="sub">拿名额用等待函数，还名额用 ReleaseSemaphore</div>
+ <div class="bd">
+  <table class="t" style="font-size:24px">
+   <tr><th style="width:56%">写法</th><th>意思</th></tr>
+   <tr data-c="1:nowr"><td class="mono">CreateSemaphoreW(nullptr, 现在几个, 最多几个, 名字)</td><td>建一个信号量</td></tr>
+   <tr><td class="mono">WaitForSingleObject(h, …)</td><td>拿一个名额：计数大于 0 就减 1 进去；等于 0 就等</td></tr>
+   <tr data-c="2:nowr"><td class="mono">ReleaseSemaphore(h, 1, nullptr)</td><td>还一个名额：计数加 1。第 3 个参数能拿回原来的计数，不要就写 nullptr</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:24px" data-s="2"><span class="lead g">注意</span>计数不能超过“最多几个”。已经满了还 Release，函数会失败（错误码 298）。</div>
+ </div>
+</section>
+
+<!-- ===================== 16 动手⑤ ===================== -->
+<section class="slide" data-sec="4">
+ <h1>动手⑤：6 个下载任务，最多 3 个同时进行</h1>
+ <div class="sub">semaphore_demo.cpp 第 5–16 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="semdl" data-hl="0:sem;1:take;2:work;3:give" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 5 行：信号量句柄。第 6 行：开始的时刻，用来打印“过了多少毫秒”。</div>
+    <div class="nt" data-s="1-1">第 10 行：拿一个名额。没名额，就在这里等。</div>
+    <div class="nt" data-s="2-2">第 11–13 行：打印开始时间，假装下载 1 秒，打印完成时间。</div>
+    <div class="nt" data-s="3-3">第 14 行：还回名额，后面等着的任务就能进来了。</div>
+   </div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 17 动手⑥ ===================== -->
+<section class="slide" data-sec="4">
+ <h1>动手⑥：运行，看时间</h1>
+ <div class="sub">semaphore_demo.cpp 第 18–31 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="semmain" data-hl="0:create;1:six,wait;2:-;3:-" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 20 行：现在 3 个名额，最多 3 个。</div>
+    <div class="nt" data-s="1-1">第 24–26 行：一口气建 6 个任务；第 27 行等它们都结束。</div>
+    <div class="nt" data-s="2-2">运行：0 毫秒时，只有 3 个任务开始。</div>
+    <div class="nt" data-s="3-3">大约 1000 毫秒时，前 3 个完成，后 3 个才开始；2000 毫秒时全部完成。<br>任务的编号顺序每次可能不同。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出，节选）</div>
+   <div class="con" style="font-size:15px;min-height:250px" data-t='{"0":"","2":"    0 ms  task 0 start\n    0 ms  task 1 start\n    0 ms  task 2 start","3":"    0 ms  task 0 start\n    0 ms  task 1 start\n    0 ms  task 2 start\n 1000 ms  task 0 done\n 1000 ms  task 3 start\n …\n 2000 ms  task 5 done"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 18 互斥量 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>互斥量：内核里的“关键段”</h1>
+ <div class="sub">一次只让一个线程拿着，用完要还</div>
+ <div class="bd">
+  <table class="t" style="font-size:24px">
+   <tr><th style="width:26%"></th><th>关键段（Day 04）</th><th>互斥量（今天）</th></tr>
+   <tr><td>拿 / 放</td><td class="mono">Enter / LeaveCriticalSection</td><td class="mono">WaitForSingleObject / ReleaseMutex</td></tr>
+   <tr data-c="1:nowr;2:"><td>速度</td><td>快，大多不进内核</td><td>慢，每次都进内核</td></tr>
+   <tr data-c="2:nowr;3:"><td>跨进程</td><td>不能</td><td>能，起个名字就行</td></tr>
+   <tr data-c="3:nowr"><td>超时 / 拿的人死了</td><td>不能设超时；死了也不知道</td><td>能设超时；死了会告诉你（遗弃）</td></tr>
+  </table>
+ </div>
+</section>
+
+<!-- ===================== 19 拥有者 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>互斥量记着两件事：谁拿着，拿了几次</h1>
+ <div class="sub">拥有者线程 ID + 递归计数</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:400px">
+   <div class="kcard" style="left:0;top:20px;width:520px">
+    <div class="h">互斥量</div>
+    <div class="r" data-c="1:red;3:" data-t='{"0":"拥有者：没有（灯亮）","1":"拥有者：main（灯灭）","3":"拥有者：没有（灯亮）"}'></div>
+    <div class="r" data-c="1:red;2:red;3:" data-t='{"0":"递归计数：0","1":"递归计数：1","2":"递归计数：2","3":"递归计数：0"}'></div>
+   </div>
+   <div class="lbl wrap" style="left:620px;top:20px;width:860px" data-s="1">main 第一次 Wait：没人拥有，归 main，计数 1。</div>
+   <div class="lbl wrap" style="left:620px;top:110px;width:860px" data-s="2">main 再 Wait 一次：自己就是拥有者，<b>不会卡住</b>，计数变 2。</div>
+   <div class="lbl wrap" style="left:620px;top:200px;width:860px" data-s="3">Release 两次，计数回到 0，才真正放手，别的线程才能拿。</div>
+   <div class="lbl wrap red" style="left:620px;top:290px;width:860px" data-s="3">只有拥有者能 Release。别的线程 Release，函数失败。</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 20 动手⑦ ===================== -->
+<section class="slide" data-sec="5">
+ <h1>动手⑦：拿两次、放两次，再多放一次</h1>
+ <div class="sub">mutex_demo.cpp 第 13–27 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="mxrec" data-hl="0:create;1:take,print;2:rel;3:again" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 14 行：CreateMutexW，第 2 个参数 FALSE：一开始没人拥有。</div>
+    <div class="nt" data-s="1-1">第 18–19 行：同一个线程等两次，都马上成功，不会自己把自己卡死。</div>
+    <div class="nt" data-s="2-2">第 21–22 行：放两次。拿几次，就放几次。</div>
+    <div class="nt" data-s="3-3">第 25–27 行：main 已经不是拥有者了，再放：失败，错误码 288，意思是“你不是拥有者”。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出）</div>
+   <div class="con" style="font-size:15px" data-t='{"0":"","1":"main: got it twice","3":"main: got it twice\nmain: release again -> failed, error 288"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 21 遗弃 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>拿着互斥量的线程死了，怎么办？</h1>
+ <div class="sub">关键段做不到的事：互斥量会被“遗弃”</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:360px">
+   <div class="bx" style="left:0;top:40px;width:360px;height:110px" data-c="0:cur;1:ghost">careless 线程<small>拿到了互斥量……然后退出了</small></div>
+   <div class="bx" style="left:520px;top:40px;width:360px;height:110px" data-s="1" data-c="1:cur">系统<small>发现拥有者没了：把互斥量收回来</small></div>
+   <div class="bx" style="left:1040px;top:40px;width:420px;height:110px" data-s="2" data-c="2:cur">下一个等的线程<small>拿到了，但返回 WAIT_ABANDONED</small></div>
+   <svg class="wires"><line class="w ink" x1="362" y1="95" x2="516" y2="95" marker-end="url(#ahk)" data-s="1"/><line class="w ink" x1="882" y1="95" x2="1036" y2="95" marker-end="url(#ahk)" data-s="2"/></svg>
+   <div class="lbl wrap" style="left:1040px;top:180px;width:440px;font-size:21px" data-s="2">意思是：你拿到了，但上一个人可能改了一半就死了，数据<b>可能是坏的</b>。</div>
+  </div>
+  <div class="note-line" data-s="2"><span class="lead g">对比</span>关键段的拥有者死了，等的线程会一直等下去。</div>
+ </div>
+</section>
+
+<!-- ===================== 22 动手⑧ ===================== -->
+<section class="slide" data-sec="5">
+ <h1>动手⑧：故意不放，看看 WAIT_ABANDONED</h1>
+ <div class="sub">mutex_demo.cpp 第 5–11、29–38 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="mxab" data-hl="0:careless;1:noret;2:thr;3:wait,ab" style="--fs:18px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 7–11 行 Careless：等到互斥量，打印一句。</div>
+    <div class="nt" data-s="1-1">第 10 行：然后直接 return，<b>没有 ReleaseMutex</b>。这就是“粗心”。</div>
+    <div class="nt" data-s="2-2">第 30–33 行：建这个线程，等它结束。</div>
+    <div class="nt" data-s="3-3">第 34–36 行：main 再去拿：拿到了，但返回值是 WAIT_ABANDONED。<br>拿到了也要记得 Release（第 37 行）。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出，最后两行）</div>
+   <div class="con" style="font-size:14px" data-t='{"0":"","1":"careless: got it, exit without releasing","3":"careless: got it, exit without releasing\nmain: WAIT_ABANDONED, the data may be broken"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 23 名字跨进程 ===================== -->
+<section class="slide" data-sec="5">
+ <h1>起个名字，两个进程就能用同一个对象</h1>
+ <div class="sub">Day 02 讲过：内核对象可以按名字共享</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:400px">
+   <div class="bx proc" style="left:0;top:40px;width:400px;height:160px" data-c="1:cur;2:">第一个进程<small>CreateMutexW(…, L"WcpDay05_…")<br>名字没人用过：新建一个</small></div>
+   <div class="bx proc" style="left:1080px;top:40px;width:400px;height:160px" data-s="2" data-c="2:cur">第二个进程<small>CreateMutexW(…, 同一个名字)<br>已经有了：打开同一个</small></div>
+   <div class="bx mono" style="left:540px;top:260px;width:400px;height:100px" data-s="1">内核里的互斥量<small>"WcpDay05_SingleInstance"</small></div>
+   <svg class="wires"><path class="w ink" d="M200,202 C200,300 400,310 536,310" marker-end="url(#ahk)" data-s="1"/><path class="w red" d="M1280,202 C1280,300 1080,310 944,310" marker-end="url(#ahr)" data-s="2"/></svg>
+   <div class="lbl red wrap" style="left:1000px;top:230px;width:480px;font-size:21px" data-s="2">函数成功，但 GetLastError() 返回 ERROR_ALREADY_EXISTS</div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 24 动手⑨ ===================== -->
+<section class="slide" data-sec="5">
+ <h1>动手⑨：程序只许开一份</h1>
+ <div class="sub">single_instance.cpp 第 4–20 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="single" data-hl="0:create,fail;1:first;2:exists,bye;3:close" style="--fs:17px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 6 行：建一个有名字的互斥量。名字随便起，但要独特。</div>
+    <div class="nt" data-s="1-1">第 16–17 行：在 VS 里 Ctrl+F5 运行：是第一份，停在这里等你按回车。<b>先别按。</b></div>
+    <div class="nt" data-s="2-2">到项目的 x64\Debug 文件夹里，双击 exe 再开一份：第 11 行发现名字已存在，打印 Bye，退出。</div>
+    <div class="nt" data-s="3-3">回到第一份按回车，第 18 行关掉句柄，对象消失。再双击 exe：又是“第一份”了。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto" data-t='{"0":"控制台（预期输出）","2":"第二个窗口（预期输出）"}'></div>
+   <div class="con" style="font-size:15px" data-t='{"0":"","1":"I am the first copy. Press Enter to quit...","2":"Another copy is already running. Bye.","3":"I am the first copy. Press Enter to quit..."}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 25 计时器 ===================== -->
+<section class="slide" data-sec="6">
+ <h1>可等待计时器：到点了，灯自己亮</h1>
+ <div class="sub">闹钟：设好时间，到了就叫醒等它的线程</div>
+ <div class="bd">
+  <div class="stage" style="flex:none;height:330px">
+   <div class="lbl" style="left:0;top:220px">时间 →</div>
+   <div class="bar" style="left:100px;top:200px;width:1300px;height:2px;background:var(--bord)"></div>
+   <div class="bx small" style="left:80px;top:60px;width:200px;height:70px" data-c="0:cur;1:">Set<small>0 毫秒</small></div>
+   <div class="bx small" style="left:500px;top:60px;width:170px;height:70px" data-s="1" data-c="1:cur;2:">响<small>1000</small></div>
+   <div class="bx small" style="left:740px;top:60px;width:170px;height:70px" data-s="2">响<small>1500</small></div>
+   <div class="bx small" style="left:980px;top:60px;width:170px;height:70px" data-s="2">响<small>2000</small></div>
+   <div class="bx small" style="left:1220px;top:60px;width:170px;height:70px" data-s="2">……<small>2500</small></div>
+   <div class="lbl" style="left:300px;top:150px;font-size:20px" data-s="1">第一次：1 秒后</div>
+   <div class="lbl" style="left:740px;top:150px;font-size:20px" data-s="2">之后：每 500 毫秒一次</div>
+  </div>
+  <div class="note-line" data-s="2"><span class="lead">也分两种</span>手动重置：响了以后一直亮；自动重置：每次只叫醒一个，然后自己关灯。今天用自动重置。</div>
+ </div>
+</section>
+
+<!-- ===================== 26 动手⑩ ===================== -->
+<section class="slide" data-sec="6">
+ <h1>动手⑩：1 秒后响，之后每半秒响一次</h1>
+ <div class="sub">timer_demo.cpp 第 4–22 行</div>
+ <div class="bd"><div class="run">
+  <div class="codebox" data-code="timer" data-hl="0:create;1:due;2:set;3:wait,print;4:cancel" style="--fs:16px;align-self:start"></div>
+  <div class="side">
+   <div class="pk">这一步</div>
+   <div class="stack">
+    <div class="nt" data-s="0-0">第 6 行：建一个自动重置的计时器。刚建好，它还没开始计时。</div>
+    <div class="nt" data-s="1-1">第 9–10 行：第一次什么时候响。<b>负数</b>表示“从现在算起多久”，单位 100 纳秒。1 秒 = 10000000 个 100 纳秒。</div>
+    <div class="nt" data-s="2-2">第 12 行：SetWaitableTimer 开始计时。第 3 个参数 500：之后每 500 毫秒响一次；写 0 就只响一次。</div>
+    <div class="nt" data-s="3-3">第 16–17 行：等它响 5 次，每次打印时间。</div>
+    <div class="nt" data-s="4-4">第 19 行：CancelWaitableTimer 停下来，再关句柄。</div>
+   </div>
+   <div class="conlbl" style="margin-top:auto">控制台（预期输出，会差几毫秒）</div>
+   <div class="con" style="font-size:16px" data-t='{"0":"","3":"tick 1 at 1000 ms\ntick 2 at 1500 ms\ntick 3 at 2000 ms\ntick 4 at 2500 ms\ntick 5 at 3000 ms"}'></div>
+  </div>
+ </div></div>
+</section>
+
+<!-- ===================== 27 绝对时间 ===================== -->
+<section class="slide" data-sec="6">
+ <h1>时间参数：负数是“多久以后”，正数是“几点几分”</h1>
+ <div class="sub">due.QuadPart 的两种写法</div>
+ <div class="bd">
+  <table class="t" style="font-size:24px">
+   <tr><th style="width:36%">写法</th><th>意思</th></tr>
+   <tr data-c="1:nowr"><td class="mono">-10000000LL</td><td>从现在算起，1 秒以后（单位 100 纳秒）</td></tr>
+   <tr data-c="1:nowr"><td class="mono">-5LL * 60 * 10000000</td><td>5 分钟以后</td></tr>
+   <tr data-c="2:nowr"><td>正数（FILETIME）</td><td>某个绝对时刻，比如“明天早上 8 点”。要用 SystemTimeToFileTime 换算出来</td></tr>
+  </table>
+  <div class="note-line" style="margin-top:24px" data-s="2"><span class="lead">对比</span>Sleep 只能让<b>自己</b>睡；计时器是一个对象，可以几个线程一起等，还能和别的对象一起用 WaitForMultipleObjects 等。</div>
+ </div>
+</section>
+
+<!-- ===================== 28 总表 ===================== -->
+<section class="slide" data-sec="7">
+ <h1>一张表：四种对象，什么时候“亮”？</h1>
+ <div class="sub">等待成功以后又会怎样</div>
+ <div class="bd">
+  <table class="t" style="font-size:23px">
+   <tr><th style="width:18%">对象</th><th style="width:34%">什么时候亮</th><th>等到以后</th><th style="width:20%">典型用途</th></tr>
+   <tr data-c="1:nowr;2:"><td>事件</td><td>你 SetEvent</td><td>手动：一直亮；自动：关灯</td><td>“好了，开始吧”</td></tr>
+   <tr data-c="2:nowr;3:"><td>信号量</td><td>计数大于 0</td><td>计数减 1</td><td>最多 N 个同时</td></tr>
+   <tr data-c="3:nowr;4:"><td>互斥量</td><td>没人拥有</td><td>归你，用完 ReleaseMutex</td><td>跨进程保护数据</td></tr>
+   <tr data-c="4:nowr"><td>可等待计时器</td><td>时间到了</td><td>手动：一直亮；自动：关灯</td><td>定时干活</td></tr>
+  </table>
+ </div>
+</section>
+
+<!-- ===================== 29 怎么选 ===================== -->
+<section class="slide" data-sec="7">
+ <h1>同步工具怎么选？</h1>
+ <div class="sub">从快到慢，能用简单的就用简单的</div>
+ <div class="bd">
+  <div class="rows" style="margin:0">
+   <div class="row"><div class="num" style="color:var(--accent)">01</div><div><h3>只改一个变量 → Interlocked</h3></div></div>
+   <div class="row" data-s="1"><div class="num" style="color:var(--accent)">02</div><div><h3>同一个进程里保护一段代码 → 关键段 / SRWLock / std::mutex</h3></div></div>
+   <div class="row" data-s="2"><div class="num" style="color:var(--accent)">03</div><div><h3>等别人干完、限制同时的个数、定时 → 事件、信号量、计时器</h3></div></div>
+   <div class="row" data-s="3"><div class="num" style="color:var(--accent)">04</div><div><h3>跨进程，或者要超时、要知道“拥有者死了” → 互斥量</h3></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 30 小测 ===================== -->
+<section class="slide" data-sec="7">
+ <h1>三个现场问题，你来判断</h1>
+ <div class="sub">先暂停想一想，再看答案</div>
+ <div class="bd">
+  <div class="rows" style="margin:0">
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">01</div><div><h3 style="font-size:29px">主线程读完配置文件后，要让 5 个工作线程同时开始。用哪种事件？</h3><p data-s="1"><mark>手动重置事件。</mark>SetEvent 一次，5 个全醒。自动重置只会醒一个。</p></div></div>
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">02</div><div><h3 style="font-size:29px">数据库最多允许 10 个连接，有 50 个线程要用。怎么做？</h3><p data-s="2"><mark>信号量</mark>：CreateSemaphoreW(nullptr, 10, 10, nullptr)；用之前 Wait，用完 Release。</p></div></div>
+   <div class="row" style="grid-template-columns:90px 1fr"><div class="num" style="color:var(--accent)">03</div><div><h3 style="font-size:29px">WaitForSingleObject 等互斥量，返回了 WAIT_ABANDONED。拿到了吗？</h3><p data-s="3"><mark>拿到了</mark>，但上一个拥有者没放就死了，要检查数据；用完照样 ReleaseMutex。</p></div></div>
+  </div>
+ </div>
+</section>
+
+<!-- ===================== 31 预告 ===================== -->
+<section class="slide" data-sec="7">
+ <h1>下一天：Day 06 线程池、纤程与内存结构</h1>
+ <div class="sub">参考书第 11、12、13 章</div>
+ <div class="bd">
+  <div class="rows">
+   <div class="row"><div class="num" style="color:var(--accent)">01</div><div><h3>1000 个小任务，要建 1000 个线程吗？</h3><p>线程池：让系统帮你管线程</p></div></div>
+   <div class="row"><div class="num" style="color:var(--accent)">02</div><div><h3>每个进程都有 4 GB、甚至 128 TB 的地址空间？内存是怎么分的？</h3><p>进程的虚拟地址空间</p></div></div>
+  </div>
+ </div>
+</section>
+
+
+<script>
+/* 每行末尾的 ¦标签 用来标记“这一行属于哪一部分”，翻页时按标签高亮；标签不会显示出来。
+   file：代码框上方显示的文件名 / 标题。 */
+const CODE={
+/* file：代码框标题；full：复制按钮复制的完整程序（Day05_code 里的文件）；
+   start：第一行行号（与完整文件对齐）；单独一行 @N：中间省略，从第 N 行接着显示。 */
+wait1:{file:'wait_demo.cpp · 第 11–22 行',full:'wait_demo.cpp',start:11,cpp:String.raw`
+int wmain() {
+    // 第一部分：一个线程，每 300 毫秒看一眼
+    HANDLE h = (HANDLE)_beginthreadex(nullptr, 0, Work,¦create
+                                      (void*)(ULONG_PTR)1000, 0, nullptr);¦create
+    if (h == nullptr) return 1;¦create
+    for (;;) {
+        DWORD r = WaitForSingleObject(h, 300);   // 最多等 300 毫秒¦wait
+        if (r == WAIT_OBJECT_0) { printf("done!\n"); break; }¦ok
+        if (r == WAIT_TIMEOUT)  printf("not yet...\n");¦to
+        else { printf("wait failed: %lu\n", GetLastError()); break; }¦fail
+    }
+    CloseHandle(h);`},
+
+wait2:{file:'wait_demo.cpp · 第 24–36 行',full:'wait_demo.cpp',start:24,cpp:String.raw`
+    // 第二部分：三个线程，谁先干完？
+    DWORD  jobs[3] = { 1500, 500, 1000 };¦jobs
+    HANDLE hs[3];
+    for (int i = 0; i < 3; i++)¦create
+        hs[i] = (HANDLE)_beginthreadex(nullptr, 0, Work,¦create
+                                       (void*)(ULONG_PTR)jobs[i], 0, nullptr);¦create
+    DWORD r = WaitForMultipleObjects(3, hs, FALSE, INFINITE);  // 等任意一个¦any
+    printf("first finished: thread %lu\n", r - WAIT_OBJECT_0);¦idx
+    WaitForMultipleObjects(3, hs, TRUE, INFINITE);             // 等全部¦all
+    printf("all finished\n");
+    for (int i = 0; i < 3; i++) CloseHandle(hs[i]);
+    return 0;
+}`},
+
+evworker:{file:'event_demo.cpp · 第 5–13 行',full:'event_demo.cpp',start:5,cpp:String.raw`
+HANDLE g_hEvent;                            // 三个线程都等这个事件¦ev
+
+unsigned __stdcall Worker(void* p) {
+    int id = (int)(ULONG_PTR)p;
+    DWORD r = WaitForSingleObject(g_hEvent, 2000);   // 最多等 2 秒¦wait
+    if (r == WAIT_OBJECT_0) printf("  worker %d: woke up\n", id);¦print
+    else                    printf("  worker %d: timed out\n", id);¦print
+    return 0;
+}`},
+
+evrun:{file:'event_demo.cpp · 第 15–35 行',full:'event_demo.cpp',start:15,cpp:String.raw`
+void Run(BOOL manual) {
+    printf(manual ? "manual-reset event:\n" : "auto-reset event:\n");
+    // 第 2 个参数：TRUE 手动重置，FALSE 自动重置¦create
+    // 第 3 个参数：FALSE，一开始是“未通知”¦create
+    g_hEvent = CreateEventW(nullptr, manual, FALSE, nullptr);¦create
+    HANDLE h[3];¦threads
+    for (int i = 0; i < 3; i++)¦threads
+        h[i] = (HANDLE)_beginthreadex(nullptr, 0, Worker,¦threads
+                                      (void*)(ULONG_PTR)i, 0, nullptr);¦threads
+    Sleep(500);                             // 让三个线程都先等上¦sleep
+    SetEvent(g_hEvent);                     // 只通知一次¦set
+    WaitForMultipleObjects(3, h, TRUE, INFINITE);
+    for (int i = 0; i < 3; i++) CloseHandle(h[i]);
+    CloseHandle(g_hEvent);
+}
+
+int wmain() {
+    Run(TRUE);                              // 手动重置¦man
+    Run(FALSE);                             // 自动重置¦auto
+    return 0;
+}`},
+
+semdl:{file:'semaphore_demo.cpp · 第 5–16 行',full:'semaphore_demo.cpp',start:5,cpp:String.raw`
+HANDLE    g_hSem;                           // 信号量：最多 3 个名额¦sem
+ULONGLONG g_t0;                             // 开始的时刻
+
+unsigned __stdcall Download(void* p) {
+    int id = (int)(ULONG_PTR)p;
+    WaitForSingleObject(g_hSem, INFINITE);  // 拿一个名额（计数减 1）¦take
+    printf("%5llu ms  task %d start\n", GetTickCount64() - g_t0, id);¦work
+    Sleep(1000);                            // 假装下载了 1 秒¦work
+    printf("%5llu ms  task %d done\n", GetTickCount64() - g_t0, id);¦work
+    ReleaseSemaphore(g_hSem, 1, nullptr);   // 还回名额（计数加 1）¦give
+    return 0;
+}`},
+
+semmain:{file:'semaphore_demo.cpp · 第 18–31 行',full:'semaphore_demo.cpp',start:18,cpp:String.raw`
+int wmain() {
+    // 现在有 3 个名额，最多 3 个¦create
+    g_hSem = CreateSemaphoreW(nullptr, 3, 3, nullptr);¦create
+    if (g_hSem == nullptr) return 1;
+    g_t0 = GetTickCount64();
+    HANDLE h[6];
+    for (int i = 0; i < 6; i++)             // 6 个下载任务¦six
+        h[i] = (HANDLE)_beginthreadex(nullptr, 0, Download,¦six
+                                      (void*)(ULONG_PTR)i, 0, nullptr);¦six
+    WaitForMultipleObjects(6, h, TRUE, INFINITE);¦wait
+    for (int i = 0; i < 6; i++) CloseHandle(h[i]);
+    CloseHandle(g_hSem);
+    return 0;
+}`},
+
+mxrec:{file:'mutex_demo.cpp · 第 13–27 行',full:'mutex_demo.cpp',start:13,cpp:String.raw`
+int wmain() {
+    g_hMutex = CreateMutexW(nullptr, FALSE, nullptr);   // 一开始没人拥有¦create
+    if (g_hMutex == nullptr) return 1;
+
+    // ① 同一个线程可以重复拿：拿几次，就要放几次
+    WaitForSingleObject(g_hMutex, INFINITE);¦take
+    WaitForSingleObject(g_hMutex, INFINITE);¦take
+    printf("main: got it twice\n");¦print
+    ReleaseMutex(g_hMutex);¦rel
+    ReleaseMutex(g_hMutex);¦rel
+
+    // ② 现在 main 不是拥有者了，不能再放
+    BOOL ok = ReleaseMutex(g_hMutex);¦again
+    printf("main: release again -> %s, error %lu\n",¦again
+           ok ? "ok" : "failed", GetLastError());¦again`},
+
+mxab:{file:'mutex_demo.cpp · 第 5–11、29–38 行',full:'mutex_demo.cpp',start:5,cpp:String.raw`
+HANDLE g_hMutex;
+
+unsigned __stdcall Careless(void*) {¦careless
+    WaitForSingleObject(g_hMutex, INFINITE);    // 拿到互斥量¦careless
+    printf("careless: got it, exit without releasing\n");¦careless
+    return 0;                                   // 忘了 ReleaseMutex 就退出了¦careless,noret
+}¦careless
+@29
+    // ③ 拥有者没放就退出了：互斥量被“遗弃”
+    HANDLE h = (HANDLE)_beginthreadex(nullptr, 0, Careless, nullptr, 0, nullptr);¦thr
+    if (h == nullptr) return 1;¦thr
+    WaitForSingleObject(h, INFINITE);¦thr
+    CloseHandle(h);¦thr
+    DWORD r = WaitForSingleObject(g_hMutex, INFINITE);¦wait
+    if (r == WAIT_ABANDONED)¦ab
+        printf("main: WAIT_ABANDONED, the data may be broken\n");¦ab
+    ReleaseMutex(g_hMutex);
+    CloseHandle(g_hMutex);`},
+
+single:{file:'single_instance.cpp · 第 4–20 行',full:'single_instance.cpp',start:4,cpp:String.raw`
+int wmain() {
+    // 用一个有名字的互斥量，标记“已经有一份在运行了”
+    HANDLE hMutex = CreateMutexW(nullptr, FALSE, L"WcpDay05_SingleInstance");¦create
+    if (hMutex == nullptr) {¦fail
+        printf("CreateMutexW failed: %lu\n", GetLastError());¦fail
+        return 1;¦fail
+    }¦fail
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {   // 这个名字已经有人建过了¦exists
+        printf("Another copy is already running. Bye.\n");¦bye
+        CloseHandle(hMutex);¦bye
+        return 0;¦bye
+    }
+    printf("I am the first copy. Press Enter to quit...\n");¦first
+    getchar();                              // 停在这里，别急着退出¦first
+    CloseHandle(hMutex);                    // 最后一个句柄关了，它才消失¦close
+    return 0;
+}`},
+
+timer:{file:'timer_demo.cpp · 第 4–22 行',full:'timer_demo.cpp',start:4,cpp:String.raw`
+int wmain() {
+    // 第 2 个参数 FALSE：自动重置的计时器
+    HANDLE hTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);¦create
+    if (hTimer == nullptr) return 1;
+
+    LARGE_INTEGER due;¦due
+    due.QuadPart = -10000000LL;             // 负数：从现在算起；单位 100 纳秒，即 1 秒¦due
+    // 1 秒后第一次响，之后每 500 毫秒响一次¦set
+    SetWaitableTimer(hTimer, &due, 500, nullptr, nullptr, FALSE);¦set
+
+    ULONGLONG t0 = GetTickCount64();
+    for (int i = 1; i <= 5; i++) {
+        WaitForSingleObject(hTimer, INFINITE);   // 等它响¦wait
+        printf("tick %d at %llu ms\n", i, GetTickCount64() - t0);¦print
+    }
+    CancelWaitableTimer(hTimer);            // 停下计时器¦cancel
+    CloseHandle(hTimer);
+    return 0;
+}`}
+};
+/*FULL-BEGIN*/const FULL={
+"event_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003cprocess.h\u003e\n#include \u003ccstdio\u003e\n\nHANDLE g_hEvent;                            // 三个线程都等这个事件\n\nunsigned __stdcall Worker(void* p) {\n    int id = (int)(ULONG_PTR)p;\n    DWORD r = WaitForSingleObject(g_hEvent, 2000);   // 最多等 2 秒\n    if (r == WAIT_OBJECT_0) printf(\"  worker %d: woke up\\n\", id);\n    else                    printf(\"  worker %d: timed out\\n\", id);\n    return 0;\n}\n\nvoid Run(BOOL manual) {\n    printf(manual ? \"manual-reset event:\\n\" : \"auto-reset event:\\n\");\n    // 第 2 个参数：TRUE 手动重置，FALSE 自动重置\n    // 第 3 个参数：FALSE，一开始是“未通知”\n    g_hEvent = CreateEventW(nullptr, manual, FALSE, nullptr);\n    HANDLE h[3];\n    for (int i = 0; i \u003c 3; i++)\n        h[i] = (HANDLE)_beginthreadex(nullptr, 0, Worker,\n                                      (void*)(ULONG_PTR)i, 0, nullptr);\n    Sleep(500);                             // 让三个线程都先等上\n    SetEvent(g_hEvent);                     // 只通知一次\n    WaitForMultipleObjects(3, h, TRUE, INFINITE);\n    for (int i = 0; i \u003c 3; i++) CloseHandle(h[i]);\n    CloseHandle(g_hEvent);\n}\n\nint wmain() {\n    Run(TRUE);                              // 手动重置\n    Run(FALSE);                             // 自动重置\n    return 0;\n}\n",
+"mutex_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003cprocess.h\u003e\n#include \u003ccstdio\u003e\n\nHANDLE g_hMutex;\n\nunsigned __stdcall Careless(void*) {\n    WaitForSingleObject(g_hMutex, INFINITE);    // 拿到互斥量\n    printf(\"careless: got it, exit without releasing\\n\");\n    return 0;                                   // 忘了 ReleaseMutex 就退出了\n}\n\nint wmain() {\n    g_hMutex = CreateMutexW(nullptr, FALSE, nullptr);   // 一开始没人拥有\n    if (g_hMutex == nullptr) return 1;\n\n    // ① 同一个线程可以重复拿：拿几次，就要放几次\n    WaitForSingleObject(g_hMutex, INFINITE);\n    WaitForSingleObject(g_hMutex, INFINITE);\n    printf(\"main: got it twice\\n\");\n    ReleaseMutex(g_hMutex);\n    ReleaseMutex(g_hMutex);\n\n    // ② 现在 main 不是拥有者了，不能再放\n    BOOL ok = ReleaseMutex(g_hMutex);\n    printf(\"main: release again -\u003e %s, error %lu\\n\",\n           ok ? \"ok\" : \"failed\", GetLastError());\n\n    // ③ 拥有者没放就退出了：互斥量被“遗弃”\n    HANDLE h = (HANDLE)_beginthreadex(nullptr, 0, Careless, nullptr, 0, nullptr);\n    if (h == nullptr) return 1;\n    WaitForSingleObject(h, INFINITE);\n    CloseHandle(h);\n    DWORD r = WaitForSingleObject(g_hMutex, INFINITE);\n    if (r == WAIT_ABANDONED)\n        printf(\"main: WAIT_ABANDONED, the data may be broken\\n\");\n    ReleaseMutex(g_hMutex);\n    CloseHandle(g_hMutex);\n    return 0;\n}\n",
+"semaphore_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003cprocess.h\u003e\n#include \u003ccstdio\u003e\n\nHANDLE    g_hSem;                           // 信号量：最多 3 个名额\nULONGLONG g_t0;                             // 开始的时刻\n\nunsigned __stdcall Download(void* p) {\n    int id = (int)(ULONG_PTR)p;\n    WaitForSingleObject(g_hSem, INFINITE);  // 拿一个名额（计数减 1）\n    printf(\"%5llu ms  task %d start\\n\", GetTickCount64() - g_t0, id);\n    Sleep(1000);                            // 假装下载了 1 秒\n    printf(\"%5llu ms  task %d done\\n\", GetTickCount64() - g_t0, id);\n    ReleaseSemaphore(g_hSem, 1, nullptr);   // 还回名额（计数加 1）\n    return 0;\n}\n\nint wmain() {\n    // 现在有 3 个名额，最多 3 个\n    g_hSem = CreateSemaphoreW(nullptr, 3, 3, nullptr);\n    if (g_hSem == nullptr) return 1;\n    g_t0 = GetTickCount64();\n    HANDLE h[6];\n    for (int i = 0; i \u003c 6; i++)             // 6 个下载任务\n        h[i] = (HANDLE)_beginthreadex(nullptr, 0, Download,\n                                      (void*)(ULONG_PTR)i, 0, nullptr);\n    WaitForMultipleObjects(6, h, TRUE, INFINITE);\n    for (int i = 0; i \u003c 6; i++) CloseHandle(h[i]);\n    CloseHandle(g_hSem);\n    return 0;\n}\n",
+"single_instance.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n\nint wmain() {\n    // 用一个有名字的互斥量，标记“已经有一份在运行了”\n    HANDLE hMutex = CreateMutexW(nullptr, FALSE, L\"WcpDay05_SingleInstance\");\n    if (hMutex == nullptr) {\n        printf(\"CreateMutexW failed: %lu\\n\", GetLastError());\n        return 1;\n    }\n    if (GetLastError() == ERROR_ALREADY_EXISTS) {   // 这个名字已经有人建过了\n        printf(\"Another copy is already running. Bye.\\n\");\n        CloseHandle(hMutex);\n        return 0;\n    }\n    printf(\"I am the first copy. Press Enter to quit...\\n\");\n    getchar();                              // 停在这里，别急着退出\n    CloseHandle(hMutex);                    // 最后一个句柄关了，它才消失\n    return 0;\n}\n",
+"timer_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003ccstdio\u003e\n\nint wmain() {\n    // 第 2 个参数 FALSE：自动重置的计时器\n    HANDLE hTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);\n    if (hTimer == nullptr) return 1;\n\n    LARGE_INTEGER due;\n    due.QuadPart = -10000000LL;             // 负数：从现在算起；单位 100 纳秒，即 1 秒\n    // 1 秒后第一次响，之后每 500 毫秒响一次\n    SetWaitableTimer(hTimer, \u0026due, 500, nullptr, nullptr, FALSE);\n\n    ULONGLONG t0 = GetTickCount64();\n    for (int i = 1; i \u003c= 5; i++) {\n        WaitForSingleObject(hTimer, INFINITE);   // 等它响\n        printf(\"tick %d at %llu ms\\n\", i, GetTickCount64() - t0);\n    }\n    CancelWaitableTimer(hTimer);            // 停下计时器\n    CloseHandle(hTimer);\n    return 0;\n}\n",
+"wait_demo.cpp":"#include \u003cwindows.h\u003e\n#include \u003cprocess.h\u003e\n#include \u003ccstdio\u003e\n\nunsigned __stdcall Work(void* p) {\n    DWORD ms = (DWORD)(ULONG_PTR)p;         // 要干多少毫秒\n    Sleep(ms);                              // 假装在干活\n    return 0;\n}\n\nint wmain() {\n    // 第一部分：一个线程，每 300 毫秒看一眼\n    HANDLE h = (HANDLE)_beginthreadex(nullptr, 0, Work,\n                                      (void*)(ULONG_PTR)1000, 0, nullptr);\n    if (h == nullptr) return 1;\n    for (;;) {\n        DWORD r = WaitForSingleObject(h, 300);   // 最多等 300 毫秒\n        if (r == WAIT_OBJECT_0) { printf(\"done!\\n\"); break; }\n        if (r == WAIT_TIMEOUT)  printf(\"not yet...\\n\");\n        else { printf(\"wait failed: %lu\\n\", GetLastError()); break; }\n    }\n    CloseHandle(h);\n\n    // 第二部分：三个线程，谁先干完？\n    DWORD  jobs[3] = { 1500, 500, 1000 };\n    HANDLE hs[3];\n    for (int i = 0; i \u003c 3; i++)\n        hs[i] = (HANDLE)_beginthreadex(nullptr, 0, Work,\n                                       (void*)(ULONG_PTR)jobs[i], 0, nullptr);\n    DWORD r = WaitForMultipleObjects(3, hs, FALSE, INFINITE);  // 等任意一个\n    printf(\"first finished: thread %lu\\n\", r - WAIT_OBJECT_0);\n    WaitForMultipleObjects(3, hs, TRUE, INFINITE);             // 等全部\n    printf(\"all finished\\n\");\n    for (int i = 0; i \u003c 3; i++) CloseHandle(hs[i]);\n    return 0;\n}\n"
+};/*FULL-END*/
+</script>
+
+
+<div class="overlay" id="ov"><h2>全部页面（点击跳转，按 O 或 Esc 关闭）</h2><div class="ovgrid"></div></div>
+<div class="overlay" id="help"><h2>演示快捷键</h2><div class="keys">
+<kbd>→ / 空格 / PageDown / 单击</kbd><span>下一步（翻页笔的“下一页”也可以）</span>
+<kbd>← / PageUp</kbd><span>上一步</span>
+<kbd>R</kbd><span>本页动画从头重播</span>
+<kbd>O</kbd><span>页面总览，点击跳转</span>
+<kbd>F</kbd><span>全屏 / 退出全屏</span>
+<kbd>B 或 .</kbd><span>黑屏（再按一次恢复）</span>
+<kbd>Home / End</kbd><span>第一页 / 最后一页</span>
+<kbd>H 或 ?</kbd><span>打开 / 关闭这张说明</span>
+</div><p style="font-size:22px;color:#77736b;margin-top:30px">底部的短横线表示本页还剩几步动画；刷新页面会停在原来的位置。代码都是 C++，可在 Visual Studio 中直接编译（示例在 Day05_code 文件夹）。</p></div>
+<div id="black"></div>
+</main></div>
+<script>
+(function(){
+const deck=document.getElementById('deck');
+const slides=[...deck.querySelectorAll('.slide')];
+const SECS=['内核对象当信号','等待函数','事件','信号量','互斥量','可等待计时器','总结'];
+let page=0, step=0;
+
+/* ---------- course map ---------- */
+const MAP=[
+ [['阶段一','地基与进程',['程序员必读','进程','作业与线程'],1],
+  ['阶段二','让线程配合',['线程调度与用户方式同步','用内核对象同步','线程池、纤程、内存结构'],4],
+  ['阶段三','内存',['虚拟内存','线程栈与内存映射文件','堆与 DLL'],7],
+  ['阶段四','进阶与收尾',['TLS 与 DLL 注入','结构化异常处理','窗口与全系列总结'],10]]];
+const TODAY=5;
+deck.querySelectorAll('[data-map]').forEach(m=>{
+  m.innerHTML=MAP[+m.dataset.map].map(([si,h,ls,start])=>`<div class="stg"><div class="si">${si}</div><h2>${h}</h2>${
+    ls.map((t,i)=>{const no=start+i;const c=no<TODAY?'past':no===TODAY?'today':'';const st=no<TODAY?'已学':no===TODAY?'今天':'';
+      return `<div class="les ${c}"><span class="no">${String(no).padStart(2,'0')}</span><span>${t}</span><span class="st">${st}</span></div>`}).join('')}</div>`).join('');
+});
+
+/* ---------- code highlighting (C++) ---------- */
+const KW=new Set('return if else while for const auto using namespace class public private struct new this nullptr true false sizeof void int unsigned char long bool double'.split(' '));
+const TY=new Set('HANDLE DWORD BOOL LPWSTR wchar_t size_t std string wstring SECURITY_ATTRIBUTES'.split(' '));
+const MACRO=/^(TRUE|FALSE|NULL|INVALID_HANDLE_VALUE|[A-Z][A-Z0-9]*_[A-Z0-9_]+)$/;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src){
+  let out='',i=0;const n=src.length;let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if(rest.startsWith('//')){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(rest.startsWith('/*')){const j=rest.indexOf('*/');const k=j<0?rest.length:j+2;out+=`<span class="cm">${esc(rest.slice(0,k))}</span>`;i+=k;continue}
+    if((m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+[xX]?[0-9A-Fa-f]*L?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0];
+      if((w==='L')&&(src[i+1]==='"'||src[i+1]==="'")){let q=src[i+1],j=i+2;while(j<n&&src[j]!==q){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+      let cls='';if(KW.has(w))cls='kw';else if(TY.has(w))cls='ty';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+function buildCode(box){
+  const src=CODE[box.dataset.code];
+  if(!src){box.textContent='missing code: '+box.dataset.code;return}
+  const tabs=document.createElement('div');tabs.className='tabs';
+  tabs.innerHTML=`<span class="tab ${src.cls||''}">${src.file||'C++'}</span>`+
+    (src.full?`<button class="copy" data-full="${src.full}" title="复制 ${src.full} 的完整代码，粘贴进 Visual Studio 即可运行">复制完整程序</button>`:'');
+  box.append(tabs);
+  const pre=document.createElement('pre');pre.className='code';
+  const lines=src.cpp.replace(/^\n+/,'').replace(/\s+$/,'').split('\n');
+  if(lines.length===1&&!src.start)pre.classList.add('nonum');
+  let no=(src.start||1)-1;
+  pre.innerHTML=lines.map(ln=>{
+    const g=ln.match(/^@(\d+)\s*$/);
+    if(g){no=+g[1]-1;return `<div class="cl gap" data-tags=""><span class="n">⋮</span><span class="c"> </span></div>`}
+    no++;
+    const p=ln.indexOf('¦');const tags=p>=0?ln.slice(p+1).trim():'';const code=(p>=0?ln.slice(0,p):ln).replace(/\s+$/,'');
+    return `<div class="cl" data-tags="${tags}"><span class="n">${no}</span><span class="c">${hilite(code)||' '}</span></div>`}).join('');
+  box.append(pre);
+}
+function copyText(s){
+  const fallback=()=>{const ta=document.createElement('textarea');ta.value=s;ta.style.cssText='position:fixed;left:-9999px';document.body.append(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove()};
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(s).catch(fallback);return}}catch(e){}
+  fallback();
+}
+deck.addEventListener('click',e=>{
+  const b=e.target.closest('button.copy');if(!b)return;
+  e.stopPropagation();const s=FULL[b.dataset.full];
+  if(s){copyText(s.replace(/\n/g,'\r\n'));b.textContent='已复制：'+b.dataset.full;b.classList.add('done');
+    setTimeout(()=>{b.textContent='复制完整程序';b.classList.remove('done')},2200)}
+  b.blur();
+},true);
+
+/* ---------- step machinery ---------- */
+function parseMap(s){return s.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf(':');return [parseInt(x.slice(0,i),10),x.slice(i+1).trim()]}).sort((a,b)=>a[0]-b[0])}
+function pick(list,st){let v=null;for(const [k,val] of list){if(k<=st)v=val;else break}return v}
+function parseRange(s){const i=s.indexOf('-');if(i<0)return [+s,Infinity];const a=s.slice(0,i),b=s.slice(i+1);return [a===''?0:+a,b===''?Infinity:+b]}
+function countSteps(sl){
+  if(sl.dataset.steps)return +sl.dataset.steps;
+  let mx=0;
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);mx=Math.max(mx,a,isFinite(b)?b:0)});
+  sl.querySelectorAll('[data-c],[data-hl]').forEach(e=>{for(const at of ['c','hl']){if(e.dataset[at])parseMap(e.dataset[at]).forEach(([k])=>mx=Math.max(mx,k))}});
+  sl.querySelectorAll('[data-t]').forEach(e=>Object.keys(JSON.parse(e.dataset.t)).forEach(k=>mx=Math.max(mx,+k)));
+  return mx;
+}
+function applyCode(box,st){
+  const v=box.dataset.hl?pick(parseMap(box.dataset.hl),st):null;
+  let tags=[],col='';
+  if(v&&v!=='-'){const parts=v.split('/');tags=parts[0].split(',').map(s=>s.trim());col=parts[1]||''}
+  box.querySelectorAll('pre.code').forEach(pre=>{
+    let any=false;
+    pre.querySelectorAll('.cl').forEach(cl=>{const ts=cl.dataset.tags.split(',');const on=tags.length>0&&tags.some(t=>ts.includes(t));
+      cl.className='cl'+(on?' hl'+(col?' '+col:''):'');if(on)any=true});
+    pre.classList.toggle('focus',any);
+  });
+}
+function setCls(e,m,st){
+  /* SVG 元素的 className 是对象，用 classList 处理 */
+  m.forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&e.classList.remove(c)));
+  if(e.dataset.base)e.dataset.base.split(/\s+/).forEach(c=>c&&e.classList.add(c));
+  const v=pick(m,st);if(v)v.split(/\s+/).forEach(c=>c&&e.classList.add(c));
+}
+function apply(sl,st){
+  sl.querySelectorAll('[data-s]').forEach(e=>{const [a,b]=parseRange(e.dataset.s);e.classList.toggle('off',!(st>=a&&st<=b))});
+  sl.querySelectorAll('[data-c]').forEach(e=>setCls(e,parseMap(e.dataset.c),st));
+  sl.querySelectorAll('[data-t]').forEach(e=>{const o=JSON.parse(e.dataset.t);let v=null;Object.keys(o).map(Number).sort((a,b)=>a-b).forEach(k=>{if(k<=st)v=o[k]});if(v!==null&&e.innerHTML!==v)e.innerHTML=v});
+  sl.querySelectorAll('[data-code]').forEach(b=>applyCode(b,st));
+}
+
+/* ---------- init ---------- */
+deck.querySelectorAll('[data-code]').forEach(buildCode);
+/* 记住元素原本的 class，data-c 里出现过的 class 才会被切换 */
+deck.querySelectorAll('[data-c]').forEach(e=>{const used=new Set();parseMap(e.dataset.c).forEach(([,v])=>v.split(/\s+/).forEach(c=>c&&used.add(c)));
+  e.dataset.base=[...e.classList].filter(c=>used.has(c)).join(' ')});
+const steps=slides.map(countSteps);
+const secBox=deck.querySelector('#top .secs');
+secBox.innerHTML=SECS.map((s,i)=>`<span class="sec" data-i="${i+1}">${s}</span>`).join('');
+const dotsBox=deck.querySelector('#foot .dots'),pgBox=deck.querySelector('#foot .pg');
+const ov=document.getElementById('ov'),help=document.getElementById('help'),black=document.getElementById('black');
+ov.querySelector('.ovgrid').innerHTML=slides.map((s,i)=>{const h=s.querySelector('h1');const t=s.dataset.title||(h?h.textContent:'');return `<button data-go="${i}"><b>${String(i+1).padStart(2,'0')}</b>${t}</button>`}).join('');
+ov.addEventListener('click',e=>{const b=e.target.closest('button');e.stopPropagation();if(b){ov.classList.remove('show');show(+b.dataset.go,0,false)}});
+help.addEventListener('click',e=>{e.stopPropagation();help.classList.remove('show')});
+
+function show(p,s,animate){
+  const changed=p!==page;
+  page=Math.max(0,Math.min(slides.length-1,p));
+  step=Math.max(0,Math.min(steps[page],s));
+  const instant=!animate||changed;
+  if(instant)deck.classList.add('instant');
+  slides.forEach((x,i)=>x.classList.toggle('active',i===page));
+  apply(slides[page],step);
+  const sl=slides[page],sec=+(sl.dataset.sec||0);
+  deck.classList.toggle('is-cover',sl.classList.contains('cover'));
+  secBox.querySelectorAll('.sec').forEach(x=>{const i=+x.dataset.i;x.classList.toggle('on',i===sec)});
+  dotsBox.innerHTML=Array.from({length:steps[page]},(_,i)=>`<span class="dot${i<step?' on':''}"></span>`).join('');
+  pgBox.textContent=`${page+1} / ${slides.length}`;
+  ov.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===page));
+  try{history.replaceState(null,'',`#${page+1}.${step}`)}catch(e){}
+  if(instant){void deck.offsetWidth;requestAnimationFrame(()=>requestAnimationFrame(()=>deck.classList.remove('instant')))}
+}
+function next(){if(step<steps[page])show(page,step+1,true);else if(page<slides.length-1)show(page+1,0,false)}
+function prev(){if(step>0)show(page,step-1,true);else if(page>0)show(page-1,steps[page-1],false)}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){}}
+function resize(){deck.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key;
+  if(ov.classList.contains('show')||help.classList.contains('show')){if(['Escape','o','O','h','H','?'].includes(k)){ov.classList.remove('show');help.classList.remove('show')}return}
+  if(black.classList.contains('show')&&!['b','B','.'].includes(k)){black.classList.remove('show');return}
+  if([' ','ArrowRight','ArrowDown','PageDown','Enter'].includes(k)){e.preventDefault();next()}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();prev()}
+  else if(k==='Home'){e.preventDefault();show(0,0,false)}
+  else if(k==='End'){e.preventDefault();show(slides.length-1,0,false)}
+  else if(k==='f'||k==='F'){full()}
+  else if(k==='r'||k==='R'){show(page,0,false)}
+  else if(k==='o'||k==='O'){ov.classList.add('show')}
+  else if(k==='b'||k==='B'||k==='.'){black.classList.toggle('show')}
+  else if(k==='h'||k==='H'||k==='?'){help.classList.add('show')}
+});
+deck.addEventListener('click',e=>{if(e.target.closest('.overlay,a,button'))return;next()});
+addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);
+resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);
+show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={show,steps,slides};
+})();
+</script>
+</body>
+</html>

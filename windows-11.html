@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天搞懂 Windows 核心编程 · Day 11 · 结构化异常处理</title>
+<style>
+*{box-sizing:border-box;caret-color:transparent}
+:root{--red:#8b3343;--green:#11624c;--ink:#292d31;--dim:#656970;--sans:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Cascadia Mono","Liberation Mono",monospace}
+body{margin:0;background:#202020;color:var(--ink);font-family:var(--sans);overflow:hidden;user-select:none}
+#viewport{position:fixed;inset:0;display:grid;place-items:center;grid-template:100%/100%}
+#deck{width:1600px;height:900px;position:relative;background:white;overflow:hidden;flex:none;transform-origin:center center}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:hover{color:var(--red)}button:focus-visible{outline:3px solid #286da0}
+#top,#foot,#author-credit{position:absolute;z-index:8}
+#top{left:30px;right:30px;height:75px;padding:9px 0 10px;display:flex;align-items:flex-end;gap:9px;border-bottom:1px solid #e6e6e6}
+.sec{display:grid;gap:9px;min-width:166px}
+.navlabel{display:flex;align-items:center;justify-content:center;gap:6px;font-size:22px;line-height:1.15;font-weight:500;white-space:nowrap;height:28px;color:#787878}
+.on .navlabel{color:#303030;font-weight:800}
+.navlabel:before{content:"";width:10px;height:10px;border-radius:2px;background:var(--nav-color)}
+.navtrack{height:12px;display:flex;border-radius:2px;gap:2px}
+.navcell{flex:1;min-width:0;background:var(--nav-pale);transition:background .28s}
+.navcell.done{background:var(--nav-color)}
+.navcell.here,.navcell:hover{background:var(--nav-deep)}
+.nav-a{--nav-pale:#E3F5FF;--nav-color:#B4E3FF;--nav-deep:#286DA0}
+.nav-b{--nav-pale:#FFE8F0;--nav-color:#FFC7DB;--nav-deep:#8b3343}
+.nav-c{--nav-pale:#F1EBFF;--nav-color:#E1D4FF;--nav-deep:#7452A4}
+.nav-d{--nav-pale:#FFF7D6;--nav-color:#FFEAA6;--nav-deep:#765719}
+.nav-e{--nav-pale:#FFF0E5;--nav-color:#FFD6BC;--nav-deep:#9C582C}
+#author-credit{left:30px;top:84px;color:#ff0000;font:700 24px/1.25 var(--sans);pointer-events:none}
+#foot{left:30px;right:30px;bottom:0;height:46px;border-top:1px solid #e6e6e6;font-size:22px;color:#666;display:flex;align-items:center;justify-content:space-between}
+#foot>div,.dots{display:flex;align-items:center;gap:18px}.dots{gap:6px}
+.dots button{background:#e2e2e2;width:10px;height:10px;border-radius:50%}.dots .lit,.dots button:hover{background:var(--red)}
+.controls{position:absolute;left:50%;transform:translateX(-50%);font-size:19px;color:#888}
+.is-cover #top,.is-cover #foot{display:none}.is-cover #author-credit,#deck.open #author-credit{top:26px}
+#slide{position:absolute;inset:0;text-align:center}
+h1{font-size:52px;line-height:64px;margin:94px auto 6px;white-space:nowrap;max-width:1030px;width:fit-content}
+.sub{font-size:32px;line-height:44px;color:#666;white-space:nowrap}
+#stage{position:absolute;left:50px;top:228px;width:1500px;height:520px}
+svg{display:block;overflow:visible;width:100%;height:100%;font-family:var(--sans)}
+svg text{text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+#cap{font-size:33px;line-height:1.4;position:absolute;left:45px;right:45px;top:754px;height:84px;display:grid;place-items:center}
+#cap b{color:var(--red)}em{font-style:normal;font-weight:700;color:var(--green)}
+#cover{position:absolute;inset:0;display:none;text-align:center;padding-top:100px}
+.is-cover #cover{display:block}.is-cover #slide{display:none}
+.kicker{font-size:27px;letter-spacing:9px;color:#6e6e6e}
+.title{font-size:94px;line-height:1.17;font-weight:700;letter-spacing:3px;margin:28px 0 10px}
+.en{font-size:38px;color:#6e6e6e}.en:after{content:"";display:block;width:124px;height:5px;border-radius:3px;background:#e3f5ff;margin:25px auto}
+#art{height:325px;width:1320px;margin:0 auto 16px}
+.coverline{font-size:32px;color:#666}.series{font-size:23px;color:#666;position:absolute;bottom:37px;width:100%}
+#menu,#shade{position:absolute;display:none;inset:0;background:white;z-index:11;text-align:center;padding:62px 46px 30px}
+#deck.open #menu,#shade.on{display:block}#deck.open #author-credit{z-index:13}#shade{background:black;z-index:15}
+#menu h2{font-size:38px;margin:0 0 25px}.exit{position:absolute;top:30px;right:48px;color:#666;font-size:23px}
+.toc{display:grid;grid-template-columns:repeat(3,1fr);gap:5px 22px;text-align:left}.toc button{text-align:left;font-size:23px;padding:12px 10px;border-radius:7px;white-space:nowrap}.toc button:hover,.toc button.sel{background:var(--nav-pale)}.toc i{color:var(--nav-deep);font:22px var(--mono);margin-right:15px}
+.help{display:grid;grid-template-columns:repeat(2,1fr);width:1250px;margin:60px auto;text-align:left;gap:32px 70px;font-size:30px}.help b{display:inline-block;width:280px;color:#286da0}
+.map{display:grid;grid-template-columns:repeat(2,1fr);gap:52px 94px;margin:16px 66px;text-align:left}
+.phase{display:grid;grid-template-columns:170px 1fr;align-items:center;gap:30px}.phase small{font-size:22px;color:#777;display:block;margin-bottom:7px}.phase strong{font-size:30px}
+.lesson{display:flex;align-items:center;gap:14px;font-size:26px;min-height:65px;border-bottom:1px solid #eee}.lesson span{font:22px var(--mono);color:#a69b87}.lesson i{width:22px;height:22px;border-radius:4px;margin-left:auto}.lesson.today{font-weight:700;color:#286da0}
+.lab{height:524px;display:grid;grid-template-columns:950px 1fr;gap:33px;text-align:left;align-items:center}
+.file{display:flex;align-items:center;justify-content:space-between;background:#E3F5FF;border-radius:10px;height:55px;font:700 25px var(--mono);padding:0 21px}
+.file button{font:500 21px var(--sans);color:#225d85}
+pre{margin:14px 0 0;font:26px/1.47 var(--mono);tab-size:4}
+.line{height:1.47em;display:flex;align-items:center;white-space:pre;border-radius:6px;transition:background .3s}
+.line .num{width:63px;flex:none;text-align:right;padding-right:22px;color:#a4a5ae;font-size:.78em}.line.focus{background:#ffebf1}.line.focus .num{color:#8b3343;font-weight:700}
+.kw{color:#734394}.ty{color:#206894}.st{color:#10684c}.nu{color:#a35120}.cm{color:#7d8792}
+.labright{text-align:center}.labright h3{margin:0 0 22px;color:#555;font-size:28px;font-weight:500}.labright svg{height:350px}
+#sheet{display:none;position:absolute;inset:100px 100px 60px;background:#fff;z-index:30;padding:25px;box-shadow:0 0 0 1000px #0005;border-radius:16px}
+#sheet textarea{width:100%;height:610px;font:20px/1.5 var(--mono);border:0;padding:12px;background:#fafafa;user-select:text}
+#sheet button{float:right;font-size:25px;margin:12px}body.idle,body.idle *{cursor:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.title{font-size:110px;margin-top:17px}
+.kit,.actions{display:flex;gap:12px;justify-content:center;margin:20px auto 24px}
+.slot{width:164px;height:195px;position:relative;display:grid;place-items:center;padding:11px 0;border-radius:13px;transition:transform .2s}
+.slot.chosen{transform:translateY(-7px);box-shadow:inset 0 -7px var(--red)}
+.slot small{font-size:24px}.slot strong{font-size:30px}.slot b{color:var(--green);font-size:29px}
+.actions button{background:#e3f5ff;border-radius:10px;padding:15px 30px;font-size:27px;font-weight:600}
+.actions button:nth-last-child(2){background:#ffe8f0}.actions button:last-child{background:#f1ebff}
+.actions button:hover,.slot:hover{filter:brightness(.96)}
+.query{font-size:30px;color:#286da0;background:#f5f9fc;width:1396px;margin:auto;line-height:74px;border-radius:10px}
+.result{font-size:29px;color:#8b3343;margin-top:35px}
+#menu .toc button{padding:11px 8px}
+.title{font-size:91px}.actions{margin:13px auto 12px}.actions button{font-size:25px;padding:12px 26px}.msg8{font-size:27px;color:#8b3343;margin-top:13px}.kit{margin:0}
+#menu .toc button{padding:10px 6px}
+
+.title{font-size:110px}
+.how{font-size:29px;color:#666;margin:8px 0 30px}
+.pool,.meter{display:flex;align-items:center;justify-content:center;gap:11px}
+.unit{width:163px;height:146px;border-radius:12px;display:grid;align-items:center;justify-items:center;padding:13px;transition:transform .25s}
+.unit small{font-size:24px;color:#666}.unit strong{font-size:34px}.unit.sel{box-shadow:inset 0 -7px var(--red);transform:translateY(-4px)}.unit:hover{filter:brightness(.96)}
+.meter{font-size:30px;margin:35px auto 32px;gap:110px}.meter span:nth-child(2){color:#08674d;font-weight:600}
+.actions{margin:18px auto 14px}.actions button{font-size:25px;padding:13px 27px}
+.msg8{margin-top:20px}
+.title{font-size:94px}.actions button{padding:12px 22px}#author-credit{font-size:23px}.msg8{font-size:28px}.labright h3{font-weight:600}.msg8{margin-top:12px}</style></head>
+<body><div id="viewport"><main id="deck" class="is-cover">
+<div id="author-credit">B站 up 主 筱可爱233 制作</div><nav id="top"></nav>
+<div id="cover"><div class="kicker">WINDOWS SYSTEM PROGRAMMING</div><div class="title">结构化异常处理</div><div class="en">Structured Exception Handling</div><div id="art"></div><div class="coverline">异常代码 · 过滤与展开 · 资源清理</div><div class="series">12天搞懂 Windows 核心编程 · Day 11 · 第 23–25 章 · Windows 10 / 11 · x64</div></div>
+<section id="slide"><h1></h1><div class="sub"></div><div id="stage"></div><div id="cap"></div></section>
+<div id="foot"><button data-act="toc">12天搞懂 Windows 核心编程 · Day 11</button><div class="controls"><button data-act="prev">‹ 上一步</button><button data-act="next">下一步 ›</button><button data-act="reset">重演</button><button data-act="toc">目录</button><button data-act="full">全屏</button></div><div><div class="dots"></div><span class="pg"></span></div></div>
+<section id="menu"></section><div id="shade"></div><div id="sheet"><textarea readonly></textarea><button data-act="close">关闭</button></div>
+<noscript>请在 Chrome 或 Edge 中打开，启用 JavaScript 播放动画。</noscript></main></div>
+<script>
+(()=>{'use strict';
+const FULL={"seh_except.cpp": "#include <windows.h>\n#include <cstdio>\nconstexpr DWORD BadPhoto = 0xE0420001;\n\nint wmain() {\n    puts(\"start\");\n    __try {\n        RaiseException(BadPhoto, 0, 0, nullptr);\n        puts(\"saved\");\n    } __except (GetExceptionCode() == BadPhoto\n              ? EXCEPTION_EXECUTE_HANDLER\n              : EXCEPTION_CONTINUE_SEARCH) {\n        printf(\"skip %08lX\\n\", GetExceptionCode());\n    }\n    puts(\"next photo\");\n    return 0;\n}\n", "seh_filter.cpp": "#include <windows.h>\n#include <cstdio>\nconstexpr DWORD BadPhoto = 0xE0420001;\nconstexpr DWORD BadBatch = 0xE0420002;\nint Filter(DWORD code) {\n    printf(\"filter %08lX\\n\", code);\n    if (code == BadPhoto)\n        return EXCEPTION_EXECUTE_HANDLER;\n    return EXCEPTION_CONTINUE_SEARCH;\n}\nvoid Inner(DWORD code) {\n    __try {\n        RaiseException(code, 0, 0, nullptr);\n    } __except (Filter(GetExceptionCode())) {\n        puts(\"inner\");\n    }\n}\nint wmain() {\n    DWORD codes[] = { BadPhoto, BadBatch };\n    for (DWORD code : codes) {\n        __try {\n            Inner(code);\n        } __except (GetExceptionCode() == BadBatch\n                  ? EXCEPTION_EXECUTE_HANDLER\n                  : EXCEPTION_CONTINUE_SEARCH) {\n            puts(\"outer\");\n        }\n    }\n    return 0;\n}\n", "seh_finally.cpp": "#include <windows.h>\n#include <cstdio>\nconstexpr DWORD BadPhoto = 0xE0420001;\n#include <cstdlib>\nint Work(int mode) {\n    auto buf = malloc(100);\n    if (!buf) return -2;\n    puts(\"allocated\");\n    __try {\n        if (mode == 1) return -1;\n        if (mode == 2)\n            RaiseException(BadPhoto, 0, 0, nullptr);\n        puts(\"normal path\");\n    } __finally {\n        free(buf);\n        puts(AbnormalTermination()\n             ? \"freed: abnormal\" : \"freed: normal\");\n    }\n    return 0;\n}\nint wmain() {\n    for (int i = 0; i <= 2; ++i) {\n        printf(\"mode %d\\n\", i);\n        __try {\n            int r = Work(i);\n            printf(\"return %d\\n\", r);\n        } __except (GetExceptionCode() == BadPhoto\n                  ? EXCEPTION_EXECUTE_HANDLER\n                  : EXCEPTION_CONTINUE_SEARCH) {\n            puts(\"outer caught\");\n        }\n    }\n    return 0;\n}\n", "seh_unhandled.cpp": "#include <windows.h>\n#include <cstdio>\nconstexpr DWORD BadPhoto = 0xE0420001;\nLONG WINAPI LastChance(EXCEPTION_POINTERS* info) {\n    auto r = info->ExceptionRecord;\n    fprintf(stderr, \"unhandled %08lX at %p\\n\",\n            r->ExceptionCode, r->ExceptionAddress);\n    return EXCEPTION_EXECUTE_HANDLER;\n}\nint wmain() {\n    SetUnhandledExceptionFilter(LastChance);\n    fputs(\"before exception\\n\", stderr);\n    RaiseException(BadPhoto, 0, 0, nullptr);\n    return 0;\n}\n"};
+const KW=new Set('thread_local __try __finally __except case switch constexpr return if else while for const auto using namespace class public private struct new this nullptr true false sizeof void int unsigned char long bool double'.split(' '));
+const TY=new Set('HMODULE HWND LPCWSTR HINSTANCE SIZE_T UINT HANDLE DWORD BOOL LPWSTR wchar_t size_t std string wstring SECURITY_ATTRIBUTES'.split(' '));
+const MACRO=/^(TRUE|FALSE|NULL|INVALID_HANDLE_VALUE|[A-Z][A-Z0-9]*_[A-Z0-9_]+)$/;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hilite(src){
+  let out='',i=0;const n=src.length;let m;
+  while(i<n){
+    const c=src[i],rest=src.slice(i);
+    if(rest.startsWith('//')){out+=`<span class="cm">${esc(rest)}</span>`;break}
+    if(rest.startsWith('/*')){const j=rest.indexOf('*/');const k=j<0?rest.length:j+2;out+=`<span class="cm">${esc(rest.slice(0,k))}</span>`;i+=k;continue}
+    if((m=rest.match(/^#\w+/))){out+=`<span class="kw">${esc(m[0])}</span>`;i+=m[0].length;continue}
+    if(c==='"'||c==="'"){let j=i+1;while(j<n&&src[j]!==c){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+    if((m=rest.match(/^\d+[xX]?[0-9A-Fa-f]*L?/))){out+=`<span class="nu">${m[0]}</span>`;i+=m[0].length;continue}
+    if((m=rest.match(/^[A-Za-z_]\w*/))){const w=m[0];
+      if((w==='L')&&(src[i+1]==='"'||src[i+1]==="'")){let q=src[i+1],j=i+2;while(j<n&&src[j]!==q){if(src[j]==='\\')j++;j++}j++;out+=`<span class="st">${esc(src.slice(i,j))}</span>`;i=j;continue}
+      let cls='';if(KW.has(w))cls='kw';else if(TY.has(w))cls='ty';
+      out+=cls?`<span class="${cls}">${w}</span>`:w;i+=w.length;continue}
+    out+=esc(c);i++;
+  }
+  return out;
+}
+
+const $=s=>document.querySelector(s),deck=$('#deck'),stage=$('#stage'),slides=[],secs=["异常现场", "过滤与搜索", "展开与清理", "未处理异常", "实验与回顾"];
+const I='#292d31',M='#606673',R='#922f44',G='#08674d',B='#286da0',V='#73519e',D='#f4f5f7',X='#e3f5ff',Y='#fff3bf',P='#ffe8f0',L='#f1ebff',O='#fff0e5',A='#def5eb',W='#fff';
+const pad=n=>String(n).padStart(2,'0'),rep=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+const t=(x,y,s,z=34,c=I,w=600,a='middle')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${c}" font-weight="${w}" style="text-anchor:${a}">${esc(String(s))}</text>`;
+const rect=(x,y,w,h,f=D,r=13)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" rx="${r}"/>`;
+const box=(x,y,w,h,s,f=D,z=34,c=I)=>rect(x,y,w,h,f)+t(x+w/2,y+h/2,s,z,c);
+const dot=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+const path=(d,c=M,w=4)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+const line=(x,y,u,v,c=M,w=4)=>path(`M${x} ${y} L${u} ${v}`,c,w);
+function ar(x,y,u,v,c=R,w=5){let a=Math.atan2(v-y,u-x),b=Math.cos(a)*16,d=Math.sin(a)*16;return line(x,y,u,v,c,w)+path(`M${u-b+d*.8} ${v-d-b*.8} L${u} ${v} L${u-b-d*.8} ${v-d+b*.8}`,c,w)}
+const mv=(id,x,y,s)=>`<g data-key="${id}" style="transform:translate(${x}px,${y}px)">${s}</g>`;
+const svg=(s,w=1500,h=520)=>`<svg viewBox="0 0 ${w} ${h}" role="img">${s}</svg>`;
+const card=(x,y,w,h,a,b,f=X,c=I)=>rect(x,y,w,h,f)+t(x+w/2,y+h*.36,a,34,c)+t(x+w/2,y+h*.71,b,26,M,500);
+function photo(i,x,y,done=false,scale=1){
+let c=[B,V,'#ae7432',G,'#ae4b66','#58778f'][i%6],f=[X,L,Y,A,P,'#e5eef5'][i%6];
+return mv('img'+i,x,y,`<g transform="scale(${scale})">`+rect(-65,-50,130,100,f,12)+dot(32,-23,11,c)+`<path d="M-56 33L-21 -11L10 20L28 2L56 33Z" fill="${c}" opacity=".72"/>`+t(-43,-29,i+1,25,c)+(done?dot(50,-39,21,G)+path('M40 -39l7 8 13 -15',W,4):'')+'</g>')}
+function add(sec,title,sub,caps,draw,kind='fig'){slides.push({sec,title,sub,caps,draw,kind})}
+function rows(a,s){return a.map(([h,b],i)=>{let y=24+i*164,f=[X,P,L,Y][i];return rect(42,y,1416,138,s===i?f:'#fafafa')+rect(42,y,140,138,f)+t(112,y+69,pad(i+1),44,[B,R,V][i])+t(225,y+43,h,36,I,700,'start')+t(225,y+97,b,29,M,500,'start')}).join('')}
+function list(sec,title,sub,data,caps){add(sec,title,sub,caps,s=>rows(data,s))}
+function lab(sec,title,sub,name,lines,marks,caps,label,draw){
+ const raw=FULL[name].split('\n'),nums=lines.flatMap(v=>Array.isArray(v)?Array.from({length:v[1]-v[0]+1},(_,k)=>k+v[0]):[v]).filter(n=>raw[n-1]?.trim());
+ let code=nums.map(n=>raw[n-1].split('//')[0].trimEnd()),base=Math.min(...code.map(v=>v.search(/\S/)));
+ function excerpt(){ return nums }
+ function block(s){
+ let printed=[];
+ for(const n of excerpt(s)){
+ let v=raw[n-1].split('//')[0].trimEnd().slice(base),cut=-1;
+ printed.push([n,v,n])
+ }
+ const fs=Math.min(27,Math.floor(442/printed.length/1.47),Math.floor(880/(Math.max(...printed.map(v=>v[1].length))*.606)));
+ return `<pre style="font-size:${fs}px">`+printed.map(([n,v,src])=>`<div class="line ${marks[s].includes(src)?'focus':''}"><span class="num">${n}</span><span>${hilite(v)}</span></div>`).join('')
+ }
+ add(sec,title,sub,caps,s=>`<div class="lab"><div><div class="file">${name}<button data-copy="${name}">复制完整 C++</button></div>`+block(s)+`</pre></div><div class="labright"><h3>${label}</h3>`+svg(draw(s),510,350)+'</div></div>','lab')
+}
+
+const badge=(s,c=I,f=D,y=461,w=920)=>box(750-w/2,y-36,w,72,s,f,31,c);
+const bracket=(x,y,w,s,c=G)=>path(`M${x} ${y}v17h${w}v-17`,c)+t(x+w/2,y+54,s,29,c);
+const baseArrow=(key,x,y,label,c=R)=>mv(key,x,y,ar(0,-41,0,0,c)+t(0,-77,label,28,c));
+function mini(a,s,cols=[X,Y,A]){
+return a.map(([k,v],i)=>box(4,9+i*116,502,97,'',s===i?cols[i]:D)+t(115,57+i*116,k,24,M)+t(349,57+i*116,v,26,s===i?R:I)).join('')
+}
+function flow(a,s){return a.map(([u,v],i)=>{let x=45+510*i;return card(x,167,390,156,u,v,i<=s?[X,L,Y][i]:D,i<=s?I:M)+(i<2?ar(x+405,245,x+492,245,s>i?G:'#d9dce1'):'')}).join('')+mv('flow',240+s*510,143,ar(0,-55,0,0,R))}
+
+const heap='heap_demo.cpp',sys='load_user32.cpp',math='mymath.cpp',client='mymath_client.cpp',H='#856012';
+const pin=(x,y,str,c=R,key='pin')=>mv(key,x,y,ar(0,-42,0,0,c)+t(0,-76,str,28,c));
+const labBox=(a,b,c,s)=>mini([a,b,c],s);
+function strip(x,y,w,blocks,h=106,z=30){
+ let pos=x;return blocks.map(([n,title,color,ink])=>{let b=box(pos,y,w*n-6,h,title,color,z,ink||I);pos+=w*n;return b}).join('')
+}
+const out=(a,s,z=27)=>a.map((q,i)=>box(5,7+i*68,499,60,i<=s?q:'',i===s?A:i<s?X:D,z,i===s?G:I)).join('');
+const day=11;
+const colors=[X,L,Y,A,P],ink=[B,V,H,G,R],split=a=>a.split('~');
+const sz=(str,w,max=34)=>Math.min(max,Math.floor(w/[...String(str)].reduce((a,c)=>a+(c.charCodeAt(0)>255?1:.61),0)));
+function label(x,y,w,h,str,f=D,c=I,z=32){return box(x,y,w,h,str,f,sz(str,w-22,z),c)}
+function runs(a,s){let h=336/a.length;return a.map((v,i)=>label(6,8+h*i,498,h-9,i<=s?v:'',s===i?A:i<s?X:D,s===i?G:M,30)).join('')+mv('trace',5,8+s*h,rect(0,0,8,h-9,G,4))}
+function draw(mode,a,s){
+ const z=a.map(split),n=z.length;
+ if(mode==='path'){let w=1460/n;return z.map(([h,b],i)=>{let x=20+w*i;return label(x+34,157,w-68,118,h,i<=s?colors[i]:D,i<=s?ink[i]:M,36)+t(x+w/2,337,i<=s?b:'',sz(b,w-20,29),M)+(i<n-1?ar(x+w-25,216,x+w+24,216,i<s?G:'#d9dbe1'):'')}).join('')+pin(20+(s+.5)*w,144,'第 '+(s+1)+' 步')+rep(n,i=>rect(53+w*i,413,w-66,10,i<=s?G:D,5))}
+ if(mode==='pair'||mode==='quiz'||mode==='row'){
+ let q=mode==='quiz',u=s-(q?1:0),h=498/n;
+ return z.map(([k,v],i)=>{let y=12+h*i,on=i<=u,mid=y+(h-18)/2;
+ if(mode==='row')return rect(65,y,1370,h-18,i===s?colors[i]:'#fafafa')+label(65,y,376,h-18,k,colors[i],ink[i])+t(480,mid,i<=s?v:'',sz(v,935,31),I,500,'start');
+ let w=q?820:570;return label(53,y,w,h-18,k,i===u?Y:colors[i],I,31)+ar(w+72,mid,w+148,mid,on?G:'#dce0e6')+label(w+167,y,1284-w,h-18,on?v:'？',on?A:D,on?G:M,30)}).join('')+(u>=0?mv('point',5,12+u*h+(h-18)/2,ar(0,0,38,0,R)):'')}
+ return custom(mode,s,a)
+}
+let state,past;
+function resetKit(){state=init();past=[]}
+function buttons(a){return '<div class="actions">'+[...a,'上一步','重置'].map((v,i)=>'<button data-do="'+i+'">'+v+'</button>').join('')+'</div>'}
+function renderKit(){let [pic,keys]=display(state);stage.innerHTML='<div style="height:350px">'+svg(pic,1500,360)+'</div>'+buttons(keys)+'<div class="msg8">'+state.msg+'</div>'}
+function experiment(b){let i=+b.dataset.do,n=stage.querySelectorAll('[data-do]').length;
+ if(i===n-1)resetKit();else if(i===n-2){if(past.length)state=past.pop();else state.msg='已在起点。'}else{past.push(JSON.parse(JSON.stringify(state)));change(state,i)}
+ renderKit();if(!matchMedia('(prefers-reduced-motion:reduce)').matches)stage.querySelectorAll('.msg8,svg path,[data-key]').forEach(e=>e.animate([{opacity:.23},{opacity:1}],{duration:300}))}
+function win(x,y,w,h,name,txt='',active=true){
+return rect(x,y,w,h,active?X:D,16)+rect(x+5,y+62,w-10,h-67,W,10)+dot(x+32,y+31,10,active?B:M)+t(x+58,y+32,name,sz(name,w-130,28),active?B:M,600,'start')+t(x+w-33,y+32,'×',36,M)+t(x+w/2,y+(h+62)/2,txt,sz(txt,w-38,31),I)}
+function ribbon(k,total=5,x=100,y=200,w=440){return rep(total,j=>rect(x+w/total*j,y,w/total-7,31,j<k?G:D,6))}
+function cover(pic){$('#art').innerHTML=svg(pic,1380,320)}
+const lane=(i,x,y,w,str,on=true)=>label(x,y,w,90,str,on?colors[i]:D,on?ink[i]:M,31);
+
+cover(box(58,23,516,275,'',L)+t(322,78,'外层　__except',33,V)+box(110,132,411,125,'内层　__try',P,35,R)+ar(593,197,799,197,R)+box(821,135,490,122,'清理　__finally',A,34,G)+ar(1065,120,1065,75,G)+ar(1065,75,601,75,G))
+function custom(m,s,a){
+ if(m==='photo')return rep(3,i=>{let x=275+i*475;return photo(i,x,230,(i===0&&s>=1)||(i===2&&s===4),2.15)+label(x-143,387,286,82,i===1&&s>1?(s===2?'发现错误':'跳过'):(i===0&&s>=1||i===2&&s===4?'已生成':'待处理'),i===1&&s>1?P:D,i===1&&s>1?R:G)})+pin(275+[0,1,1,2,2][s]*475,111,s===2?'无法解码':'当前照片');
+ if(m==='pc'){let seq=[0,1,3,4,5];return ['进入 __try','引发 BadPhoto','保存缩略图','计算过滤表达式','执行 __except 块','处理下一张'].map((q,i)=>{let y=11+i*84;return label(164,y,598,69,q,i===seq[s]?Y:i===2&&s>1?P:D,i===2&&s>1?R:I,29)+(i===2&&s>1?line(342,y+35,589,y+35,R,4):'')}).join('')+mv('pc',41,45+seq[s]*84,ar(0,0,103,0,R))+t(1147,69,'执行记录',31,M)+rep(4,i=>label(891,125+95*i,515,77,s>=i+1?['出现异常','决定接手','记录失败','进入下一张'][i]:'',s>=i+1?colors[i]:D))}
+ if(m==='stack'||m==='inner'){
+ let local=m==='inner',pos=local?[0,1,1,2]:[0,1,2,2,3],r=pos[s],gone=!local&&s>=3;
+ let h=t(347,40,'当前线程的调用栈',30,M)+t(1106,40,'按时间读右边',30,M)+rep(3,i=>{let y=95+137*i;return label(54,y,585,110,gone&&i<2?'已展开':(local?['引发异常','Inner　·　内层过滤器','wmain　·　调用者']:['引发异常','Inner　·　交给外层','wmain　·　外层过滤器'])[i],gone&&i<2?D:colors[i],gone&&i<2?M:ink[i])});
+ let events=local?['异常代码 01','询问内层','内层决定接手','执行 inner']:['异常代码 02','内层返回 0','外层返回 1','退出内层作用域','执行 outer'];
+ return h+mv('stack',766,150+137*(local&&s===3?1:r>2?2:r),ar(0,0,-105,0,s>=3?G:R))+events.map((q,i)=>label(845,86+86*i,565,72,i<=s?q:'',i===s?Y:i<s?A:D,i===s?R:G,29)).join('')}
+ if(m==='exit'){
+ let u=+a[0],pathLabels=['顺序走到底','return -1','异常向外传递'],v=['返回 0','返回 -1','外层处理'];
+ return rep(3,i=>{let y=38+i*158;return lane(i,40,y,390,pathLabels[i],u===i)+ar(456,y+45,604,246,i===u&&s>=1?R:'#ddd')+ar(887,246,1050,y+45,i===u&&s>=2?G:'#ddd')+lane(i,1075,y,373,v[i],u===i&&s===2)})+box(622,149,245,193,'',s?A:D)+t(744,211,'__finally',33,G)+t(744,279,s?'free(buf)':'等待',28,M)+mv('run',[241,750,1262][s],s===1?111:20+u*158,dot(0,0,12,R))
+ }
+}
+const isFilter=()=>slides[page].title.includes('过滤器');
+function init(){return {idx:0,s:0,msg:isFilter()?'先选一种异常，再点「推进」。':'先选择离开方式，再点「推进」。'}}
+const routes=[['引发 01','内层返回 1','执行 inner','回到调用者'],['引发 02','内层返回 0','外层返回 1','展开内层','执行 outer'],['申请 100 B','正常走完','释放缓冲区','返回 0'],['申请 100 B','提前 return','释放缓冲区','返回 -1'],['申请 100 B','引发异常','外层决定接手','释放缓冲区','执行 outer']];
+function change(e,i){let f=isFilter(),l=f?2:3;if(i<l){e.idx=i;e.s=0;e.msg='切换成功。当前路径从第一格开始。';return}
+ let a=routes[e.idx+(f?0:2)];if(e.s===a.length-1){e.msg='已到本条路径的终点，可以换一个条件。';return}
+ e.s++;e.msg=a[e.s]+(a[e.s]==='外层决定接手'?'。先选处理者，缓冲区还没有释放。':a[e.s]==='释放缓冲区'?'。清理完才去终点。':'。')}
+function display(e){let f=isFilter(),a=routes[e.idx+(f?0:2)],w=1480/a.length,keys=f?['照片错误 01','批次错误 02']:['正常','提前返回','异常'];
+return [t(750,41,keys[e.idx],32,V)+a.map((q,i)=>{let x=10+i*w;return label(x+29,112,w-58,107,i<=e.s?q:'？',i===e.s?Y:i<e.s?A:D,i===e.s?R:i<e.s?G:M,31)+(i<a.length-1?ar(x+w-17,165,x+w+17,165,i<e.s?G:'#d6d6d6'):'')}).join('')+t(750,294,f?(e.s===a.length-1?'已处理':'查找与处理分开看'):(a.slice(0,e.s+1).includes('释放缓冲区')?'占用　0 B':'占用　100 B'),33,G),[...keys,'推进']]}
+
+
+add(0,'封面','',[''],()=>'', 'cover');
+const days=[['地基与进程','程序员必读','进程','作业与线程'],['线程协作','线程调度与用户方式同步','用内核对象同步','线程池、纤程与内存结构'],['内存管理','虚拟内存','线程栈与内存映射文件','堆与 DLL'],['进阶与收尾','TLS 与 DLL 注入','结构化异常处理','窗口与全系列总结']];
+add(1,'课程目录　01—12','回到第八天的调用栈，把第九天的内存分配放进一段可能中断的代码。',['<b>第 11 天</b>　沿着出错位置找处理者，再沿着退出路径看资源。'],()=>'<div class="map">'+days.map(([h,...a],k)=>`<div class="phase"><div><small>阶段${'一二三四'[k]}</small><strong>${h}</strong></div><div>`+a.map((v,j)=>{let n=k*3+j+1;return `<div class="lesson ${n===day?'today':''}"><span>${pad(n)}</span>${v}<i style="background:${n===day?'#b4e3ff':n<day?Y:D}"></i></div>`}).join('')+'</div></div>').join('')+'</div>','html');
+
+
+
+add(1,"1. 第二张照片出了问题","相册依次处理三张照片。约定单张格式错误可以跳过，整批配置错误则要停止本批。",["每张照片都要经过解码和保存两个步骤。", "第一张已保存，轮到第二张。", "第二张无法解码，后面的保存动作就失去了前提。", "只跳过第二张，继续处理第三张。", "最终成功两张，失败一张。接下来只模拟这个控制流。"],s=>draw("photo",[],s));
+add(1,"2. 先分清两条报错路径","函数返回失败与系统分派异常，接下来执行的位置可能完全不同。",["普通失败按接口约定检查，调用点仍然能继续执行。", "最后错误只对承诺设置它的接口有意义。", "发生异常时，紧挨着的下一行可能完全没有机会执行。"],s=>draw("pair",["API 返回失败值~调用处检查返回值", "文档说明可读最后错误~立即读取 GetLastError", "引发 Windows 异常~进入异常分派流程"],s));
+add(1,"3. 读懂调试器里的十六进制数字","先确定异常类别，再结合触发位置、访问对象和调用栈分析原因。",["访问违规只说明这次访问无法完成，原因需要继续查。", "这里说的是整数运算。别用 C++ 的除零表达式做可重复实验。", "栈溢出时，可供后续处理的栈空间已经很紧张。", "看见 C++ 异常标识，继续找 throw 位置和异常类型。"],s=>draw("row",["0xC0000005~访问违规，可能是读、写或执行了不允许访问的地址。", "0xC0000094~整数除零，先检查除数在运行时的值。", "0xC00000FD~栈溢出，检查递归深度和栈上对象大小。", "0xE06D7363~常见的 MSVC C++ 异常标识，继续看抛出的对象。"],s));
+add(1,"4. 用一个可控的异常代替真实故障","这两个代码由示例自行约定，简称 01 和 02。它们没有系统预设的业务含义。",["约定 01 代表单张失败。", "约定 02 代表批次失败。", "用 RaiseException 控制发生时机，方便重复观察。"],s=>draw("pair",["BadPhoto　0xE0420001~一张照片失败", "BadBatch　0xE0420002~整批任务失败", "RaiseException~由当前线程主动引发"],s));
+add(2,"5. 异常发生后，下一行在哪里？","红箭头是执行位置。先走一次过滤结果为 EXCEPTION_EXECUTE_HANDLER 的路径。",["进入受保护区，正常情况下会依次往下执行。", "引发 BadPhoto，原来的顺序被打断。", "过滤结果选择本层，保存动作被跳过。", "执行处理块，记录失败。", "处理结束，从整段 __except 之后继续。"],s=>draw("pc",[],s));
+lab(2,"6. 跟着代码预测三行输出","seh_except.cpp　·　复制完整示例，每个文件单独放入一个控制台项目。","seh_except.cpp",[6, 7, 8, 9, 10, 11, 12, 13, 15],[[6, 7], [8, 9], [10, 11, 12], [13, 15]],["第一行输出 start。", "第 8 行引发异常，下一条 puts 暂时没有执行。", "过滤表达式只接受 BadPhoto。", "预期顺序为 start、skip E0420001、next photo。"],"预期执行记录",s=>runs(["start", "不会输出 saved", "选择本层", "skip E0420001 → next photo"],s));
+add(2,"7. 过滤器的三个返回值","完整常量都有 EXCEPTION_ 前缀。先明确返回值改变了哪一步。",["返回 1 表示选定处理者，进入处理块前可能还有清理。", "返回 0 时，这个 __except 的处理块不会运行。", "返回 −1 不能让故障原因自动消失。"],s=>draw("row",["1　EXECUTE_HANDLER~选定这里的处理块，必要时先展开内层。", "0　CONTINUE_SEARCH~这层不接，继续向外寻找处理者。", "−1　CONTINUE_EXECUTION~请求恢复执行，仅适用于可继续且已能安全恢复的情况。"],s));
+add(2,"8. 照片错误留在内层","同一线程内，先观察受保护范围中的内层过滤器。省略调试器等其他分派环节。",["wmain 调用 Inner，异常出现在 Inner 里面。", "先询问内层过滤器。", "内层返回 1，搜索到此为止。", "执行 inner，随后可以正常返回调用者。"],s=>draw("inner",[],s));
+add(2,"9. 批次错误交给外层","只改异常代码。搜索时先保留现场，选中处理者后再退出内层。",["同一个位置，这次引发 02。", "内层过滤器返回 0，继续往外找。", "外层过滤器返回 1，处理位置已确定。", "从出错点向已选中的外层展开，退出中间的作用域。", "清理完成后，才执行 outer。"],s=>draw("stack",[],s));
+lab(2,"10. 把判断提取到 Filter 函数","seh_filter.cpp　·　两次调用共用同一个过滤器。","seh_filter.cpp",[3, 4, 5, 6, 7, 8, 9],[[3, 4], [5, 6], [7, 8], [9]],["用完整常量比较，01、02 只用来简写。", "先记录过滤器看到了什么。", "匹配 BadPhoto 就返回 EXECUTE_HANDLER。", "其余情况让外层继续判断。"],"过滤规则",s=>runs(["01 与 02", "打印收到的代码", "01 → 返回 1", "其他 → 返回 0"],s));
+lab(2,"11. 同一个函数，为什么输出不同？","seh_filter.cpp　·　对照内外两组 __except，看清代码进入了哪一块。","seh_filter.cpp",[13, 14, 15, 22, 23, 24, 25, 26],[[13, 14], [15], [22, 23], [24, 25, 26]],["第一轮，内层把 01 交给 Filter。", "内层接手，打印 inner。", "第二轮，内层见到 02 后继续搜索。", "外层只接受 BadBatch，最终打印 outer。"],"两轮输出示意",s=>runs(["filter E0420001", "inner", "filter E0420002", "outer"],s));
+add(2,"12. 实验一　只换输入，观察过滤器","选好代码后点击推进。两条路径都从同一个位置开始。",["观察内层返回 0 之后出现的下一格。"],s=>draw("sim",[],s),'sim');
+add(3,"13. 正常走完，谁来释放内存？","Work(0) 已成功申请 100 字节。红点标出正在执行的位置。",["模式 0 顺序执行到 __try 末尾。", "离开保护区，进入 __finally。", "然后执行保护结构后面的 return 0。"],s=>draw("exit",["0"],s));
+add(3,"14. 中途 return，会绕过清理吗？","Work(1) 选中提前返回。仍然使用同一块缓冲区和同一段清理代码。",["准备返回 −1，跳过本次余下的处理。", "先经过 __finally，释放缓冲区。", "清理结束，调用者才拿到 −1。"],s=>draw("exit",["1"],s));
+add(3,"15. 异常交给外层，谁先执行？","Work(2) 引发 01，外层已决定接手。从此刻开始看展开。",["外层过滤器已接受，处理块仍在等待。", "展开经过 __finally，先执行 free。", "退出 Work，进入外层处理块。"],s=>draw("exit",["2"],s));
+lab(3,"16. 用三种 mode 检查同一个清理点","seh_finally.cpp　·　假设 malloc 成功。第 7 行在申请失败时直接返回。","seh_finally.cpp",[6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17],[[6, 7], [9, 10], [11, 12, 13], [14, 15, 16, 17]],["拿到资源之后，才进入需要清理的区域。", "mode 为 1 时，函数已经决定返回 −1。", "mode 为 2 时引发异常。为 0 时打印 normal path。", "AbnormalTermination 描述离开方式，无法单独证明发生了异常。"],"同一段清理逻辑",s=>runs(["取得 100 B", "1 → 提前返回", "2 → 异常，0 → 顺序完成", "都经过 free(buf)"],s));
+lab(3,"17. 日志中少了哪一行？","seh_finally.cpp　·　调用者只能在 Work 正常返回时打印它的返回值。","seh_finally.cpp",[22, 23, 24, 25, 26, 27, 28, 29, 30],[[22, 23, 24, 25], [26], [27, 28, 29], [30]],["第三轮开始，先看到 mode 2 和 allocated。", "Work 没有正常返回，跳过第 26 行。", "外层过滤通过，展开时打印 freed。", "最后才是 outer caught。"],"模式 2 的预期输出",s=>runs(["mode 2 → allocated", "不会输出 return", "freed: abnormal", "outer caught"],s));
+add(3,"18. 清理代码也有边界","__finally 在正常离开和相应展开路径中执行。进程被强制结束时不能依赖它。",["清理过程中改变控制流，可能覆盖原来的退出意图。", "__leave 只离开保护区，后面的公共代码还会执行。", "别把正常展开的承诺扩大到断电或强制结束。"],s=>draw("row",["只做清理~释放自己拥有的资源，避免在清理块中另行返回。", "__leave~跳到受保护区末尾，执行清理后再向下走。", "强制终止~进程被直接终止时，不能假设会逐层展开。"],s));
+add(4,"19. 没有一层愿意接手时","以普通、未附加调试器的桌面示例为例。实际路径还会受调试器和系统策略影响。",["先确认能不能在已知位置处理。", "已登记的顶层过滤器有机会取得异常信息。", "本例结束进程。不能把顶层回调当作可靠的自动保存点。"],s=>draw("path",["逐层搜索~没有匹配项", "顶层过滤器~可能得到一次通知", "结束进程~本例选择终止"],s));
+lab(4,"20. 单独运行最后一个示例","seh_unhandled.cpp　·　使用独立控制台项目，Ctrl + F5 运行。示例进程会结束。","seh_unhandled.cpp",[4, 5, 6, 7, 8, 11, 12, 13],[[11, 12], [13], [4, 5, 6, 7], [8]],["先登记回调，然后打印 before exception。", "这里没有包一层 __except。", "回调能从 ExceptionRecord 中取得异常代码和地址。", "顶层这里返回 EXECUTE_HANDLER，示例进程结束。"],"示例进程的终点",s=>runs(["登记 LastChance", "引发 BadPhoto", "尝试记录代码和地址", "终止示例进程"],s));
+add(4,"21. SEH 和 C++ 异常怎么选？","以下对比采用 MSVC 常见的 /EHsc 配置。",["常见输入错误，先设计清楚返回值。", "资源交给对象管理，离开作用域时由析构函数清理。", "需要 SEH 时收窄范围，避免和需要析构的局部对象混在一起。"],s=>draw("pair",["可预期的照片格式不支持~返回错误结果", "C++ 业务对象抛出异常~try / catch 和 RAII", "隔离 Windows 特定异常~独立的小函数处理 SEH"],s));
+add(5,"22. 实验二　三条路径共用一块内存","先选择模式，每次推进只走一格。观察底部的占用数值何时归零。",["把提前返回和异常路径并排比较，特别看释放发生的时机。"],s=>draw("sim",[],s),'sim');
+add(5,"23. 现场判断　看清下一条语句","先用自己的话给出执行顺序，再逐行核对。",["先判断是继续、搜索，还是选定处理块。", "选中本层后，从处理块结束处往下走。", "提前返回依然需要离开保护区。", "继续搜索时，外层仍需自己判断。"],s=>draw("quiz",["异常被本层处理，原来的下一行还执行吗？~跳过保护区余下语句", "提前 return 会进入 __finally 吗？~会，先清理再返回", "过滤器返回 0，是否已经处理完毕？~继续向外搜索"],s));
+add(5,"24. 下一课，把处理结果显示出来","一条线程生成缩略图，另一条线程负责让窗口及时响应。",["相册已经能处理照片，也知道遇到失败如何收尾。", "工作线程把完成数交给窗口。", "最后一天，从一次鼠标点击走到完整的相册窗口。"],s=>draw("path",["后台工作~处理一张照片", "投递消息~告诉窗口进度", "窗口线程~更新界面"],s));
+const steps=slides.map(a=>a.caps.length-1);
+let page=-1,step=0;
+const nav=$('#top'),menu=$('#menu'),sheet=$('#sheet'),shade=$('#shade');
+nav.innerHTML=secs.map((v,i)=>{let r=slides.map((a,k)=>a.sec===i+1?k:0).filter(Boolean);
+return `<div class="sec nav-${'abcde'[i]}" style="flex:${r.length}"><button class="navlabel" data-page="${r[0]}">${v}</button><div class="navtrack">`+r.map(k=>`<button class="navcell" data-page="${k}" aria-label="${slides[k].title}" title="${slides[k].title}"></button>`).join('')+'</div></div>'}).join('');
+function close(){deck.classList.remove('open');sheet.style.display='none';shade.classList.remove('on')}
+function overlay(help=false){
+close();deck.classList.add('open');menu.innerHTML=`<button class="exit" data-act="close">返回课件　×</button><h2>${help?'演示快捷键':'第 11 天　页面目录'}</h2>`+(help?'<div class="help">'+[['空格 / → / ↓','下一步'],['← / ↑ / 退格','上一步'],['R','重演本页'],['F','切换全屏'],['O','页面目录'],['B','黑屏 / 恢复'],['Home / End','首页 / 末页'],['H / ?','快捷键'],['点击进度条','跳转页面'],['点击底部圆点','跳到指定步骤']].map(([k,v])=>`<div><b>${k}</b>${v}</div>`).join('')+'</div><div style="font-size:24px;color:#666">示例环境　Visual Studio 2022 · x64 · 控制台项目　　每份 .cpp 单独建一个项目，使用 MSVC 和 /utf-8</div><div style="font-size:23px;margin-top:40px;color:#286da0">Microsoft Learn　<a target="_blank" rel="noopener" style="color:inherit" href="https://learn.microsoft.com/en-us/cpp/cpp/try-finally-statement?view=msvc-170">__finally</a>　<a target="_blank" rel="noopener" style="color:inherit" href="https://learn.microsoft.com/en-us/cpp/cpp/try-except-statement?view=msvc-170">__except</a>　<a target="_blank" rel="noopener" style="color:inherit" href="https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-setunhandledexceptionfilter">顶层过滤器</a>　<a target="_blank" rel="noopener" style="color:inherit" href="https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-raiseexception">RaiseException</a>　<a target="_blank" rel="noopener" style="color:inherit" href="https://learn.microsoft.com/en-us/windows/win32/debug/abnormaltermination">终止方式</a></div>':'<div class="toc">'+slides.map((a,i)=>`<button class="nav-${'abcde'[Math.max(0,a.sec-1)]} ${i===page?'sel':''}" data-page="${i}"><i>${pad(i+1)}</i>${a.title.replace(/^\d+\. /,'')}</button>`).join('')+'</div>');
+for(let b of menu.querySelectorAll('.toc button'))while(b.scrollWidth>b.clientWidth&&parseFloat(getComputedStyle(b).fontSize)>17)b.style.fontSize=(parseFloat(getComputedStyle(b).fontSize)-1)+'px'
+}
+function fit(el,max,size){el.style.fontSize=size+'px';if(el.scrollWidth>max)el.style.fontSize=Math.floor(size*max/el.scrollWidth)+'px'}
+function show(p,s=0,anim=true){
+close();p=Math.min(slides.length-1,Math.max(0,p));s=Math.min(steps[p],Math.max(0,s));let same=p===page,oldS=step;
+let motion=anim&&same&&!matchMedia('(prefers-reduced-motion:reduce)').matches,old={};
+if(motion)stage.querySelectorAll('[data-key]').forEach(e=>old[e.dataset.key]=e.style.transform);
+page=p;step=s;const a=slides[p];deck.classList.toggle('is-cover',!p);
+if(!same){
+$('h1').textContent=a.title;$('.sub').textContent=a.sub;
+if(p){fit($('h1'),1010,52);fit($('.sub'),1520,32)}
+nav.querySelectorAll('.sec').forEach((e,i)=>e.classList.toggle('on',a.sec===i+1));
+nav.querySelectorAll('.navcell').forEach(e=>{let i=+e.dataset.page;e.className='navcell'+(i<p?' done':p===i?' here':'')});
+$('.pg').textContent=(p+1)+' / '+slides.length;
+$('.dots').innerHTML=rep(steps[p]+1,i=>`<button aria-label="第 ${i+1} 步" data-step="${i}"></button>`)}
+$('.dots').querySelectorAll('button').forEach((e,i)=>e.classList.toggle('lit',i<=s));
+if(a.kind==='sim'){resetKit();renderKit()}else stage.innerHTML=a.kind==='fig'?svg(a.draw(s)):a.draw(s);
+$('#cap').innerHTML='<span>'+a.caps[s]+'</span>';
+if(motion&&a.kind!=='sim'){
+ for(let e of stage.querySelectorAll('[data-key]')){
+ let before=old[e.dataset.key],after=e.style.transform;
+ if(before&&before!==after)e.animate([{transform:before},{transform:after}],{duration:550,easing:'cubic-bezier(.24,.74,.25,1)'});
+ else if(!before&&e.dataset.key.startsWith('slot'))e.animate([{transform:after+' translateY(-70px)',opacity:0},{transform:after,opacity:1}],{duration:440,easing:'ease-out'}); else if(!before)e.animate([{opacity:0},{opacity:1}],{duration:400})}
+ if(a.kind==='fig'){
+ const geo=stage.querySelector('svg');
+ if(!Object.keys(old).length||![...stage.querySelectorAll('[data-key]')].some(x=>old[x.dataset.key]!==x.style.transform)){
+ const prev=document.createElement('div');prev.innerHTML=svg(a.draw(oldS));let last=new Set([...prev.querySelectorAll('svg>*')].map(n=>n.outerHTML));
+ for(let n of geo.children)if(!last.has(n.outerHTML)){
+ if(n.tagName==='path'){let len=n.getTotalLength();n.animate([{strokeDasharray:len+' '+len,strokeDashoffset:len},{strokeDasharray:len+' '+len,strokeDashoffset:0}],{duration:360,easing:'ease-out'})}
+ else n.animate([{opacity:.2},{opacity:1}],{duration:340})}
+ }}
+ stage.querySelectorAll('.focus,.labright svg').forEach(e=>e.animate([{opacity:.48},{opacity:1}],{duration:320}));
+ $('#cap').animate([{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:280})
+}
+try{history.replaceState(null,'','#'+(p+1)+'.'+s)}catch{}
+}
+function next(){if(step<steps[page])show(page,step+1);else if(page<slides.length-1)show(page+1)}
+function prev(){if(step)show(page,step-1);else if(page)show(page-1,steps[page-1])}
+async function full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{overlay(true)}}
+async function copy(b){let data=FULL[b.dataset.copy],ok=false;try{await navigator.clipboard.writeText(data);ok=true}catch{sheet.style.display='block';let ta=sheet.querySelector('textarea');ta.value=data;ta.focus();ta.select();try{ok=document.execCommand('copy')}catch{}if(ok)close()}
+if(ok){b.innerText='已复制完整代码';setTimeout(()=>b.innerText='复制完整 C++',1500)}}
+const acts={next,prev,reset:()=>show(page,0,false),toc:()=>overlay(),full,close};
+deck.onclick=e=>{if(e.target.closest('a'))return;let b=e.target.closest('button');if(b){b.blur();if(b.dataset.cell!=null||b.dataset.do!=null){experiment(b);return}if(b.dataset.act)acts[b.dataset.act]();else if(b.dataset.page!=null)show(+b.dataset.page,0,false);else if(b.dataset.step!=null)show(page,+b.dataset.step);else if(b.dataset.copy)copy(b);return}
+if(shade.classList.contains('on'))return close();if(!e.target.closest('#top,#foot,#menu,#sheet')&&!deck.classList.contains('open')&&sheet.style.display!=='block')next()};
+addEventListener('keydown',e=>{if(e.altKey||e.metaKey||e.ctrlKey)return;
+let k=e.key.toLowerCase();if(deck.classList.contains('open')||sheet.style.display==='block'||shade.classList.contains('on')){
+if(['escape','h','?','o'].includes(k)||shade.classList.contains('on')){e.preventDefault();close()}else if(k==='enter'&&document.activeElement.matches('button')){e.preventDefault();document.activeElement.click()};return}
+if(k==='enter'&&document.activeElement.matches('button'))return;
+let fn={' ':next,arrowright:next,arrowdown:next,pagedown:next,enter:next,arrowleft:prev,arrowup:prev,pageup:prev,backspace:prev,r:acts.reset,home:()=>show(0),end:()=>show(slides.length-1),o:acts.toc,h:()=>overlay(true),'?':()=>overlay(true),f:full,b:()=>shade.classList.add('on'),'.':()=>shade.classList.add('on')}[k];
+if(fn){e.preventDefault();if(!e.repeat)fn()}});
+function resize(){deck.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'}
+let idle;function wake(){document.body.classList.remove('idle');clearTimeout(idle);idle=setTimeout(()=>document.body.classList.add('idle'),2200)}
+addEventListener('mousemove',wake);wake();addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);resize();
+const hm=location.hash.match(/^#(\d+)(?:\.(\d+))?/);show(hm?+hm[1]-1:0,hm&&hm[2]?+hm[2]:0,false);
+window.__deck={slides,steps,show,next,prev,get state(){return {page,step}}}
+})();
+</script></body></html>

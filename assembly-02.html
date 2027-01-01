@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天汇编必修课 · Day 02 · 数据表示与传输</title>
+<style>
+:root{--ink:#fffefa;--muted:#d3d0d9;--red:#ff96a6;--green:#8bf0c3;--blue:#dcc4ff;--sans:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Cascadia Mono","Liberation Mono",monospace}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+body{margin:0;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans)}
+#viewport{display:flex;position:fixed;inset:0;align-items:center;justify-content:center}
+#deck{position:relative;width:1600px;height:900px;flex:none;background:#000;overflow:hidden;transform-origin:center}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.idle,.idle *{cursor:none!important}
+#top{position:absolute;left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:flex;align-items:flex-end;gap:9px;border-bottom:0}
+.sec{display:flex;flex-direction:column;gap:9px;min-width:0}
+.label{font-size:22px;line-height:28px;height:28px;text-align:center;color:#c4c1cb;font-weight:500}
+.label:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mid);margin:0 8px 2px 0}
+.sec.active .label,.label:hover{color:var(--ink);font-weight:700}
+.track{display:flex;gap:1px;overflow:hidden;border-radius:2px}
+.track button{height:12px;background:var(--light);flex:1;transition:background .3s}
+.track .done{background:var(--mid)}.track button:hover{background:var(--deep)}.track button.here{background:#fff}
+#mark{position:absolute;left:30px;top:84px;color:#ff4b51;font-weight:700;font-size:24px;line-height:30px;z-index:10;pointer-events:none}
+#foot{position:absolute;bottom:0;left:30px;right:30px;border-top:0;height:46px;display:flex;align-items:center;justify-content:space-between;font-size:23px;color:#bfbbc5}
+#foot div{display:flex;align-items:center;gap:17px}#foot button:hover{color:var(--red)}
+#dots{display:flex;gap:6px}#dots i{height:10px;width:10px;background:#47454b;border-radius:50%}#dots .yes{background:#f9d88b}
+#pageNo{font-variant-numeric:tabular-nums}
+#cover{display:none;position:absolute;inset:40px 60px;text-align:center;flex-direction:column;align-items:center;justify-content:center}
+.cover #cover{display:flex}.cover #mark{top:26px}.cover #top,.cover #foot,.cover #slide{display:none}
+.kicker{font-size:27px;letter-spacing:9px;color:#bdb8c4}
+.big{font-size:110px;line-height:1.18;font-weight:700;letter-spacing:5px;margin:22px 0 6px}
+.english{font-size:38px;color:#bdb8c4}
+#art{width:1240px;height:340px}
+.slogan{font-size:32px;color:#bfbbc5;margin-top:12px}
+.base{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#bdb8c4}
+#slide{position:absolute;top:101px;left:30px;right:30px;height:745px;text-align:center}
+h1{font-size:53px;line-height:69px;margin:0 auto;font-weight:700;white-space:nowrap;max-width:1100px}
+#sub{font-size:32px;color:#bfbbc5;line-height:49px;height:49px;margin:0}
+svg text{dominant-baseline:central;text-anchor:middle;font-variant-numeric:tabular-nums}
+svg text.m{font-family:var(--mono)}
+#stage{width:1500px;height:536px;display:block;margin:6px auto 0}
+#caption{display:flex;justify-content:center;align-items:center;height:76px;font-size:34px;line-height:1.42;font-weight:500;white-space:nowrap}
+#caption b{color:var(--red)}#caption em{color:var(--green);font-style:normal;font-weight:700}
+#caption code{font-family:var(--mono);font-weight:bold}
+#modal{position:absolute;inset:0;z-index:9;background:#050506;padding:62px 65px 24px;display:none}
+#modal.open{display:block}#modal.open~#mark{top:20px}
+#modal h2{font-size:43px;text-align:center;margin:0 0 25px}
+#close{position:absolute;right:48px;top:31px;font-size:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px;grid-auto-flow:column}
+.grid button,.shortcut{font-size:25px;line-height:1.22;display:flex;gap:19px;align-items:center;padding:8px 15px;border-radius:2px;text-align:left;background:#101012}
+.grid b{color:var(--blue);font-size:22px}
+.grid button.sel{background:#181322}.grid button:hover{background:#241c0c}
+.shortcut{font-size:30px;padding:16px 30px;margin:12px auto;width:1060px}.shortcut b{width:440px;color:var(--blue);font-family:var(--mono)}
+#black{position:absolute;inset:0;display:none;background:black;z-index:20}
+#black.on{display:block}
+[data-act]{cursor:pointer}[data-act]:hover rect{filter:brightness(1.35)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#scores{margin:95px auto;width:1030px;text-align:center;background:#101012;border-radius:2px;padding:36px 20px;font-size:31px}
+#scores input{user-select:text;caret-color:auto;font:700 40px var(--mono);color:#dcc4ff;background:#000;border:none;border-radius:2px;width:144px;padding:13px 15px;margin:45px 50px 45px 15px}
+#scores button{display:block;margin:8px auto 30px;background:#0b2018;color:#8bf0c3;border-radius:2px;padding:18px 60px;font-weight:700}
+#modal.open #inside .grid button{padding:3px 13px;font-size:24px}
+#work{width:1390px;margin:0 auto}
+#taskdesc{text-align:center;color:#e4e0da;font-size:30px;line-height:1.5}
+#workgrid{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin:42px auto 30px}
+.wlabel{font-size:29px;font-weight:bold;color:var(--blue);margin:0 0 18px}
+#srcinput{width:100%;height:255px;resize:none;background:#101012;font:600 37px/1.6 var(--mono);border:0;outline:none;caret-color:var(--blue);user-select:text;-webkit-user-select:text;padding:20px 32px;border-radius:2px}
+#srcinput:focus{box-shadow:inset 0 -4px #dcc4ff}
+#srcinput::placeholder{font:26px var(--sans);color:#aca8b0}
+.actions{display:flex;gap:12px;margin-top:17px}
+.actions button{border-radius:2px;background:#252328;font-size:26px;padding:13px 22px;flex:1 0 auto}
+#one{background:#181322;color:#dcc4ff;font-weight:bold}
+#judge,.good,.wrow strong.hit{background:#0b2018;color:#8bf0c3;font-weight:bold}
+.wrow{display:flex;align-items:center;margin-bottom:7px;background:#111113;border-radius:2px;height:63px;font-size:27px}
+.wrow>*{flex:1;text-align:center}
+.wrow>*:first-child{flex:1.3}
+.wrow:first-child{background:#26180f;color:#ffc196}
+.wrow strong{font:700 33px/63px var(--mono);border-radius:2px}
+#verdict{padding:19px 24px;text-align:center;border-radius:2px;font-size:28px;min-height:84px;line-height:1.45}
+#verdict.bad{background:#251114;color:#ff96a6}
+#verdict.blue{background:#181322;color:#dcc4ff}
+.whelp{text-align:center;margin:24px auto;font-size:24px;color:#bfbbc5}
+
+:root{color-scheme:dark}
+#modal{background:#000}
+.label:before{display:none}
+.sec.active .label,.label:hover{color:var(--deep)}
+.track{gap:3px;border-radius:0}
+.track button{height:10px}
+#dots i{height:9px;width:9px;border-radius:50%}
+#pageNo{color:#efede9;font:600 23px var(--mono)}
+#foot{color:#bdbbc5}
+.kicker{font:600 26px var(--mono);letter-spacing:8px;color:var(--green)}
+.big{letter-spacing:4px;margin:19px 0 11px}
+.english{color:#fbdc96;font-size:37px}
+
+.base{color:#c9c6d0}
+#art{margin:18px auto 4px}
+.slogan{display:flex;gap:24px;align-items:center;justify-content:center;margin-top:1px;color:#0c0b10;line-height:1.42;font-size:30px}
+.slogan span{background:#b7f3d5;padding:1px 10px 2px;font-weight:600}
+.slogan span:nth-child(2){background:#ffe4ac}
+.slogan span:nth-child(3){background:#e2cdff}
+.slogan span:nth-child(4){background:#ffc3d3}
+h1{color:#fffefa;letter-spacing:.3px}
+#sub{color:#f3dca4}
+#caption{color:#faf9f7}
+#caption b{color:#ff9ead}
+#stage [data-act] rect{stroke-width:2}
+#srcinput,#scores input{color:var(--ink);outline:1px solid #544f62}
+.grid button.sel,#one{background:#302541}
+.grid button:hover{color:#ffdc94;background:#31260e}
+#judge,#scores button,.good,.wrow strong.hit{background:#123927}
+#verdict.bad{background:#41191f}
+.wrow>*+*{border-left:1px solid #36333a}
+.actions button:hover,#scores button:hover{filter:brightness(1.4)}
+#srcinput::selection,#copyfield::selection{color:#000;background:#ffdc99}
+
+/* 文字和图形直接呈现在黑色画布上 */
+.link text,.actions button,#scores button{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:7px}
+[data-act]:hover text{fill:#fff0bb}
+.grid button,.shortcut,.grid button.sel,.grid button:hover,#scores,.actions button,#one,#judge,#scores button,.wrow,.wrow:first-child,.wrow strong.hit,#verdict.good,#verdict.bad,#verdict.blue{background:transparent}
+.grid button.sel,.grid button.sel b{color:#8bf0c3;font-weight:700}
+.grid button:hover,.grid button:hover b,.actions button:hover,#one:hover,#judge:hover{color:#ffdb94}
+.wrow>*+*{border:0}
+.wrow:first-child{border-bottom:1px solid #82756e}
+#srcinput,#scores input{outline:0;border-radius:0;border-bottom:1px solid #9d90b7}
+#srcinput{background:#0d0d0e}
+#srcinput:focus{box-shadow:none;border-color:#dcc4ff}
+#stage [data-act^="bit"]:hover text[fill="#0c0b10"]{fill:#0c0b10}
+#stage [data-act^="bit"]:hover rect{filter:brightness(1.07)}
+#stage .cmd text{text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:1.3px}
+#stage .cmd:hover text{fill:#ffda88}
+#modal.open #inside .grid button{font-size:23px;padding:2px 10px}
+#taskdesc{font-size:28px}
+#srcinput{height:230px;padding:14px 20px;font:600 32px/1.55 var(--mono);white-space:pre}
+#workgrid{grid-template-columns:630px 1fr;gap:46px;margin:28px auto 20px}
+#history{font:600 26px/1.6 var(--mono)}
+#history .snap{display:flex;justify-content:space-between;align-items:center;line-height:58px}
+#history small{font:25px var(--sans);color:var(--muted)}
+#history .last{color:var(--green)}
+#history .target{color:#ffda88}
+#verdict{line-height:1.45;padding:12px;font-size:27px}
+#work .whelp{margin-top:15px}
+#inside .actions button{font-size:25px;padding:10px 14px}
+#modal{padding-top:68px}
+#copyfield{background:#0c0c0d;font:600 29px/1.5 var(--mono);color:var(--ink);width:950px;height:590px;padding:25px;display:block;margin:auto;user-select:text;-webkit-user-select:text}
+#art{margin-top:14px}
+#caption{font-size:33px}
+</style></head>
+<body><div id="viewport"><main id="deck" class="cover">
+<nav id="top" aria-label="章节及页码"></nav>
+<section id="cover">
+<div class="kicker">ASSEMBLY LANGUAGE</div><div class="big">数据表示与传输</div><div class="english">Day 02　·　写入 AX 和 EAX，结果差在哪儿？</div>
+<svg viewBox="0 0 1240 340" id="art"></svg>
+<div class="slogan"><span>部分写入</span><span>小端序</span><span>补码</span><span>零扩展与符号扩展</span></div><div class="base">12天汇编必修课　·　Lesson 02　·　Intel 语法</div>
+</section>
+<section id="slide"><h1 id="title"></h1><p id="sub"></p><svg id="stage" viewBox="0 0 1500 536" role="img"></svg><div id="caption" aria-live="polite"></div></section>
+<footer id="foot"><button data-key="o" title="O　页面总览">12天汇编必修课 · Lesson 02 · 数据表示与传输</button><div><span id="dots"></span><button id="pageNo" data-key="h" title="H　快捷键"></button></div></footer>
+<div id="modal" role="dialog"><button id="close" data-key="escape">关闭　×</button><div id="inside"></div></div>
+<div id="mark">B站up主筱可爱233制作</div><div id="black"></div>
+<noscript>请用 Chrome 或 Edge 打开本地 HTML 文件并启用 JavaScript。</noscript>
+</main></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), deck=$('deck'),stage=$('stage');
+const I='#fffefa',R='#ff96a6',G='#8bf0c3',B='#dcc4ff',M='#d3d0d9',V='#ffc196',O='#ffda88',gray='#101013',ice='#181322',pink='#251114',mint='#0b2018',yl='#241c0c',lav='#26180f',peach='#24121c',W='#050506',line='#adabb8';
+const sections=['写入范围','字节与顺序','有符号数','数据扩展','单步与实战'];
+const colors=[['#7854b6','#bf94ff','#e3ccff'],['#ab7797','#ffc7df','#ffd3e6'],['#679e8c','#b2f2d9','#c1f6e2'],['#ac9766','#fff0b3','#fff0bd'],['#bd886e','#ffd0b3','#ffdbc6']];
+const paper=['#b7f3d5','#ffe4ac','#e2cdff','#ffc3d3','#ffd1ac'];
+function highlight(x,y,value,size,bg,weight=700,mono=false,pad=12){
+ const chars=Array.from(value).reduce((n,ch)=>n+(ch.charCodeAt(0)>255?1:mono ? .60 : ch===' ' ? .30 : .58),0);
+ const w=Math.ceil(chars*size+pad*2),h=Math.round(size*1.48);
+ put('<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" fill="'+bg+'"/>');
+ tx(x,y,value,size,'#0c0b10',weight,mono)
+}
+function leftText(x,y,t,f,c,w=500,m=false){
+ put('<text x="'+x+'" y="'+y+'" style="text-anchor:start" class="'+(m?'m':'')+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'">'+esc(t)+'</text>')
+}
+const pages=[{sec:0,t:'封面',caps:['']}],pad=i=>('0'+i).slice(-2);
+function page(sec,t,sub,caps,draw){pages.push({sec,t,sub,caps,draw})}
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let out='',p=0,s=0,anim=false,modal='',idle;
+const put=z=>{out+=z};
+function tx(x,y,t,f=32,c=I,w=550,m=false){put('<text x="'+x+'" y="'+y+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'" class="'+(m?'m':'')+'">'+esc(t)+'</text>')}
+function eq(x,y,c=M){tx(x,y,'=',33,c,500,true)}
+function dot(x,y,r,c){put('<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>')}
+
+function path(d,c=line,w=4){put('<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>')}
+function arrow(x,y,X,Y,c=R,w=5){let a=Math.atan2(Y-y,X-x),k=15;path('M'+x+' '+y+'L'+X+' '+Y,c,w);path('M'+(X-k*Math.cos(a-.57))+' '+(Y-k*Math.sin(a-.57))+'L'+X+' '+Y+'L'+(X-k*Math.cos(a+.57))+' '+(Y-k*Math.sin(a+.57)),c,w)}
+function key(name,x,y,fn){put('<g data-k="'+name+'" data-x="'+x+'" data-y="'+y+'" transform="translate('+x+' '+y+')">');fn();put('</g>')}
+function pointer(x,y,label='当前',c=R,name='point'){key(name,x,y,()=>{tx(0,-58,label,26,c,700);arrow(0,-35,0,-3,c,4)})}
+// Keep values fixed. A small tracer follows each transfer without covering its endpoints.
+const pace={reading:500,fill:740,pointer:1100,travel:len=>Math.min(1500,1050+len*.5)};
+let transfers=[];
+function transfer(x,y,X,Y,color=G,route=''){
+ if(anim)transfers.push({x,y,X,Y,color,route});
+}
+function traceTransfers(){
+ const ns='http://www.w3.org/2000/svg';
+ for(const {x,y,X,Y,color,route} of transfers){
+   const curve=document.createElementNS(ns,'path');
+   curve.setAttribute('d',route||('M'+x+' '+y+'L'+X+' '+Y));
+   const len=curve.getTotalLength(),inset=Math.min(48,len*.28);
+   if(len<68)continue;
+   const point=document.createElementNS(ns,'circle');
+   point.setAttribute('r','7');point.setAttribute('fill',color);
+   point.setAttribute('aria-hidden','true');point.setAttribute('pointer-events','none');
+   point.setAttribute('class','tracer');
+   const frames=Array.from({length:61},(_,i)=>{
+     const t=i/60;
+     // Let the eye locate each endpoint before and after the move.
+     const u=Math.max(0,Math.min(1,(t-.1)/.8));
+     const distance=u*u*(3-2*u)*.35+u*.65;
+     const pt=curve.getPointAtLength(inset+(len-inset*2)*distance);
+     const f=Math.min(1,14*t,14*(1-t)),scale=f*f*(3-2*f);
+     return {transform:'translate('+pt.x+'px,'+pt.y+'px) scale('+scale+')',offset:t};
+   });
+   stage.prepend(point);
+   const motion=point.animate(frames,{duration:pace.travel(len),easing:'linear',fill:'both'});
+   motion.onfinish=()=>point.remove();
+ }
+}
+function codeList(x,y,w,lines,idx,gap=84,f=36){
+ const size=Math.min(f,(w-94)/Math.max(...lines.map(t=>t.length))/.61);
+ lines.forEach((str,j)=>{
+   let yy=y+gap*j,now=j===idx,past=j<idx;
+   tx(x-w/2+36,yy,pad(j+1),23,now?R:past?G:M,600,true);
+   put('<text x="'+(x-w/2+89)+'" y="'+yy+'" text-anchor="start" style="text-anchor:start" class="m" font-size="'+size+'" fill="'+(now?R:past?G:I)+'" font-weight="650">'+esc(str)+'</text>')
+ });
+ if(idx>=0&&idx<lines.length)key('ip',x-w/2-10,y+idx*gap,()=>arrow(-53,0,0,0,R))
+}
+function tag(x,y,str,c=M){tx(x,y,str,28,c,600)}
+function action(act,fn){put('<g data-act="'+act+'">');fn();put('</g>')}
+const ink='#111015',dim='#a29da9',initial=0x1122334455667788n;
+const hex=(v,n=2)=>BigInt.asUintN(n*4,BigInt(v)).toString(16).toUpperCase().padStart(n,'0');
+const bytes=(v,n=8)=>hex(v,n*2).match(/../g);
+const bin=(v,n=8)=>BigInt.asUintN(n,BigInt(v)).toString(2).padStart(n,'0');
+const startBytes=bytes(initial);
+const signed=v=>Number(BigInt.asIntN(8,BigInt(v)));
+const mono=(x,y,t,f=38,c=I)=>tx(x,y,t,f,c,700,true);
+const mark=(x,y,t,c=0,f=37)=>highlight(x,y,t,f,paper[c],700,true,11);
+function button(a,x,y,label,w,c=B,f=28){
+ action(a,()=>{put('<g class="cmd"><rect x="'+(x-w/2)+'" y="'+(y-31)+'" width="'+w+'" height="62" fill="transparent"/>');tx(x,y,label,f,c,700);put('</g>')})
+}
+function brace(l,r,y,text,c=G,fs=27){
+ path('M'+l+' '+y+'v14H'+r+'v-14',c,3);
+ if(text)tx((l+r)/2,y+50,text,fs,c,650)
+}
+function curved(x,y,X,Y,c=G){
+ const d='M'+x+' '+y+' C'+x+' '+(y+(Y-y)*.55)+' '+X+' '+(y+(Y-y)*.46)+' '+X+' '+(Y-14);
+ put('<path class="writePath" d="'+d+'" fill="none" stroke="'+c+'" stroke-width="3.5"/>');arrow(X,Y-15,X,Y,c,3.5)
+}
+const pos=i=>361+i*142;
+function regrow(y,label,v,tone=()=>-1,fs=42){
+ tx(163,y,label,30,M,650);
+ v.forEach((b,j)=>{const c=tone(j);if(typeof c==='number'&&c>=0)mark(pos(j),y,b,c,fs);else mono(pos(j),y,b,fs,typeof c==='string'?c:I)})
+}
+function bitsTop(y=61){for(let i=0;i<8;i++)mono(pos(i),y,(63-i*8)+'–'+(56-i*8),24,M);tx(163,y,'位编号',26,M)}
+function eqLine(y,t,c=G,f=36){mono(750,y,t,f,c)}
+function moving(x,y,t,c=R,id='cursor'){key(id,x,y,()=>{arrow(-44,0,-4,0,c,4);if(t)tx(-116,0,t,25,c,650)})}
+function reveal(k,rows,wide=0){
+ let n=rows.length,gap=Math.min(143,475/n),y0=266-(n-1)*gap/2;
+ rows.forEach(([a,b,d],i)=>{let y=y0+gap*i,c=[B,G,O,R,V][i],past=i<k;
+  mono(wide?375:292,y,a,wide?34:39,k===i?c:I);
+  tx(wide?895:792,y,i<=k?b:'？',31,i<=k?c:dim,630);
+  tx(wide?1276:1250,y,past||i===k?d:'',30,i<=k?I:dim,580)
+ });
+ moving(90,y0+k*gap,'')
+}
+function cover(){
+ out='';tx(620,40,'同一个起点，写入同一个数',30,M,550);
+ for(let i=0;i<2;i++){
+  const y=139+113*i;
+  mono(189,y,i?'mov eax, 5':'mov ax, 5',40,i?G:B);arrow(363,y,454,y,i?G:B,4);
+  startBytes.forEach((v,j)=>{let x=530+j*91;if(j>=6)mark(x,y,j===7?'05':'00',0,35);else if(i)mono(x,y,'??',38,O);else mono(x,y,v,38,I)})
+ }
+ $('art').innerHTML=out;
+}
+cover();
+
+page(0,'最左边的 11 还在吗？','沿用上一课的 RAX。两次实验各自从同一串数开始，寄存器里的字节用十六进制显示。',[
+ '从左到右看，高位在左，低位在右。最后两组是 <em>AX</em>。',
+ '先读 AX，只取 77 88。读过之后，RAX 的值没有改变。',
+ '第一轮写 AX，第二轮改写 EAX。两次都写 5，先猜最左边的 <b>11</b> 会怎样。',
+ '第一轮留下了 11，第二轮变成 00。先把高位挡住，拆开看一次写入。'
+],k=>{
+ regrow(104,'起点',startBytes,j=>k===1&&j>=6?2:I);
+ if(k===1)brace(pos(6)-48,pos(7)+48,154,'AX  =  0x7788',B);
+ if(!k){bitsTop(34);tx(750,313,'8 个字节　×　每字节 8 位',38,B,700);eqLine(415,'RAX = 0x1122334455667788',O)}
+ if(k===1){mono(650,317,'AX',46,B);arrow(722,317,815,317,B);mono(957,317,'77 88',46,G);tx(750,439,'只读，没有写入',30,M)}
+ if(k>=2)[0,1].forEach(i=>{
+  let y=273+i*158;mono(161,y,i?'mov eax, 5':'mov ax, 5',32,i?G:B);
+  (i?bytes(5):[...startBytes.slice(0,6),'00','05']).forEach((b,j)=>{
+    if(k===2)mono(pos(j),y,j===7?'05':'?',38,j===0?R:dim);
+    else if(!j)mark(pos(j),y,b,i?3:1);
+    else mono(pos(j),y,b,40,j>=6||i?G:I);
+  });if(k===3)transfer(pos(0),104,pos(0),y,i?R:O)
+ })
+});
+page(0,'先拆开 8086 的 AX','从最熟悉的 16 位开始。AH 和 AL 各占一个字节，改其中一个，另一个会怎样？',[
+ 'AX = 0x7788。两个字节中，AH 在左，AL 在右。',
+ '第一条只写 AL。右侧的 88 被换成 05，AH 仍然是 77。',
+ '第二条只写 AH。左侧变成 12，右边刚写的 05 保留下来。',
+ '第三条写整个 AX。5 写满十六位是 00 05，所以 AH 也变成了 00。'
+],k=>{
+ let data=[['77','88'],['77','05'],['12','05'],['00','05']][k];
+ codeList(410,142,581,['mov al, 5','mov ah, 0x12','mov ax, 5'],k,114,40);
+ [975,1267].forEach((x,j)=>{let on=k===3||k===2-j;mono(x,103,j?'AL':'AH',38,on?G:B);if(on){mark(x,246,data[j],0,56);arrow(x,145,x,189,G);transfer(x,125,x,243,G)}else mono(x,246,data[j],57,I)});
+ brace(872,1370,320,'',B);mono(1121,410,'AX = 0x'+data.join(''),42,O);
+ tx(407,472,k<3?'红箭头指向下一条指令':'三次写入已完成',26,M)
+});
+function writeDemo(w){
+ const ax=w===16,lo=ax?6:4,reg=ax?'AX':'EAX',n=w/8;
+ page(0,ax?'写 AX，哪六个字节会留下？':'重新开始，这次写 EAX','x86-64 的 64 位模式　　mov '+reg.toLowerCase()+', 5　　每两位十六进制数字表示一个字节。',[
+ '先看最左边的 11。右边的 '+n+' 个字节组成 '+reg+'。',
+ '把数字 5 写满 '+w+' 位。宽度决定这一次要写入几个字节。',
+ ax?'00 覆盖 77，05 覆盖 88。高六个字节保持原样。':'低 32 位写入 00 00 00 05，CPU 同时把 RAX 的高 32 位清零。',
+ ax?'结果是 <em>0x1122334455660005</em>。只写 AX，高 48 位保留。':'结果是 <em>0x0000000000000005</em>。高四字节的零来自 32 位写入规则。'
+ ],k=>{
+  bitsTop(32);regrow(108,'写入前',startBytes,j=>j>=lo?2:I);
+  if(!k){brace(pos(lo)-51,pos(7)+51,170,reg+'　'+w+' 位',B);eqLine(351,'mov '+reg.toLowerCase()+', 5',O,50);tx(750,458,'先锁定写入范围，再看其他位',30,M);return}
+  const v=bytes(5,n);tx(163,242,reg+' 收到',29,B,600);
+  v.forEach((a,i)=>{let x=pos(lo+i);mono(x,242,a,41,O);if(k>=2){arrow(x,283,x,325,G,3.5);if(k===2)transfer(x,242,x,375,G)}});
+  tx((pos(0)+pos(lo-1))/2,242,ax?'范围之外，保留原值':k===1?'高 32 位会怎样？':'同时清零',30,ax?M:R,650);
+  if(k>=2){regrow(375,'写入后',ax?[...startBytes.slice(0,6),...v]:bytes(5),j=>j>=lo?0:ax?I:3);
+    if(k===3){brace(pos(0)-48,pos(lo-1)+48,419,ax?'保留 48 位':'清零 32 位',ax?B:R);brace(pos(lo)-47,pos(7)+47,419,'写入 '+w+' 位',G)}
+  }
+ })
+}
+writeDemo(16);writeDemo(32);
+page(0,'把四种写法放到一起','每一行独立执行，初始值相同。绿色是直接写入，粉色是随写入自动清零。',[
+ '原值是 11 22 33 44 55 66 77 88。先看最窄的 AL。',
+ '写 AL，只换最后一个字节。注意 77 仍在。',
+ '写 AX，换掉最后两个字节。注意 66 仍在。',
+ '写 EAX，低四字节写入，高四字节自动清零。',
+ '写 RAX 时，指令指定的目标就是八个字节。这次结果相同，原因不同。'
+],k=>{
+ regrow(57,'初始 RAX',startBytes);
+ ['al','ax','eax','rax'].forEach((r,i)=>{const y=162+i*102,n=1<<i;
+  mono(156,y,'mov '+r+', 5',30,k===i+1?O:M);
+  for(let j=0;j<8;j++){
+   let v=j<8-n&&n!==4?startBytes[j]:j===7?'05':'00';
+   if(i>=k)mono(pos(j),y,'·',38,dim);else if(j>=8-n||n===4)mark(pos(j),y,v,j<8-n?3:0,33);else mono(pos(j),y,v,36,I)
+  }
+ });
+ if(k)moving(45,162+(k-1)*102,'',R)
+});
+page(0,'只读 EAX，也会清零吗？','比较两条相反方向的复制。每次开始时，RAX 高四字节是 11 22 33 44，RBX 的值是 5。',[
+ '先看逗号左边。哪个寄存器接收数据？',
+ '写 EBX，读 EAX。RAX 原样保留，RBX 变成 0x0000000055667788。',
+ '重新从起点执行第二条。写的是 EAX，RAX 的高四字节会清零。',
+ '判断高位时，看<b>写入目标</b>。读取一个寄存器本身不会改写它。'
+],k=>{
+ const n=k===1?1:k>=2?2:0;
+ ['mov ebx, eax','mov eax, ebx'].forEach((z,i)=>{let x=405+i*690;if(i+1===n)mark(x,72,z,2,36);else mono(x,72,z,38,M)});
+ regrow(212,'RAX',n===2?bytes(5):startBytes,j=>n===2?j<4?3:0:n===1&&j>=4?O:I);
+ regrow(405,'RBX',n===1?bytes(0x55667788):bytes(5),j=>n===1?j<4?3:0:n===2&&j>=4?O:I);
+ if(n)for(let j=4;j<8;j++){let x=pos(j),a=n===1?261:356,b=n===1?356:261;arrow(x,a,x,b,G,3);if(k<=2)transfer(x,a,x,b,G)}
+ if(k===3)tx(750,500,'来源只读　　目的写入',30,G,700)
+});
+page(1,'把八个开关写成两个字符','十六进制用 0 到 9 和 A 到 F。每四位二进制恰好有十六种组合。',[
+ '先把 10110110 分成左右两组，组内位权都是 8、4、2、1。',
+ '左组 1011，合计 8 + 2 + 1 = 11。十六进制里，11 写作 B。',
+ '右组 0110，合计 4 + 2 = 6。合起来是 0xB6。',
+ '左组的 B 代表 11 个十六，右组是 6 个一。换回十进制就是 182。'
+],k=>{
+ for(let i=0;i<8;i++){let x=248+131*i+(i>=4?87:0),v='10110110'[i],c=i<4?B:O;
+  mono(x,63,8>>(i%4),28,M);if(k>(i<4?0:1)&&v==='1')mark(x,145,v,i<4?2:1,45);else mono(x,145,v,46,v==='1'?c:M)
+ }
+ [445,1055].forEach((x,i)=>{brace(x-235,x+235,202,'',i?O:B);if(k>i){mono(x,272,i?'4 + 2 = 6':'8 + 2 + 1 = 11',34,i?O:B);arrow(x,311,x,342,i?O:B);mono(x,385,i?'6':'B',50,i?O:B);if(k===i+1)transfer(x,288,x,381,i?O:B)}});
+ if(k===3)eqLine(485,'0xB6  =  11 × 16 + 6  =  182',G,36);else mono(750,481,'10 → A     11 → B     12 → C     13 → D     14 → E     15 → F',25,M)
+});
+page(1,'BYTE、WORD、DWORD、QWORD 多大？','在 x86 里，WORD 始终是两个字节。进入 64 位模式，名字的含义也不变。',[
+ 'BYTE 是一个字节，8 位。这里用 AL 读末尾的 88。',
+ 'WORD 是一个字，16 位。8086 的 AX 正好放一个字，这里是 77 88。',
+ 'DWORD 是双字，32 位。IA-32 引入了 EAX，这里读最后四个字节。',
+ 'QWORD 是四字，64 位。x86-64 的 RAX 可以读全部八个字节。'
+],k=>{
+ ['BYTE','WORD','DWORD','QWORD'].forEach((v,i)=>{
+  let y=84+i*117,c=[O,B,G,V][i],on=i<=k;
+  mono(177,y,v,35,on?c:M);tx(398,y,(1<<i)+' 字节',29,on?I:M);mono(592,y,['AL','AX','EAX','RAX'][i],32,on?c:M);
+  for(let j=0;j<8;j++){const x=748+89*j;if(on&&j>=8-(1<<i))mark(x,y,startBytes[j],[1,2,0,4][i],31);else mono(x,y,'·',33,dim)}
+ });moving(82,84+117*k,'')
+});
+const packed=['12','34','56','78'],ec=[B,O,V,G],tile=[2,1,4,0];
+page(1,'把 0x12345678 写进内存','上面按数值从高位读到低位。下面从地址 100 开始，向右每次增加一个字节。',[
+ '0x12345678 一共有四个字节。最右边的 78 是最低有效字节。',
+ '先找最低地址 100。小端序把最低有效字节 78 放在这里。',
+ '地址 101 放 56。移动的是整个字节，56 内部的两个数字保持原序。',
+ '地址 102 放 34。现在只剩最高有效字节 12。',
+ '最后，地址 103 放 12。按地址递增读出来就是 78 56 34 12。'
+],k=>{
+ const X=i=>439+i*233;
+ tx(155,107,'寄存器',31,I,700);tx(155,384,'内存',31,I,700);tx(155,474,'地址',27,M);
+ tx(X(0),34,'高位',26,B);tx(X(3),34,'低位',26,G);
+ for(let i=0;i<4;i++){
+   let j=3-i,x=X(j),u=X(i);
+   mark(x,107,packed[j],tile[j],46);
+   if(i===k-1){
+     put('<g class="travellingByte" data-start="'+x+'" data-finish="'+u+'">');
+     mark(u,384,packed[j],tile[j],46);put('</g>')
+   }else if(i<k)mark(u,384,packed[j],tile[j],46);else mono(u,384,'·',40,M);
+   mono(u,474,100+i,29,k===i+1?G:M);
+   if(i===k-1)curved(x,156,u,335,ec[j])
+ }
+ if(!k)tx(750,245,'先找最低有效字节，再找最低地址',34,O,650);
+ else tx(142,246,packed[4-k]+'  →  '+(99+k),28,ec[4-k],700,true)
+});
+page(1,'从同一地址读，为什么答案不同？','还是这四个字节。每次都从地址 100 开始，只改变读取宽度。',[
+ '按地址 100、101、102、103 的顺序，内存里存着 78、56、34、12。',
+ '读 BYTE，只取地址 100 的一个字节，结果是 0x78。',
+ '读 WORD，先拿到 78，再拿到 56。把高位写在左边，得到 0x5678。',
+ '读 DWORD，拿齐四个字节，重新拼出 <em>0x12345678</em>。'
+],k=>{
+ const n=[0,1,2,4][k];tx(166,54,'地址',27,M);tx(166,139,'内容',30,I);
+ for(let i=0;i<4;i++){const x=409+235*i;mono(x,54,100+i,28,M);if(i<n)mark(x,139,packed[3-i],tile[3-i],43);else mono(x,139,packed[3-i],43,I)}
+ if(n){brace(345,473+235*(n-1),195,'取 '+n+' 字节',G);for(let i=0;i<n;i++){
+  const x=1220-i*140;key('little'+i,x,388,()=>mono(0,0,packed[3-i],52,ec[3-i]));transfer(409+235*i,139,x,388,ec[3-i])
+ }tx(290,386,['','BYTE','WORD','DWORD'][k],36,B,700,true);arrow(436,387,611,387,B);mono(1220-(n-1)*140-110,388,'0x',37,M);tx(1219,468,'低位',26,G)}
+ else tx(750,343,'同一个起点　　读 1、2 或 4 个字节',35,B,650)
+});
+page(1,'上一课的 B8 后面为什么是 05？','在 64 位模式下，对照两条 mov eax, 立即数 的编码。只看这两条指令。',[
+ '上一课，mov eax, 5 的指令是 B8 05 00 00 00。只看一串零，很难辨认顺序。',
+ '把常数换成 0x12345678。先保留最左侧的 B8。',
+ '常数占四个字节，按小端序依次放入 78、56、34、12。',
+ '再换成 0x1234。补足四个字节后写入，得到 34 12 00 00。'
+],k=>{
+ const rows=[['5',['05','00','00','00']],['0x12345678',['78','56','34','12']],['0x1234',['34','12','00','00']]];
+ tx(347,46,'汇编',27,M);tx(788,46,'操作码',27,M);tx(1165,46,'四字节立即数',27,M);
+ rows.forEach(([name,b],i)=>{let y=144+143*i;if(i===1&&!k||i===2&&k<3)return;
+ leftText(98,y,'mov eax, '+name,36,I,650,true);arrow(570,y,681,y,B,4);mark(788,y,'B8',3,36);
+ b.forEach((v,j)=>{let x=949+139*j;if(i===1&&k===1)mono(x,y,'?',38,M);else{mark(x,y,v,1,36);if((i===1&&k===2)||(i===2&&k===3))transfer(475,y,x,y,O)}})
+ })
+});
+page(1,'换一组字节，自己拼回去','内存窗口从左往右显示，起始地址是 200。先从 200 读，再把起点向右挪一格。',[
+ '四个字节分别是 34、12、CD、AB。先猜从 200 读一个 WORD 的结果。',
+ '地址 200 的 34 放低位，201 的 12 放高位，得到 0x1234。',
+ '这次从 201 读 WORD。最低地址变成 201，所以低位是 12，结果是 0xCD12。',
+ '回到 200，一次取 DWORD，结果是 0xABCD1234。'
+],k=>{
+ const data=['34','12','CD','AB'],l=k===2?1:0,n=k===3?4:2;
+ data.forEach((b,i)=>{let x=371+253*i;mono(x,58,200+i,29,M);if(k&&i>=l&&i<l+n)mark(x,150,b,1,50);else mono(x,150,b,50,I)});
+ key('low',371+l*253,230,()=>{arrow(0,38,0,-14,R,4);tx(0,78,'起点',27,R,700)});
+ tx(750,420,['从 200 读 WORD，得到多少？','WORD    0x1234','WORD    0xCD12','DWORD   0xABCD1234'][k],44,k?G:B,700,k>0);
+ if(k)for(let j=0;j<n;j++)transfer(371+(j+l)*253,150,900-j*55,392,O)
+});
+page(2,'同一个 FF，为什么又是 255，又是 −1？','一个字节只有八个位。先固定所有位，再换一种读法。',[
+ '把八个开关全打开。最左边是第 7 位，最右边是第 0 位。',
+ '按无符号数读，最高位算 +128，其他七位合计 127。',
+ '按八位补码读，最高位的权重改成 −128，其余七位照旧。',
+ '比特完全相同。十进制显示出来的值，取决于采用哪种解释。'
+],k=>{
+ for(let i=0;i<8;i++){let x=248+i*144;mono(x,63,7-i,26,M);if(i===0)mark(x,155,'1',3,52);else mono(x,155,1,51,I);
+  if(i||k)mono(x,248,i?128>>i:k===1?'+128':'−128',31,i?O:R)
+ }
+ tx(79,62,'位号',24,M);tx(79,249,'权重',24,M);
+ if(k>=1){tx(329,360,'无符号',32,B,650);mono(895,360,'+128  +  127  =  255',40,B)}
+ if(k>=2){tx(329,459,'有符号',32,G,650);mono(895,459,'−128  +  127  =   −1',40,G);if(k===2)transfer(248,176,248,246,R)}
+ if(!k)eqLine(390,'1111 1111  =  0xFF',O,48);
+ if(k===3)brace(194,1308,294,'',G)
+});
+page(2,'自己造出一个 −5','固定为八位。先写正数 5，再把每一位反过来，最后加 1。',[
+ '正数 5 是 0000 0101。高位的零也在八位范围内。',
+ '逐位取反，0 换成 1，1 换成 0。现在得到 1111 1010。',
+ '再加 1，得到 1111 1011。分成两个四位组，就是 FB。',
+ '换个方向验算。FB 当无符号数是 251，按八位补码读就是 251 − 256 = −5。'
+],k=>{
+ const rows=['00000101','11111010','11111011'];
+ ['正数 5','逐位取反','加 1'].forEach((t,i)=>{let y=75+i*137;
+  tx(170,y,t,33,i<=k?I:M,650);
+  if(i<=k){[...rows[i]].forEach((v,j)=>{let x=391+105*j+(j>=4?43:0);
+   if(k===i&&i===2&&j===7)mark(x,y,v,0,39);else mono(x,y,v,42,[B,O,G][i]);
+   if(i===k&&i>0&&(i===1||j===7)){arrow(x,y-96,x,y-45,i===1?O:G,3);transfer(x,y-122,x,y-13,i===1?O:G)}
+  });mono(1353,y,['05','FA','FB'][i],38,[B,O,G][i])}
+ });
+ if(k===3)eqLine(475,'0xFB  →  251 − 256  =  −5',G,38)
+});
+page(2,'从 7F 加到 80，跨过了哪条边界？','只看八位。每次加 1，先判断最高位有没有改变。',[
+ '0x7F 的最高位是 0，两种读法都是 127。',
+ '再加 1，进位一路传到最高位。0x80 可以读成 128，也可以读成 −128。',
+ '0xFF 是八个 1。无符号读成 255，补码读成 −1。',
+ '只保留低八位时，0xFF 加 1 回到 00。两种读法在这里又相同了。'
+],k=>{
+ let vals=[127,128,255,0];['字节','八个位','无符号','有符号'].forEach((t,i)=>tx([235,634,1050,1301][i],40,t,28,M));
+ vals.forEach((v,i)=>{let y=135+106*i;if(i>k)return;
+ mark(235,y,hex(v),v>127?3:0,37);
+ [...bin(v)].forEach((b,j)=>mono(432+j*58,y,b,35,j===0?R:I));
+ mono(1050,y,v,38,B);mono(1301,y,signed(v),38,G)
+ });
+ moving(127,135+k*106,'')
+});
+let byteValue=251;
+const bitPage=pages.length;
+page(2,'只翻动最高位，数会怎样变？','点任意一个 0 或 1 都能切换。也可以跟着空格对照 7B 和 FB。',[
+ '先看 7B，最高位为 0。两种读法都得到 123。',
+ '只打开最左边的一位。无符号值增加 128，有符号值减少 128。',
+ 'FB 的低七位还是 123。看同一个最高位，为什么左边加、右边减？',
+ '现在轮到你。试试 80、FF，或依次点亮最右边的三位。'
+],k=>{
+ const v=k===0?123:k<3?251:byteValue;
+ tx(148,72,'位权',28,M);for(let i=0;i<8;i++){
+  const x=305+i*143,b=bin(v)[i];
+  mono(x,72,i?128>>i:'±128',30,i?M:R);
+  action('bit'+i,()=>{put('<rect x="'+(x-52)+'" y="112" width="104" height="99" fill="transparent"/>');if(+b)mark(x,161,b,i?0:3,55);else mono(x,161,b,55,M)})
+ }
+ mono(148,161,'0x'+hex(v),36,O);
+ tx(404,286,'无符号',29,B,650);tx(1096,286,'八位补码',29,G,650);
+ const lo=v&127,hi=v>=128;mono(404,363,(hi?'128':'0')+' + '+lo+' = '+v,37,B);mono(1096,363,(hi?'−128':'0')+' + '+lo+' = '+signed(v),37,G);
+ [0,127,128,251,255].forEach((t,i)=>button('set'+t,328+i*211,468,'0x'+hex(t),135,v===t?O:M));
+ if(k===1)transfer(305,81,305,162,R);
+ if(k===2){arrow(339,221,383,248,B,3);arrow(365,205,1020,252,G,3)}
+});
+page(3,'想把 BL 里的一个字节交给 EAX','假设 BL = 0xFB。EAX 有四个字节，多出的三个字节要填什么？',[
+ '上面的 FB 只有 8 位，下面的 EAX 却有 32 位。',
+ '普通的 mov eax, bl 两个寄存器宽度不同，不能这样写。',
+ '如果 FB 表示 251，就在前面补三个 00。这个动作叫零扩展。',
+ '如果 FB 表示 −5，就在前面补三个 FF。这个动作叫符号扩展。'
+],k=>{
+ mono(245,81,'BL',40,B);mark(1160,81,'FB',1,49);
+ if(k)mono(660,81,'mov eax, bl',39,R);
+ if(k===1){path('M503 105L815 58',R,4);tx(660,156,'宽度不同',28,R)}
+ for(let i=0;i<2;i++){
+  let y=263+i*153,seen=k>=i+2,c=i?G:B;
+  tx(236,y,seen?(i?'保留 −5':'保留 251'):'EAX',32,seen?c:M,650);
+  if(seen)mono(524,y,i?'movsx':'movzx',36,c);
+  for(let j=0;j<4;j++){let x=725+j*145;if(j===3)mono(x,y,'FB',43,O);else if(seen)mark(x,y,i?'FF':'00',i?0:2,39);else mono(x,y,'?',40,M)}
+  if(seen)mono(1361,y,i?'−5':'251',38,c);if(k===2+i)transfer(1160,81,1160,y,O)
+ }
+});
+const destX=i=>490+i*120;
+function extendPage(sx){
+ let name=sx?'movsx':'movzx',c=sx?G:B;
+ page(3,sx?'MOVSX 怎样让 −5 还是 −5？':'MOVZX 怎样让 251 还是 251？','把 BL 扩展到 EAX。左边是新补的位，最右边八位来自原来的 BL。',[
+ 'BL 的内容是 1111 1011。先把这八位搬到目标的最低八位。',
+ '低字节 FB 已经放好。现在还差 24 位。',
+ sx?'源的最高位是 1。把这个符号位复制到所有新增位，每个新增字节都是 FF。':'把所有新增位填成 0。这条规则与原来最高位是 0 还是 1 无关。',
+ sx?'按 32 位补码读，0xFFFFFFFB 仍是 −5。BL 保持原值。':'0x000000FB 表示 251。BL 自身没有被改变。'
+ ],k=>{
+  mono(396,67,name+' eax, bl',43,c);tx(899,69,'BL',36,O,700,true);
+  for(let i=0;i<8;i++){let x=1018+i*49;const b=bin(251)[i];if(i===0&&sx&&k>=2)mark(x,69,b,3,34);else mono(x,69,b,36,O)}
+  if(k>=1){arrow(1190,126,1190,231,O,4);if(k===1)transfer(1190,69,1190,300,O)}
+  if(k>=2){
+   tx(553,166,sx?'符号位是 1，补 24 个 1':'补 24 个 0',31,c,650);
+   if(sx)path('M1018 110 Q952 166 785 166',R,3);
+   for(let i=0;i<3;i++){let x=433+212*i;arrow(x,205,x,249,c,3);if(k===2)transfer(x,170,x,292,c)}
+  }
+  mono(179,311,'EAX',36,I);
+  for(let j=0;j<4;j++){let x=j===3?1190:433+212*j;
+   if(k>=(j===3?1:2))mark(x,307,j===3?'FB':sx?'FF':'00',j===3?1:sx?0:2,47);else mono(x,307,'??',42,M)
+  }
+  brace(340,948,369,'新增的 24 位',c);brace(1094,1286,369,'原来的 8 位',O);
+  if(k===3)eqLine(493,sx?'0xFFFFFFFB  →  −5':'0x000000FB  →  251',c)
+ })
+}
+extendPage(false);extendPage(true);
+page(3,'符号扩展，什么时候也补 0？','只改 BL 的值。两列分别是同一个字节零扩展、符号扩展到 32 位的结果。',[
+ '先拿 05 试。最高位是 0，两列都是 00000005。',
+ '7F 是最大的八位有符号正数。两种扩展仍然相同。',
+ '从 80 开始出现分歧。零扩展得到 128，符号扩展得到 −128。',
+ '拿 FF 验算。左边是 255，右边是 −1。判断依据是源操作数的最高位。'
+],k=>{
+ [161,453,857,1260].forEach((x,i)=>tx(x,47,['BL','二进制','MOVZX → EAX','MOVSX → EAX'][i],28,[M,M,B,G][i],650));
+ [5,127,128,255].forEach((v,i)=>{let y=147+i*104;
+  mono(161,y,hex(v),37,i<=k?O:M);
+  for(let j=0;j<8;j++){let x=329+j*35;if(j===0&&i===k)mark(x,y,bin(v)[j],3,29);else mono(x,y,bin(v)[j],30,i<=k?I:M)}
+  for(let j=0;j<2;j++)mono(857+403*j,y,i<=k?hex(j?signed(v):v,8):'?',38,i<=k?j?G:B:M)
+ });moving(88,147+k*104,'')
+});
+page(3,'明明做了符号扩展，RAX 为什么还有零？','把两条规则叠在一起看。BL = FB，执行 movsx eax, bl，最后读完整的 RAX。',[
+ '目的写的是 EAX，所以这条符号扩展先做到 32 位。',
+ 'FB 的最高位是 1。扩展到 EAX，得到 FF FF FF FB。',
+ '写 EAX 同时清掉 RAX 的高四个字节。扩展与清零发生在同一次写入里。',
+ '按有符号数读，EAX 是 −5，整个 RAX 却是 4294967291。'
+],k=>{
+ eqLine(60,'movsx eax, bl',O,43);regrow(193,'RAX',k===0?Array(8).fill('??'):k===1?[...Array(4).fill('··'),...bytes(-5,4)]:bytes(4294967291),j=>k===0?M:j>=4?j===7?1:0:k===1?dim:3);
+ brace(pos(4)-49,pos(7)+49,255,'EAX 的 32 位',G);
+ if(k>=2)brace(pos(0)-49,pos(3)+49,255,'写 EAX 自动清零',R);
+ if(k===1||k===2)for(let i=k===1?4:0;i<(k===1?8:4);i++)transfer(pos(i),87,pos(i),196,k===1?G:R);
+ if(k<3)tx(750,428,['先圈出目标范围','低 32 位按符号位补齐','现在再看整个 64 位'][k],38,B,600);
+ else{mono(443,427,'EAX = −5',43,G);mono(1045,427,'RAX = 4294967291',41,O)}
+});
+page(3,'要把 −5 一直保留到 64 位','BL 里是 FB。上面直接扩展到 64 位，下面先扩展到 32 位，再把它扩展到 64 位。',[
+ '第一种做法，目的直接选 RAX。第二种做法，先写 EAX。',
+ 'movsx rax, bl 把符号位复制到新增的 56 位，得到完整的 64 位 −5。',
+ '第二种先得到 32 位的 −5。看完整 RAX，左边还有四个 00。',
+ 'movsxd rax, eax 把 EAX 的第 31 位扩展到 64 位。两条路径的结果相同。'
+],k=>{
+ ['movsx rax, bl','movsx eax, bl','movsxd rax, eax'].forEach((v,i)=>{
+  const y=88+160*i;leftText(89,y,v,34,i+1===k?G:i<k?I:M,650,true);
+  for(let j=0;j<8;j++){
+   const x=676+103*j;
+   if(i>=k)mono(x,y,'··',36,dim);
+   else if(j<4)mark(x,y,i===1?'00':'FF',i===1?3:0,34);
+   else mono(x,y,j===7?'FB':'FF',37,j===7?O:I)
+  }
+ });
+ if(k){moving(71,88+(k-1)*160,'');if(k<3)transfer(470,88+(k-1)*160,660,88+(k-1)*160,O)}
+ if(k===3)for(let i=0;i<4;i++){let x=676+i*103;arrow(x,290,x,362,G,3);transfer(x,284,x,373,G)}
+});
+page(3,'方向反过来，只留下一个字节','现在 EAX = 0x000001FB。想取最低八位，直接读 AL。高位的信息还能找回来吗？',[
+ '01 FB 表示 1 × 256 + 251，也就是 507。',
+ '读 AL，把最低的 FB 复制给 BL。只读 AL 不会清掉原寄存器的其他位。',
+ '再把 BL 零扩展到 ECX，只能得到 251。高位原来的 01 并没有保存到 BL。',
+ '把 507 和 251 都截到八位，结果同为 FB。只凭 FB，无法还原原值。'
+],k=>{
+ const vals=[['00','00','01','FB'],['FB'],['00','00','00','FB']];
+ ['EAX','mov bl, al','movzx ecx, bl'].forEach((v,i)=>{
+   let y=82+i*146;
+   if(i>k)return;leftText(125,y,v,35,[I,O,G][i],650,true);
+   vals[i].forEach((b,j)=>{let x=1063-(vals[i].length-1-j)*143;if(b==='FB')mark(x,y,b,1,39);else mono(x,y,b,40,b==='01'?R:I)});
+   mono(1341,y,i===0?'507':'251',37,[I,O,G][i]);
+   if(i&&k>=i){arrow(1063,y-101,1063,y-47,G,3);if(i===k)transfer(1063,y-135,1063,y-9,G)}
+ });
+ if(k===3)eqLine(492,'0x01FB  →  FB  ←  0x00FB',R,40)
+});
+const toolUrl='https://bebitwise.io/tools/assembly';
+const initLine='mov rax, 0x1122334455667788';
+const widthProg=[initLine,'mov ax, 5',initLine,'mov eax, 5'];
+let seed=251;
+const extensions=v=>['mov bl, 0x'+hex(v),'movzx eax, bl','movsx eax, bl','movsxd rax, eax'];
+function program(core){return ['section .text','global _start','_start:',...core.map(x=>'    '+x),'    mov eax, 60','    xor edi, edi','    syscall'].join('\n')}
+const info={rax:[64,0],eax:[32,0],ax:[16,0],ah:[8,8],al:[8,0],rbx:[64,0],ebx:[32,0],bx:[16,0],bh:[8,8],bl:[8,0]};
+function runLine(st,str){
+ const line=str.split(';')[0].trim().toLowerCase();
+ if(line.includes('，'))throw '请用英文逗号隔开两个操作数。';
+ const m=line.match(/^(mov|movzx|movsx|movsxd)\s+([a-z]+)\s*,\s*([a-z]+|[+-]?(?:0x[0-9a-f]+|[0-9]+))$/);
+ if(!m)throw '写法示例为 mov ax, 5。立即数可写十进制或 0x 开头的十六进制。';
+ const [,op,d,a]=m,isReg=Object.hasOwn(info,a);
+ if(!Object.hasOwn(info,d)||!isReg&&/^[a-z]/.test(a))throw '本练习只使用 RAX、RBX 及其子寄存器。';
+ const [w,off]=info[d], [sw,so]=isReg?info[a]:[0,0];
+ const base=r=>r.includes('b')?'rbx':'rax';
+ if(op==='mov'&&isReg&&sw!==w)throw '普通 MOV 的两个寄存器要等宽。变宽时请考虑 MOVZX 或 MOVSX。';
+ if(op!=='mov'&&!isReg)throw '扩展指令要从寄存器读。先把常数写进寄存器。';
+ if(op==='movsxd'&&(w!==64||sw!==32))throw '本题的 MOVSXD 用来把 32 位有符号数扩展到 64 位。';
+ if((op==='movzx'||op==='movsx')&&(sw>=w||sw>16))throw '本题用 MOVZX 或 MOVSX 将 8 位、16 位源扩展到更宽的目标。';
+ if(w===64&&so===8)throw '64 位目标需要 REX 前缀，不能在这条指令里读 AH 或 BH。';
+ let v=isReg?BigInt.asUintN(sw,st[base(a)]>>BigInt(so)):BigInt(a.replace(/^[+-]/,''))*(a[0]==='-'?-1n:1n);
+ if(!isReg&&(v<-(1n<<BigInt(w-1))||v>=(1n<<BigInt(w))))throw '这个立即数超出目标宽度。本练习不接受超宽常数。';
+ if(op==='movsx'||op==='movsxd')v=BigInt.asIntN(sw,v);
+ const next={...st},dst=base(d),mask=((1n<<BigInt(w))-1n)<<BigInt(off);
+ next[dst]=(w<32?st[dst]&~mask:0n)|(BigInt.asUintN(w,v)<<BigInt(off));
+ return next
+}
+function simulate(prog,st={rax:0n,rbx:0n}){let history=[st];for(const line of prog)history.push(runLine(history.at(-1),line));return history}
+const toolPage=pages.length;
+page(4,'在 Be Bitwise 复现实验','进入 Assembly Playground，选择 x86-64。复制整段程序，单步走完中间四行就停。',[
+ '点「复制程序」，再打开网页。选中编辑区原有内容，用整段示例替换。',
+ '末三行供 Linux x86-64 退出。中间四条依次是初始化、写 AX、重新初始化、写 EAX。',
+ '点 Assemble 完成汇编。确认第一条指令给 RAX 写入 0x1122334455667788。',
+ '用 Step 走四条指令，对比第二步和第四步的 RAX。直接 Run 会继续执行退出代码。'
+],k=>{
+ button('copyA',225,47,'复制程序',222,B);button('web',1053,47,'打开 Be Bitwise  ↗',395,G);
+ program(widthProg).split('\n').forEach((str,i)=>{let y=119+41*i;mono(100,y,pad(i+1),21,M);leftText(str.startsWith(' ')?209:152,y,str.trim(),28,i>=3&&i<7?(k?O:B):M,600,true)});
+ mono(1070,126,'bebitwise.io/tools/assembly',29,O);
+ ['选择 x86-64，粘贴代码','找到中间四条 MOV','点 Assemble，查看指令','点 Step，停在第四条之后'].forEach((t,i)=>{let y=215+i*79;leftText(872,y,t,30,i===k?G:M,600)});
+ moving(842,215+k*79,'')
+});
+function stepButtons(k,copy){
+ button('build',210,43,'Assemble',230,k===0?O:M);
+ button('step',426,43,'Step',150,k>0&&k<5?G:M);
+ button('reset',593,43,'重置',130,B);
+ button(copy,828,43,'复制程序',186,B);
+ if(copy==='copyB')button('change',1234,43,'换一个 BL　0x'+hex(seed),380,O);
+ else tx(1226,43,'RAX 按十六进制显示',26,M)
+}
+page(4,'单步对照，AX 和 EAX 各写一次','课件内模拟四条指令。按空格或点按钮，红箭头指向下一条，右侧保留已执行的结果。',[
+ '先点 Assemble。每次 Step 只执行一条指令。',
+ '先给 RAX 填满八个不同的字节，让每次变化都能看见。',
+ '看清起点 11 22 33 44 55 66 77 88。下一条写 AX。',
+ '第二步的低两个字节是 00 05。先别急着写 EAX，观察第三行在做什么。',
+ '第三步恢复原始值。两轮实验只改变了目的寄存器的宽度。',
+ '第二步还留着 11，第四步已经清零。原来影响范围的关键是写入宽度。'
+],k=>{
+ stepButtons(k,'copyA');
+ const h=simulate(widthProg);codeList(455,169,680,widthProg,k-1,92,33);
+ tx(1139,105,'每一步之后的 RAX',26,M);
+ for(let i=0;i<4;i++){let y=169+i*92;bytes(h[i+1].rax).forEach((v,j)=>{
+   let x=865+j*76;
+   if(k<i+2)mono(x,y,'·',36,dim);else if(i===3||i===1&&j>=6)mark(x,y,v,i===3&&j<4?3:0,32);else mono(x,y,v,32,i===k-2?O:I)
+ });if(k===i+2)transfer(753,y,857,y,G)}
+});
+const labPage=pages.length;
+page(4,'换一个 BL，重新跑四步','左边的程序可以复制到同一个工具。点右上角换输入，观察两种扩展何时分出不同结果。',[
+ '第一次用 FB。再点「换一个 BL」可换成 7F、80、05 或 FF。每次从头开始。',
+ '点 Step 把输入写进 BL。下方同时显示这个字节的两种读法。',
+ '第一步只写 BL。请先预测后两条指令写到 EAX 的内容。',
+ '零扩展写 EAX。高位补 0，完整 RAX 就是这个字节的无符号值。',
+ '符号扩展写 EAX。先看低四字节，再看 RAX 高四字节被清成了什么。',
+ '最后按 32 位的符号扩展到 64 位。改用 7F 重试，两种读法都得到 127。'
+],k=>{
+ stepButtons(k,'copyB');let prog=extensions(seed),h=simulate(prog),now=h[Math.max(0,k-1)];
+ codeList(372,160,532,prog,k-1,90,36);
+ const display=[['BL',hex(now.rbx)],['EAX',hex(now.rax,8)],['RAX',hex(now.rax,16)]];
+ display.forEach(([label,value],i)=>{
+  let y=153+i*96;mono(809,y,label,34,M);mono(1150,y,k>=2?'0x'+value:'—',37,i===0?O:i===1?B:G);
+ });
+ tx(1112,448,k<2?'先预测，再单步':'BL　无符号 '+seed+'　　有符号 '+signed(seed),29,I,650);
+ if(k>=2)transfer(592,160+(k-2)*90,800,k===2?153:k===5?345:249,G)
+});
+function labText(k){
+ if(k===0)return '当前输入是 0x'+hex(seed)+'。点「换一个 BL」切换输入，或点 Assemble 开始。';
+ if(k===5)return '最终 RAX 按 64 位有符号数读是 '+signed(seed)+'。'+(seed>127?'试试 7F，比较两种扩展的结果。':'试试 80，看看源的最高位变成 1 时会怎样。');
+ return pages[labPage].caps[k]
+}
+const jobs=[
+ {title:'自己写，改掉低 16 位',sub:'把 RAX 的低 16 位改成 0x1234，其他位原样保留。只写一条指令。',seed:251,goal:(a,b)=>a&~65535n|0x1234n,solution:['mov ax, 0x1234'],hint:'想保留高 48 位，目的寄存器应该有多宽？',
+ caps:['先点「动手写」提交。换一个 RAX 初值，高位也应当跟着保留。','试着写 EAX 会把高四个字节也清掉。目标只需要改动两个字节。','用 AX 接收 0x1234。高位 11 22 33 44 55 66 原样留下。']},
+ {title:'自己写，把温度扩展到 64 位',sub:'BL 是八位补码温度。请用一条指令把它写进 RAX，正负和数值都不变。',seed:251,goal:(a,b)=>BigInt.asUintN(64,BigInt.asIntN(8,b)),solution:['movsx rax, bl'],hint:'FB 代表 −5。要让 64 位结果也表示 −5，目的要写满 RAX。',
+ caps:['温度可能为负。先决定用哪种扩展，再确定最终要读多宽。','如果只写 EAX，高四字节会变成 00，完整的 RAX 就丢掉了负号。','movsx rax, bl 直接把 BL 的符号位扩展到全部 64 位。']},
+ {title:'自己写，把同一个字节当作数量',sub:'BL 现在记录的是 0 到 255 的数量。只写一条指令，把数量完整地放入 RAX。',seed:251,goal:(a,b)=>b&255n,solution:['movzx eax, bl'],hint:'数量没有负号。用零扩展，确保没有把 RAX 的旧值带进来。',
+ caps:['输入仍为 FB。温度计读成 −5，现在数量应该是多少？','只写 AL 还会留下旧的高位。需要让其余位全为 0。','movzx eax, bl 可行，movzx rax, bl 也可行。两者在这里都得到 251。']}
+];
+const drafts=['','',''];
+jobs.forEach((q,i)=>page(4,q.title,q.sub,q.caps,k=>{
+ const answer=q.goal(initial,BigInt(q.seed));
+ regrow(61,'初始 RAX',startBytes);
+ if(i){mono(291,175,'BL = FB',38,O);mono(777,175,'1111 1011',36,I);tx(1214,175,i===1?'温度　−5':'数量　251',33,G,700)}
+ else{mono(750,175,'0x1234',43,O)}
+ regrow(283,'目标 RAX',bytes(answer),j=>i===0?j<6?I:0:j===7?1:0);
+ button('task'+i,294,431,'动手写　·　检查代码',375,B,31);
+ if(!k)tx(1007,431,'先自己写，空格揭晓思路',30,M);
+ if(k===1)mono(1007,431,['mov eax, 0x1234','movsx eax, bl','mov al, bl'][i],37,R);
+ if(k===2){mark(1007,431,q.solution[0],0,35);transfer(1010,405,1354,291,G)}
+}));
+page(4,'反汇编里，哪一条让结果变成了负数？','两段代码各自从同一输入开始。跟踪 AL 的值，再按 32 位有符号整数读 EAX。',[
+ '两段都从 mov al, 0xFB 开始。AL 是同一个字节。',
+ 'B0 FB 把 FB 写进 AL。仅凭这一条，还无法决定后面要把它当成什么数。',
+ '第二条的机器码只差一个字节。B6 对应这里的零扩展，BE 对应这里的符号扩展。',
+ '最后按有符号 32 位读，左边是 251，右边是 −5。回看第二条就能解释差异。'
+],k=>{
+ [380,1120].forEach((x,i)=>{let c=i?G:B;
+  tx(x,46,i?'程序 B':'程序 A',31,c,700);
+  mono(x-202,147,'B0 FB',31,M);mono(x+115,147,'mov al, 0xFB',35,k===1?O:I);
+  mono(x-202,259,i?'0F BE C0':'0F B6 C0',31,k>=2?c:M);mono(x+115,259,k>=2?i?'movsx eax, al':'movzx eax, al':'?',35,c);
+  if(k<2)moving(x-321,k===0?147:259,'',R,'focus'+i);
+  if(k>=1)mono(x,371,k===1?'AL = FB':i?'EAX = FFFFFFFB':'EAX = 000000FB',35,c);
+  if(k===3)mark(x,466,i?'−5':'251',i?0:2,39);
+  if(k===2)transfer(x-175,259,x+85,259,c)
+ })
+});
+page(4,'读一段传输代码，先看这四件事','同样的 FB，读取位置、宽度和解释方式会共同决定结果。',[
+ '先看写到哪里。写 AX 保留高 48 位，写 EAX 会清掉高 32 位。',
+ '如果数据来自内存，先定起点和宽度。小端序把最低有效字节放在低地址。',
+ '同一个字节，按无符号读是 251，按八位补码读是 −5。',
+ '扩展看源的含义和目标宽度。目标写 EAX 时，还要再看 RAX 的高四字节。'
+],k=>{
+ reveal(k,[['AX / EAX','改动了几个字节？','保留或清零'],['34 12','低地址先放哪一组？','读成 0x1234'],['FB','按哪种方式读？','251 或 −5'],['MOVZX / MOVSX','高位补什么？','补零或复制符号位']])
+});
+page(4,'最后一题，先把答案写下来','三个独立小题。每按一次空格揭晓一个结果。',[
+ '第一题的 RAX 从 11 22 33 44 55 66 77 88 开始。先想写入宽度。',
+ '写 AX 只碰末两组，所以最高字节仍是 11。接着看低地址的 78。',
+ '78 是低字节，56 是高字节，所以结果是 0x5678。第三题要看清目标宽度。',
+ 'EAX 里是 FFFFFF80，RAX 高四字节为零。下一课，把地址也交给寄存器。'
+],k=>{
+ const quiz=[['执行 mov ax, 5 后，最高字节是多少？','11'],['低地址起依次是 78 56，读 WORD 得到多少？','0x5678'],['BL = 0x80，movsx eax, bl 后，整个 RAX 是？','00000000FFFFFF80']];
+ quiz.forEach(([q,a],i)=>{let y=82+i*136;mono(87,y,pad(i+1),28,[B,O,G][i]);leftText(164,y,q,31,I,550);mono(1213,y,k>i?a:'?',i===2?34:40,k>i?G:M)});
+ tx(750,484,'Day 03　内存与寻址　　mov eax, ebx 和 mov eax, [rbx] 差在哪儿？',30,B,650)
+});
+function writeTask(i){
+ const job=jobs[i],vv=BigInt(job.seed);
+ modal='edit';$('modal').classList.add('open');
+ $('inside').innerHTML='<h2>'+job.title+'</h2><div id="work"><div id="taskdesc">'+job.sub+'</div><div id="workgrid"><section><div class="wlabel">写一条指令　·　Intel 语法</div><textarea spellcheck="false" id="srcinput" maxlength="200" placeholder="输入指令，使用英文逗号" aria-label="编辑指令"></textarea><div class="actions"><button id="judge">检查结果</button><button id="hint">看提示</button><button id="clear">清空</button></div></section><section><div class="wlabel">寄存器　·　十六进制</div><div id="history"></div></section></div><div id="verdict" role="status"></div><div class="whelp">仅模拟 MOV、MOVZX、MOVSX、MOVSXD 和 A、B 两组通用寄存器。Esc 返回课件。</div></div>';
+ const field=$('srcinput');
+ field.value=drafts[i];
+ function refresh(after,src=initial,input=vv){
+  $('history').innerHTML=[['初始 RAX',hex(src,16)],['输入 BL',hex(input)],['目标 RAX',hex(job.goal(src,input),16)],['实际 RAX',after===undefined?'等待执行':hex(after,16)]].map(([name,v],n)=>'<div class="snap '+(n===2?'target':n===3?'last':'')+'"><small>'+name+'</small>'+v+'</div>').join('')
+ }
+ const say=(text,cls='blue')=>{$('verdict').className=cls;$('verdict').textContent=text};
+ field.oninput=()=>{drafts[i]=field.value;refresh();say('先预测结果，再点「检查结果」。程序还会换初值复测。')};
+ $('hint').onclick=()=>say(job.hint);
+ $('clear').onclick=()=>{field.value='';field.oninput();field.focus()};
+ $('judge').onclick=()=>{
+  const lines=field.value.split(/\r?\n/).map(a=>a.split(';')[0].trim()).filter(Boolean);
+  if(lines.length!==1){say('本题只需要一条指令。','bad');return}
+  try{
+   const inputs=[[initial,vv],[0xfedcba9876543210n,0x1234567800000080n],[0x9876543210abcdefn,0xaabbccdd7fn],[0n,0x123456ffn],[0xabcdef56789123n,0x100n],[0xfeedffff13579801n,0x34n]];
+   for(let j=0;j<inputs.length;j++){
+    let [rax,rbx]=inputs[j],v=runLine({rax,rbx},lines[0]).rax,needed=job.goal(rax,rbx);
+    if(j===0)refresh(v);
+    if(v!==needed){refresh(v,rax,rbx);say(!j?job.hint:'示例通过，但第 '+(j+1)+' 组没通过。看右边的新输入，比较目标和实际结果。','bad');return}
+   }
+   say('通过 6 组输入。'+['高 48 位保留，低 16 位更新为 1234。','正数、零和负数都能保持原来的数值。','最高位为 1 的数量也能正确扩展。'][i],'good')
+  }catch(error){say(String(error),'bad')}
+ };
+ field.oninput();field.focus()
+}
+async function clickAction(a){
+ if(a.startsWith('task')){writeTask(+a.slice(4));return}
+ if(a.startsWith('bit')||a.startsWith('set')){
+  byteValue=a.startsWith('set')?+a.slice(3):(s===0?123:s<3?251:byteValue)^(1<<(7-Number(a.slice(3))));
+  show(bitPage,3);$('caption').innerHTML='<span>0x'+hex(byteValue)+'　无符号 <b>'+byteValue+'</b>　　八位补码 <em>'+signed(byteValue)+'</em>　　点另一位继续比较。</span>';return
+ }
+ if(a==='web'){window.open(toolUrl,'_blank','noopener,noreferrer');return}
+ if(a==='copyA'||a==='copyB'){
+  const code=program(a==='copyA'?widthProg:extensions(seed));
+  try{await navigator.clipboard.writeText(code);const label=stage.querySelector('[data-act="'+a+'"] text');if(label)label.textContent='已复制 ✓'}
+  catch{modal='edit';$('modal').classList.add('open');$('inside').innerHTML='<h2>按 Ctrl + C 复制，Esc 返回</h2><textarea readonly id="copyfield" aria-label="完整程序"></textarea>';$('copyfield').value=code;$('copyfield').select()}return
+ }
+ if(a==='change'){const seq=[251,127,128,5,255];seed=seq[(seq.indexOf(seed)+1)%seq.length];show(p);return}
+ if(a==='reset')show(p);
+ if(a==='build')show(p,1);
+ if(a==='step'){if(!s)$('caption').innerHTML='<span>先点 <b>Assemble</b>，再逐条执行。</span>';else if(s<5)next()}
+}
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const storage='asm02.xiaokeai233.bytes.v1';
+function size(){deck.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'}
+size();window.addEventListener('resize',size);
+sections.forEach((name,j)=>{
+ let a=pages.map((o,i)=>i).filter(i=>i>0&&pages[i].sec===j),c=colors[j];
+ $('top').insertAdjacentHTML('beforeend','<div class="sec" style="flex:'+Math.max(4,a.length)+';--light:'+c[0]+';--mid:'+c[1]+';--deep:'+c[2]+'"><button class="label" data-go="'+a[0]+'">'+name+'</button><div class="track">'+a.map(i=>'<button data-go="'+i+'" aria-label="'+pages[i].t+'" title="'+pages[i].t+'"></button>').join('')+'</div></div>')
+});
+function show(pageNo,step=0,play=false){
+ const oldPage=p,oldStep=s;
+ p=Math.min(pages.length-1,Math.max(0,pageNo));const o=pages[p];s=Math.min(o.caps.length-1,Math.max(0,step));
+ anim=play&&!reduce.matches&&p===oldPage&&s===oldStep+1;
+ deck.classList.toggle('cover',!p);out='';transfers=[];
+ if(p){
+ $('title').textContent=o.t;$('sub').textContent=o.sub;
+ const fills=new Map([...stage.querySelectorAll('rect,circle')].map(n=>[[n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'),n.getAttribute('fill')]));
+ const old=new Map([...stage.querySelectorAll('[data-k]')].map(n=>[n.dataset.k,n.dataset]));
+ o.draw(s);
+ stage.innerHTML=out;
+ stage.querySelectorAll('[data-act]').forEach(n=>{n.setAttribute('role','button');n.setAttribute('tabindex','0');n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();clickAction(n.dataset.act)}}});stage.setAttribute('aria-label',o.t+'，第 '+(s+1)+' 步');
+ $('caption').innerHTML='<span>'+(p===labPage?labText(s):o.caps[s])+'</span>';
+ if(anim){
+ stage.querySelectorAll('.reading').forEach(g=>g.animate([{transform:'translateY(6px)'},{transform:'translateY(0px)'}],{duration:pace.reading,easing:'ease-in-out'}));
+ stage.querySelectorAll('rect,circle').forEach(n=>{let color=fills.get([n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'));if(color&&color!==n.getAttribute('fill'))n.animate([{fill:color},{fill:n.getAttribute('fill')}],{duration:pace.fill,easing:'ease-in-out'})});
+ const settings={duration:pace.pointer,easing:'cubic-bezier(.32,.12,.38,1)',fill:'both'};
+ stage.querySelectorAll('[data-k]').forEach(n=>{let d=old.get(n.dataset.k);if(d)n.animate([{transform:'translate('+d.x+'px,'+d.y+'px)'},{transform:'translate('+n.dataset.x+'px,'+n.dataset.y+'px)'}],settings)});
+ stage.querySelectorAll('.writePath').forEach(n=>{
+   const d=n.getTotalLength(),tile=stage.querySelector('.travellingByte');
+   const timing={duration:1660,easing:'ease-in-out'};
+   n.animate([{strokeDasharray:d+' '+d,strokeDashoffset:d,offset:0},{strokeDasharray:d+' '+d,strokeDashoffset:0,offset:1}],{...timing,fill:'both'});
+   if(tile){stage.append(tile);
+    const x=+tile.dataset.start, u=+tile.dataset.finish;
+    const frames=Array.from({length:81},(_,i)=>{
+      const t=i/80,l=t*(d+112);
+      const pt=l<49?{x,y:107+l}:l>49+d?{x:u,y:321+l-49-d}:n.getPointAtLength(l-49);
+      return {transform:'translate('+(pt.x-u)+'px,'+(pt.y-384)+'px)'};
+    });
+    tile.animate(frames,timing)
+   }
+ });
+ traceTransfers();
+ }
+ $('top').querySelectorAll('.sec').forEach((el,j)=>el.classList.toggle('active',j===o.sec));
+ $('top').querySelectorAll('.track button').forEach(el=>{let i=+el.dataset.go;el.className=i<p?'done':i===p?'here':''});
+ $('dots').innerHTML=o.caps.map((_,i)=>'<i class="'+(i<=s?'yes':'')+'"></i>').join('');
+ $('pageNo').textContent=pad(p+1)+' / '+pages.length;
+ }else{stage.innerHTML=''}
+ try{localStorage.setItem(storage,JSON.stringify([p,s,byteValue,seed]))}catch{}
+}
+function next(){if(s<pages[p].caps.length-1)show(p,s+1,true);else if(p<pages.length-1)show(p+1)}
+function prev(){if(s>0)show(p,s-1);else if(p>0)show(p-1,pages[p-1].caps.length-1)}
+function overlay(type=''){
+ modal=type;$('modal').classList.toggle('open',!!type);if(!type){$('inside').replaceChildren();return;}
+ $('inside').innerHTML=type==='o'?'<h2>页面总览</h2><div class="grid" style="grid-template-rows:repeat('+Math.ceil(pages.length/2)+', 35px)">'+pages.map((o,j)=>'<button class="'+(p===j?'sel':'')+'" data-go="'+j+'"><b>'+pad(j+1)+'</b>'+o.t+'</button>').join('')+'</div>':'<h2>演示快捷键</h2>'+[['空格  →  ↓  PageDown','下一步，也可以单击画面'],['←  ↑  PageUp','上一步，或点击画面最左侧'],['R','本页从头演示，隐藏参考答案'],['O  /  Esc','页面总览 / 关闭面板'],['F','进入或退出全屏'],['B  /  .','黑屏或恢复'],['Home  /  End','封面 / 末页'],['H  /  ?','显示或关闭快捷键']].map(a=>'<div class="shortcut"><b>'+a[0]+'</b>'+a[1]+'</div>').join('')
+}
+function handle(key){
+ if($('black').classList.contains('on')){$('black').classList.remove('on');return}
+ if(modal){if(['escape','h','?','o'].includes(key))overlay();return}
+ if([' ','arrowright','arrowdown','pagedown','enter'].includes(key))next();
+ else if(['arrowleft','arrowup','pageup','backspace'].includes(key))prev();
+ else if(key==='r'){if(p===bitPage)byteValue=251;if(p===labPage)seed=251;show(p)}
+ else if(key==='o')overlay('o');
+ else if(key==='h'||key==='?')overlay('h');
+ else if(key==='home')show(0);
+ else if(key==='end')show(pages.length-1);
+ else if(key==='b'||key==='.')$('black').classList.add('on');
+ else if(key==='f'){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{})}
+}
+document.addEventListener('keydown',e=>{
+ if(modal==='edit'&&e.key!=='Escape')return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ let k=e.key.toLowerCase();
+ if(k==='enter'&&document.activeElement.tagName==='BUTTON')return;
+ if([' ','arrowright','arrowdown','arrowleft','arrowup','pageup','pagedown','home','end','enter','backspace','o','h','r','?','.','b','f','escape'].includes(k)){
+ e.preventDefault();if(!e.repeat)handle(k)}
+});
+document.addEventListener('click',e=>{
+ let el=e.target.closest('[data-go],[data-key],[data-act]');
+ if(el){el.blur?.();let d=el.dataset;
+ if(d.go!==undefined){overlay();show(+d.go)}
+ else if(d.key)handle(d.key);
+ else clickAction(d.act);
+
+ return}
+ if(modal)return;
+ if($('black').classList.contains('on'))return handle('b');
+ const b=deck.getBoundingClientRect();if(e.clientX<b.left+b.width*.08)prev();else next()
+});
+document.addEventListener('mousemove',()=>{clearTimeout(idle);document.body.classList.remove('idle');idle=setTimeout(()=>document.body.classList.add('idle'),2200)});
+document.addEventListener('contextmenu',e=>{e.preventDefault();if(modal)overlay();else prev()});
+let start=[0,0];
+try{const a=JSON.parse(localStorage.getItem(storage));if(Array.isArray(a)&&Number.isInteger(a[0])&&Number.isInteger(a[1])){start=a;if(Number.isInteger(a[2])&&a[2]>=0&&a[2]<=255)byteValue=a[2];if([251,127,128,5,255].includes(a[3]))seed=a[3]}}catch{}
+show(start[0],start[1]);
+</script></body></html>
