@@ -22,7 +22,7 @@ try {
   color-scheme:dark;
   --scene:url("milky-way.jpg");--wash:rgba(4,8,23,.47);
   --bg:#050a19;--text:#fffefa;--muted:#e2e4f1;--line:#ffffff36;--surface:rgba(13,19,40,.84);--hover:#25304b;
-  --ink:#0c0b10;--orange:#ffcca3;--blue:#b4d6ff;--lilac:#e2cdff;--pink:#ffc3d3;
+  --ink:#0c0b10;--orange:#ffe4cc;--blue:#d6eaff;--lilac:#efe2ff;--pink:#ffe0ea;
   --focus:var(--blue);--brand:var(--blue);--link:var(--pink);--mono:Consolas,"Cascadia Mono",monospace
 }
 :root[data-theme="light"]{
@@ -86,26 +86,7 @@ h1 svg{color:var(--brand);width:30px;height:30px;stroke-width:2.2}
 .stats{gap:20px;color:var(--muted);font-size:14px}
 .stats span+span{border-left:1px solid var(--line);padding-left:20px}
 .stats b{font-size:16px;color:var(--text);margin-right:6px}
-.draw{display:flex;align-items:center;justify-content:center;flex:1;gap:4px;--sketch:#e2cdff;--spark:#ffc3d3}
-[data-theme=light] .draw{--sketch:#644e88;--spark:#aa4378}
-.draw>svg{stroke:#141525;stroke-width:2.6;width:clamp(120px,14vw,176px);height:auto}
-.draw span{font-size:18px;font-weight:700;white-space:nowrap}
-.draw strong{display:flex;gap:6px;align-items:center;justify-content:center;font-size:14px;background:var(--lilac);color:var(--ink);padding:6px 10px;margin-top:9px}
-.draw strong svg{width:15px;height:15px}
-.draw:hover strong{background:var(--pink)}
-@media(max-width:1000px){
-  .draw{flex-direction:column;gap:0}
-  .draw>svg{width:108px}
-  .draw span{font-size:0}
-  .draw strong{margin-top:3px;font-size:13px}
-}
-@media(max-width:600px){
-  .draw{grid-column:1/-1;flex-direction:row;gap:6px}
-  .draw>svg{width:76px}
-  .draw span{font-size:15px;display:flex;align-items:center;gap:8px}
-  .draw strong{margin:0;padding:6px 8px}
-}
-.card{color:var(--muted);font-size:12px;text-align:center;white-space:nowrap}
+.card{margin-left:auto;color:var(--muted);font-size:12px;text-align:center;white-space:nowrap}
 .qr{display:block;margin:0 auto 6px;width:94px;aspect-ratio:1;border:6px solid white;background-size:675%;background-position:91.2% 92.77%}
 .card:hover{color:var(--link)}
 dialog{width:min(440px,90vw);border:0;padding:0;overflow:hidden}
@@ -235,29 +216,6 @@ html:not([data-theme=light]) :is(.contact,.copy):hover{text-decoration:underline
 <p class="bio">在逃小说女主正在边逃跑边成为集万千技能于一身的up主！</p>
 <div class="stats" title="数据来自 2027 年 1 月 1 日的 B 站名片"><span><b>8.2万</b>粉丝</span><span><b>38</b>投稿</span><span><b>12.7万</b>获赞</span></div>
 </div>
-<button class="draw" type="button" title="从当前课程随机打开一讲" aria-label="从当前课程随机打开一讲（新标签页）">
-<svg viewBox="0 0 176 128" aria-hidden="true" stroke="#141525" stroke-width="2.6">
-<path d="M10 67c5 22 32 6 21-2-12-7-12 36 31 31" stroke="var(--sketch)" stroke-dasharray="3 6" stroke-width="1.8"/>
-<g transform="rotate(-7 90 66)">
-<g transform="rotate(-17 69 56)">
-<rect x="48" y="22" width="46" height="54" rx="4" fill="#e2cdff"/>
-<path d="m62 34-7 6 7 6m16-12 7 6-7 6m-5-16-6 20"/>
-</g>
-<g transform="rotate(20 112 52)">
-<rect x="90" y="19" width="42" height="55" rx="4" fill="#ffc3d3"/>
-<path d="m98 46 7-17 7 17m-11-6h8m14-3v9m0-4a4.5 4.5 0 1 0 0 .1"/>
-</g>
-<path d="M42 56h98c-2 41-22 61-49 61S44 97 42 56Z" fill="#76aaed"/>
-<path d="M43 56h96v10H43z" fill="#c4e1ff"/>
-<path d="M50 71c5 24 19 39 41 39s36-15 41-39" stroke="#fff" stroke-dasharray="3 5" stroke-width="1.8"/>
-<path d="M74 78v5m34-5v5m-25 1q8 10 16 0" stroke-width="3.7"/>
-<path d="M66 87h7m36 0h7" stroke="#ffc3d3" stroke-width="4"/>
-</g>
-<path d="m26 24 3 9 9 3-9 3-3 9-3-9-9-3 9-3Zm119 51 3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" fill="var(--spark)" stroke="none"/>
-<path d="m137 18 4-9m5 17 10-6m-5 16 10 1" stroke="var(--sketch)"/>
-</svg>
-<span>今天学什么？<strong>随机抽一讲 <svg aria-hidden="true"><use href="#go"/></svg></strong></span>
-</button>
 <button class="card" type="button" aria-label="放大 B 站名片二维码" aria-haspopup="dialog"><span class="qr"></span>扫码访问 B 站</button>
 </div>
 <dialog id="profile-card" aria-label="筱可爱233 的 B 站名片">
@@ -461,11 +419,6 @@ copy.onclick = async () => {
     window.getSelection().selectAllChildren(id);
     copy.textContent = '请手动复制';
   }
-};
-
-document.querySelector('.draw').onclick = () => {
-  const lessons = document.querySelectorAll('section:not([hidden]) .lessons a');
-  lessons[Math.floor(Math.random() * lessons.length)].click();
 };
 
 const subjects = document.querySelectorAll('.subjects a');
