@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12天汇编必修课 · Day 12 · 反汇编综合实战</title>
+<style>
+:root{--ink:#fffefa;--muted:#d3d0d9;--red:#ff96a6;--green:#8bf0c3;--blue:#dcc4ff;--sans:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Cascadia Mono","Liberation Mono",monospace}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+body{margin:0;overflow:hidden;background:#000;color:var(--ink);font-family:var(--sans)}
+#viewport{display:flex;position:fixed;inset:0;align-items:center;justify-content:center}
+#deck{position:relative;width:1600px;height:900px;flex:none;background:#000;overflow:hidden;transform-origin:center}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.idle,.idle *{cursor:none!important}
+#top{position:absolute;left:30px;right:30px;top:0;height:75px;padding:9px 0 10px;display:flex;align-items:flex-end;gap:9px;border-bottom:0}
+.sec{display:flex;flex-direction:column;gap:9px;min-width:0}
+.label{font-size:22px;line-height:28px;height:28px;text-align:center;color:#c4c1cb;font-weight:500}
+.label:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mid);margin:0 8px 2px 0}
+.sec.active .label,.label:hover{color:var(--ink);font-weight:700}
+.track{display:flex;gap:1px;overflow:hidden;border-radius:2px}
+.track button{height:12px;background:var(--light);flex:1;transition:background .3s}
+.track .done{background:var(--mid)}.track button:hover{background:var(--deep)}.track button.here{background:#fff}
+#mark{position:absolute;left:30px;top:84px;color:#ff4b51;font-weight:700;font-size:24px;line-height:30px;z-index:10;pointer-events:none}
+#foot{position:absolute;bottom:0;left:30px;right:30px;border-top:0;height:46px;display:flex;align-items:center;justify-content:space-between;font-size:23px;color:#bfbbc5}
+#foot div{display:flex;align-items:center;gap:17px}#foot button:hover{color:var(--red)}
+#dots{display:flex;gap:6px}#dots i{height:10px;width:10px;background:#47454b;border-radius:50%}#dots .yes{background:#f9d88b}
+#pageNo{font-variant-numeric:tabular-nums}
+#cover{display:none;position:absolute;inset:40px 60px;text-align:center;flex-direction:column;align-items:center;justify-content:center}
+.cover #cover{display:flex}.cover #mark{top:26px}.cover #top,.cover #foot,.cover #slide{display:none}
+.kicker{font-size:27px;letter-spacing:9px;color:#bdb8c4}
+.big{font-size:110px;line-height:1.18;font-weight:700;letter-spacing:5px;margin:22px 0 6px}
+.english{font-size:38px;color:#bdb8c4}
+#art{width:1240px;height:340px}
+.slogan{font-size:32px;color:#bfbbc5;margin-top:12px}
+.base{position:absolute;bottom:0;left:0;right:0;font-size:23px;color:#bdb8c4}
+#slide{position:absolute;top:101px;left:30px;right:30px;height:745px;text-align:center}
+h1{font-size:53px;line-height:69px;margin:0 auto;font-weight:700;white-space:nowrap;max-width:1100px}
+#sub{font-size:32px;color:#bfbbc5;line-height:49px;height:49px;margin:0}
+svg text{dominant-baseline:central;text-anchor:middle;font-variant-numeric:tabular-nums}
+svg text.m{font-family:var(--mono)}
+#stage{width:1500px;height:536px;display:block;margin:6px auto 0}
+#caption{display:flex;justify-content:center;align-items:center;height:76px;font-size:34px;line-height:1.42;font-weight:500;white-space:nowrap}
+#caption b{color:var(--red)}#caption em{color:var(--green);font-style:normal;font-weight:700}
+#caption code{font-family:var(--mono);font-weight:bold}
+#modal{position:absolute;inset:0;z-index:9;background:#050506;padding:62px 65px 24px;display:none}
+#modal.open{display:block}#modal.open~#mark{top:20px}
+#modal h2{font-size:43px;text-align:center;margin:0 0 25px}
+#close{position:absolute;right:48px;top:31px;font-size:28px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px;grid-auto-flow:column}
+.grid button,.shortcut{font-size:25px;line-height:1.22;display:flex;gap:19px;align-items:center;padding:8px 15px;border-radius:2px;text-align:left;background:#101012}
+.grid b{color:var(--blue);font-size:22px}
+.grid button.sel{background:#181322}.grid button:hover{background:#241c0c}
+.shortcut{font-size:30px;padding:16px 30px;margin:12px auto;width:1060px}.shortcut b{width:440px;color:var(--blue);font-family:var(--mono)}
+#black{position:absolute;inset:0;display:none;background:black;z-index:20}
+#black.on{display:block}
+[data-act]{cursor:pointer}[data-act]:hover rect{filter:brightness(1.35)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#scores{margin:95px auto;width:1030px;text-align:center;background:#101012;border-radius:2px;padding:36px 20px;font-size:31px}
+#scores input{user-select:text;caret-color:auto;font:700 40px var(--mono);color:#dcc4ff;background:#000;border:none;border-radius:2px;width:144px;padding:13px 15px;margin:45px 50px 45px 15px}
+#scores button{display:block;margin:8px auto 30px;background:#0b2018;color:#8bf0c3;border-radius:2px;padding:18px 60px;font-weight:700}
+#modal.open #inside .grid button{padding:3px 13px;font-size:24px}
+#work{width:1390px;margin:0 auto}
+#taskdesc{text-align:center;color:#e4e0da;font-size:30px;line-height:1.5}
+#workgrid{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin:42px auto 30px}
+.wlabel{font-size:29px;font-weight:bold;color:var(--blue);margin:0 0 18px}
+#srcinput{width:100%;height:255px;resize:none;background:#101012;font:600 37px/1.6 var(--mono);border:0;outline:none;caret-color:var(--blue);user-select:text;-webkit-user-select:text;padding:20px 32px;border-radius:2px}
+#srcinput:focus{box-shadow:inset 0 -4px #dcc4ff}
+#srcinput::placeholder{font:26px var(--sans);color:#aca8b0}
+.actions{display:flex;gap:12px;margin-top:17px}
+.actions button{border-radius:2px;background:#252328;font-size:26px;padding:13px 22px;flex:1 0 auto}
+#one{background:#181322;color:#dcc4ff;font-weight:bold}
+#judge,.good,.wrow strong.hit{background:#0b2018;color:#8bf0c3;font-weight:bold}
+.wrow{display:flex;align-items:center;margin-bottom:7px;background:#111113;border-radius:2px;height:63px;font-size:27px}
+.wrow>*{flex:1;text-align:center}
+.wrow>*:first-child{flex:1.3}
+.wrow:first-child{background:#26180f;color:#ffc196}
+.wrow strong{font:700 33px/63px var(--mono);border-radius:2px}
+#verdict{padding:19px 24px;text-align:center;border-radius:2px;font-size:28px;min-height:84px;line-height:1.45}
+#verdict.bad{background:#251114;color:#ff96a6}
+#verdict.blue{background:#181322;color:#dcc4ff}
+.whelp{text-align:center;margin:24px auto;font-size:24px;color:#bfbbc5}
+
+:root{color-scheme:dark}
+#modal{background:#000}
+.label:before{display:none}
+.sec.active .label,.label:hover{color:var(--deep)}
+.track{gap:3px;border-radius:0}
+.track button{height:10px}
+#dots i{height:9px;width:9px;border-radius:50%}
+#pageNo{color:#efede9;font:600 23px var(--mono)}
+#foot{color:#bdbbc5}
+.kicker{font:600 26px var(--mono);letter-spacing:8px;color:var(--green)}
+.big{letter-spacing:4px;margin:19px 0 11px}
+.english{color:#fbdc96;font-size:37px}
+
+.base{color:#c9c6d0}
+#art{margin:18px auto 4px}
+.slogan{display:flex;gap:24px;align-items:center;justify-content:center;margin-top:1px;color:#0c0b10;line-height:1.42;font-size:30px}
+.slogan span{background:#b7f3d5;padding:1px 10px 2px;font-weight:600}
+.slogan span:nth-child(2){background:#ffe4ac}
+.slogan span:nth-child(3){background:#e2cdff}
+.slogan span:nth-child(4){background:#ffc3d3}
+h1{color:#fffefa;letter-spacing:.3px}
+#sub{color:#f3dca4}
+#caption{color:#faf9f7}
+#caption b{color:#ff9ead}
+#stage [data-act] rect{stroke-width:2}
+#srcinput,#scores input{color:var(--ink);outline:1px solid #544f62}
+.grid button.sel,#one{background:#302541}
+.grid button:hover{color:#ffdc94;background:#31260e}
+#judge,#scores button,.good,.wrow strong.hit{background:#123927}
+#verdict.bad{background:#41191f}
+.wrow>*+*{border-left:1px solid #36333a}
+.actions button:hover,#scores button:hover{filter:brightness(1.4)}
+#srcinput::selection,#copyfield::selection{color:#000;background:#ffdc99}
+
+/* 文字和图形直接呈现在黑色画布上 */
+.link text,.actions button,#scores button{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:7px}
+[data-act]:hover text{fill:#fff0bb}
+.grid button,.shortcut,.grid button.sel,.grid button:hover,#scores,.actions button,#one,#judge,#scores button,.wrow,.wrow:first-child,.wrow strong.hit,#verdict.good,#verdict.bad,#verdict.blue{background:transparent}
+.grid button.sel,.grid button.sel b{color:#8bf0c3;font-weight:700}
+.grid button:hover,.grid button:hover b,.actions button:hover,#one:hover,#judge:hover{color:#ffdb94}
+.wrow>*+*{border:0}
+.wrow:first-child{border-bottom:1px solid #82756e}
+#srcinput,#scores input{outline:0;border-radius:0;border-bottom:1px solid #9d90b7}
+#srcinput{background:#0d0d0e}
+#srcinput:focus{box-shadow:none;border-color:#dcc4ff}
+#stage [data-act^="bit"]:hover text[fill="#0c0b10"]{fill:#0c0b10}
+#stage [data-act^="bit"]:hover rect{filter:brightness(1.07)}
+#stage .cmd text{text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:1.3px}
+#stage .cmd:hover text{fill:#ffda88}
+#modal.open #inside .grid button{font-size:23px;padding:2px 10px}
+#taskdesc{font-size:28px}
+#srcinput{height:230px;padding:14px 20px;font:600 32px/1.55 var(--mono);white-space:pre}
+#workgrid{grid-template-columns:630px 1fr;gap:46px;margin:28px auto 20px}
+#history{font:600 26px/1.6 var(--mono)}
+#history .snap{display:flex;justify-content:space-between;align-items:center;line-height:58px}
+#history small{font:25px var(--sans);color:var(--muted)}
+#history .last{color:var(--green)}
+#history .target{color:#ffda88}
+#verdict{line-height:1.45;padding:12px;font-size:27px}
+#work .whelp{margin-top:15px}
+#inside .actions button{font-size:25px;padding:10px 14px}
+#modal{padding-top:68px}
+#copyfield{background:#0c0c0d;font:600 29px/1.5 var(--mono);color:var(--ink);width:950px;height:590px;padding:25px;display:block;margin:auto;user-select:text;-webkit-user-select:text}
+#art{margin-top:14px}
+#caption{font-size:33px}
+#modal.open #inside .grid{gap:4px 22px}#modal.open #inside .grid button{font-size:22px}
+#modal{padding-top:50px}#modal h2{margin-bottom:16px}
+#stage [data-act]:hover text[fill="#0c0b10"]{fill:#0c0b10}
+#copyfield{width:1230px;height:646px;font-size:26px;line-height:1.31}
+#history .snap{line-height:55px}
+#inside .instructions{font-size:25px;line-height:1.6;color:#d3d0d9;text-align:center;margin:17px}
+#inside .instructions a{color:#b7f3d5}
+#inside .actions button{padding:8px}
+#verdict{white-space:pre-wrap}
+#stage g[role="button"]:focus-visible{outline:2px solid #e2cdff}
+#mark{z-index:10}
+#caption{font-size:32px}
+#modal.open #inside .grid{gap:3px 25px}
+#modal.open #inside .grid button{font-size:22px;padding:0 8px}
+#modal h2{margin-bottom:12px}
+#stage .cmd text{text-decoration-thickness:1.6px}
+#workgrid{grid-template-columns:595px 1fr;gap:36px;margin:25px auto 20px}
+#history .snap{line-height:54px;font-size:25px}
+#verdict{padding:7px 16px;line-height:1.45;min-height:72px;font-size:26px}
+#srcinput{font-size:30px;height:212px}
+#copyfield{height:563px;font-size:27px;width:1210px;line-height:1.34}
+#inside .instructions a{padding:5px}
+#inside .instructions{line-height:1.45;font-size:25px}
+#inside .guide4{font-size:28px;line-height:1.52;margin:28px auto;width:1300px}
+#inside .guide4 b{color:#ffe4ac}
+#stage [data-act^="flip"]:hover rect{filter:brightness(1.06)}
+#inside .grid button{white-space:nowrap}
+#inside .help5{margin:15px auto 12px;line-height:1.64;width:1330px;font-size:27px}
+.help5 b{color:#ffe4ac}.help5 code{color:#b7f3d5;font-family:var(--mono)}
+#inside #copyfield{line-height:1.3;height:582px;font-size:25px}
+#inside .help5 a,#inside .help5 button{color:#e2cdff;margin-right:34px;text-decoration:underline}
+#inside #workgrid{grid-template-columns:575px 1fr}
+#inside #srcinput{height:160px}
+#inside #work{margin-top:27px}
+#inside #history .snap{font-size:24px;line-height:49px}
+#inside #verdict{font-size:26px}
+#stage .cmd:hover text{fill:#fff}
+#stage [data-act]:focus-visible{outline:2px solid #dcc4ff}
+#inside .help5 p{margin:16px 0}
+#inside .quick{display:grid;grid-template-columns:350px 1fr;gap:16px 26px;margin:36px 50px;line-height:1.48;font-size:27px}
+.quick b{color:#ffe4ac}.quick code{color:#b7f3d5}
+#inside .help5 button{font-weight:bold}
+#inside .help5 code{user-select:text;-webkit-user-select:text}
+#inside .clicks{display:flex;gap:45px;justify-content:center;margin:21px 0;color:#e2cdff;font-size:27px}
+.clicks button{text-decoration:underline}
+#inside .help5 pre{font-size:26px;line-height:1.52;white-space:pre-wrap}
+#inside .help5 p{margin:12px 0}
+#inside #copyfield{width:1240px;height:625px;font-size:23px;line-height:1.22;padding:15px 28px}
+#inside .src6{display:flex;gap:45px;justify-content:center}
+#inside .src6 button{font-size:25px;color:#b7f3d5;text-decoration:underline}
+#inside .help5 pre{font-size:24px;line-height:1.42;margin:14px auto;color:#b7f3d5;white-space:pre-wrap}
+#inside .help5 pre,#inside .help5 code{user-select:text;-webkit-user-select:text}
+#inside .drill6{display:flex;gap:72px;justify-content:center;margin-top:36px}
+#inside .drill6 section{width:635px}
+.drill6 h3{font-size:30px;color:#ffe4ac;margin:0 0 15px}
+#inside .drill6 textarea{font:600 28px/1.45 var(--mono);color:var(--ink);background:#111;width:100%;height:180px;padding:16px;user-select:text;-webkit-user-select:text}
+#inside .drill6 p,#inside .drill6 pre{font-size:27px;line-height:1.6;white-space:pre-wrap}
+#inside .drill6 button{font-size:25px;text-decoration:underline;color:#dcc4ff;margin-right:28px}
+#inside #copyfield{height:627px;line-height:1.24;font-size:21px}#inside .help5{font-size:26px}#inside .help5 pre{font-size:23px}#inside .drill6 textarea{height:154px}#inside .help5 button{cursor:pointer}#inside .drill6 pre{font-size:24px;white-space:pre-wrap}
+</style></head>
+<body><div id="viewport"><main id="deck" class="cover">
+<nav id="top" aria-label="章节及页码"></nav>
+<section id="cover">
+<div class="kicker">ASSEMBLY LANGUAGE</div><div class="big">反汇编综合实战</div><div class="english">Day 12　·　同一个函数，为什么先返回 2 又返回 3？</div>
+<svg viewBox="0 0 1240 340" id="art"></svg>
+<div class="slogan"><span>文件布局</span><span>读指令</span><span>还原逻辑</span><span>动态验证</span></div><div class="base">12天汇编必修课　·　Lesson 12　·　Intel 语法</div>
+</section>
+<section id="slide"><h1 id="title"></h1><p id="sub"></p><svg id="stage" viewBox="0 0 1500 536" role="img"></svg><div id="caption" aria-live="polite"></div></section>
+<footer id="foot"><button data-key="o" title="O　页面总览">12天汇编必修课 · Lesson 12 · 反汇编综合实战</button><div><span id="dots"></span><button id="pageNo" data-key="h" title="H　快捷键"></button></div></footer>
+<div id="modal" role="dialog"><button id="close" data-key="escape">关闭　×</button><div id="inside"></div></div>
+<div id="mark">B站up主筱可爱233制作</div><div id="black"></div>
+<noscript>请用 Chrome 或 Edge 打开本地 HTML 文件并启用 JavaScript。</noscript>
+</main></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), deck=$('deck'),stage=$('stage');
+const I='#fffefa',R='#ff96a6',G='#8bf0c3',B='#dcc4ff',M='#d3d0d9',V='#ffc196',O='#ffda88',gray='#101013',ice='#181322',pink='#251114',mint='#0b2018',yl='#241c0c',lav='#26180f',peach='#24121c',W='#050506',line='#adabb8';
+const sections=["文件与地址", "找函数", "还原循环", "动态验证", "结课实战"];
+const colors=[['#7854b6','#bf94ff','#e3ccff'],['#ab7797','#ffc7df','#ffd3e6'],['#679e8c','#b2f2d9','#c1f6e2'],['#ac9766','#fff0b3','#fff0bd'],['#bd886e','#ffd0b3','#ffdbc6']];
+const paper=['#b7f3d5','#ffe4ac','#e2cdff','#ffc3d3','#ffd1ac'];
+function highlight(x,y,value,size,bg,weight=700,mono=false,pad=12){
+ const chars=Array.from(value).reduce((n,ch)=>n+(ch.charCodeAt(0)>255?1:mono ? .60 : ch===' ' ? .30 : .58),0);
+ const w=Math.ceil(chars*size+pad*2),h=Math.round(size*1.48);
+ put('<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" fill="'+bg+'"/>');
+ tx(x,y,value,size,'#0c0b10',weight,mono)
+}
+function leftText(x,y,t,f,c,w=500,m=false){
+ put('<text x="'+x+'" y="'+y+'" style="text-anchor:start" class="'+(m?'m':'')+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'">'+esc(t)+'</text>')
+}
+const pages=[{sec:0,t:'封面',caps:['']}],pad=i=>('0'+i).slice(-2);
+function page(sec,t,sub,caps,draw){pages.push({sec,t,sub,caps,draw})}
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let out='',p=0,s=0,anim=false,modal='',idle;
+const put=z=>{out+=z};
+function tx(x,y,t,f=32,c=I,w=550,m=false){put('<text x="'+x+'" y="'+y+'" font-size="'+f+'" fill="'+c+'" font-weight="'+w+'" class="'+(m?'m':'')+'">'+esc(t)+'</text>')}
+function eq(x,y,c=M){tx(x,y,'=',33,c,500,true)}
+function dot(x,y,r,c){put('<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>')}
+
+function path(d,c=line,w=4){put('<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>')}
+function arrow(x,y,X,Y,c=R,w=5){let a=Math.atan2(Y-y,X-x),k=15;path('M'+x+' '+y+'L'+X+' '+Y,c,w);path('M'+(X-k*Math.cos(a-.57))+' '+(Y-k*Math.sin(a-.57))+'L'+X+' '+Y+'L'+(X-k*Math.cos(a+.57))+' '+(Y-k*Math.sin(a+.57)),c,w)}
+function key(name,x,y,fn){put('<g data-k="'+name+'" data-x="'+x+'" data-y="'+y+'" transform="translate('+x+' '+y+')">');fn();put('</g>')}
+function pointer(x,y,label='当前',c=R,name='point'){key(name,x,y,()=>{tx(0,-58,label,26,c,700);arrow(0,-35,0,-3,c,4)})}
+// Keep values fixed. A small tracer follows each transfer without covering its endpoints.
+const pace={reading:500,fill:740,pointer:1100,travel:len=>Math.min(1500,1050+len*.5)};
+let transfers=[];
+function transfer(x,y,X,Y,color=G,route=''){
+ if(anim)transfers.push({x,y,X,Y,color,route});
+}
+function traceTransfers(){
+ const ns='http://www.w3.org/2000/svg';
+ for(const {x,y,X,Y,color,route} of transfers){
+   const curve=document.createElementNS(ns,'path');
+   curve.setAttribute('d',route||('M'+x+' '+y+'L'+X+' '+Y));
+   const len=curve.getTotalLength(),inset=Math.min(48,len*.28);
+   if(len<68)continue;
+   const point=document.createElementNS(ns,'circle');
+   point.setAttribute('r','7');point.setAttribute('fill',color);
+   point.setAttribute('aria-hidden','true');point.setAttribute('pointer-events','none');
+   point.setAttribute('class','tracer');
+   const frames=Array.from({length:61},(_,i)=>{
+     const t=i/60;
+     // Let the eye locate each endpoint before and after the move.
+     const u=Math.max(0,Math.min(1,(t-.1)/.8));
+     const distance=u*u*(3-2*u)*.35+u*.65;
+     const pt=curve.getPointAtLength(inset+(len-inset*2)*distance);
+     const f=Math.min(1,14*t,14*(1-t)),scale=f*f*(3-2*f);
+     return {transform:'translate('+pt.x+'px,'+pt.y+'px) scale('+scale+')',offset:t};
+   });
+   stage.prepend(point);
+   const motion=point.animate(frames,{duration:pace.travel(len),easing:'linear',fill:'both'});
+   motion.onfinish=()=>point.remove();
+ }
+}
+function codeList(x,y,w,lines,idx,gap=84,f=36,skipped=[]){
+ const size=Math.min(f,(w-94)/Math.max(...lines.map(t=>t.length))/.61);
+ lines.forEach((str,j)=>{
+   let yy=y+gap*j,now=j===idx,past=j<idx;
+   tx(x-w/2+36,yy,pad(j+1),23,now?R:skipped.includes(j)?'#77737d':past?G:M,600,true);
+   put('<text x="'+(x-w/2+89)+'" y="'+yy+'" text-anchor="start" style="text-anchor:start" class="m" font-size="'+size+'" fill="'+(now?R:skipped.includes(j)?'#77737d':past?G:I)+'" font-weight="650">'+esc(str)+'</text>')
+ });
+ if(idx>=0&&idx<lines.length)key('ip',x-w/2-10,y+idx*gap,()=>arrow(-53,0,0,0,R))
+}
+function tag(x,y,str,c=M){tx(x,y,str,28,c,600)}
+function action(act,fn){put('<g data-act="'+act+'">');fn();put('</g>')}
+const ink='#111015',dim='#a29da9',initial=0x1122334455667788n;
+const hex=(v,n=2)=>BigInt.asUintN(n*4,BigInt(v)).toString(16).toUpperCase().padStart(n,'0');
+const bytes=(v,n=8)=>hex(v,n*2).match(/../g);
+const bin=(v,n=8)=>BigInt.asUintN(n,BigInt(v)).toString(2).padStart(n,'0');
+const startBytes=bytes(initial);
+const signed=v=>Number(BigInt.asIntN(8,BigInt(v)));
+const mono=(x,y,t,f=38,c=I)=>tx(x,y,t,f,c,700,true);
+const mark=(x,y,t,c=0,f=37)=>highlight(x,y,t,f,paper[c],700,true,11);
+function button(a,x,y,label,w,c=B,f=28){
+ action(a,()=>{put('<g class="cmd"><rect x="'+(x-w/2)+'" y="'+(y-31)+'" width="'+w+'" height="62" fill="transparent"/>');tx(x,y,label,f,c,700);put('</g>')})
+}
+function brace(l,r,y,text,c=G,fs=27){
+ path('M'+l+' '+y+'v14H'+r+'v-14',c,3);
+ if(text)tx((l+r)/2,y+50,text,fs,c,650)
+}
+const X=(v,n=4)=>'0x'+hex(v,n),E=(x,y,t,c=I,f=36)=>mono(x,y,t,f,c);
+const msg=(y,t,c=I,f=33)=>tx(750,y,t,f,c,650),formula=(y,t,c=O,f=39)=>E(750,y,t,c,f);
+const active=(i,k)=>i===k?G:i<k?I:dim;
+const bx=i=>355+i*137;
+function mem(y,lo,buf,from=0,len=0,color=0,fmt=v=>v,x=bx){
+ tx(147,y,'地址',27,M);tx(147,y+82,'字节',27,I);
+ buf.forEach((v,i)=>{let a=i>=from&&i<from+len;E(x(i),y,fmt(lo+i),a?paper[color]:M,28);if(v==='')return;
+ if(a)mark(x(i),y+82,v,color,40);else E(x(i),y+82,v,I,37)})
+}
+function row(y,n,c,t,r,k,clr=G){
+ let on=n===k,q=n<=k;
+ if(on)key('row',74,y,()=>arrow(-45,0,-6,0,R,4));
+ E(240,y,c,on?clr:q?I:dim,31);tx(763,y,q?t:'？',30,on?O:I,600);if(q)tx(1240,y,r,29,on?clr:M,600)
+}
+function down(x,y,end,c=G){arrow(x,y,x,end,c,3.5);transfer(x,y-15,x,end+15,c)}
+function horiz(x,y,x2,c=G){arrow(x,y,x2,y,c,3.5);transfer(x-10,y,x2+10,y,c)}
+let flights=[];
+function land(x,y,u,v,value,tone=0,size=36,delay=0){
+ if(!anim){mark(u,v,value,tone,size);return}
+ const id='flight'+flights.length;
+ put('<g id="'+id+'">');mark(u,v,value,tone,size);put('</g>');
+ if(anim)flights.push({id,x,y,u,v,delay})
+}
+function runFlights(){
+ stage.querySelectorAll('.oldbyte').forEach(g=>g.animate([{opacity:1},{opacity:0}],{delay:1050,duration:255,fill:'forwards'}));
+ for(const {id,x,y,u,v,delay} of flights){
+  const el=$(id);stage.append(el);
+  const frames=Array.from({length:61},(_,i)=>{
+   let t=i/60,q=t*t*(3-2*t),px=(1-q)*(x-u),py=(1-t)*(y-v);
+   return {transform:'translate('+px+'px,'+py+'px)'};
+  });
+  el.animate(frames,{duration:1380,delay,easing:'ease-in-out',fill:'backwards'})
+ }
+}
+function guide(x,y,xx,yy,c=G){
+ const d='M'+x+' '+y+' C '+x+' '+((y+yy)/2)+' '+xx+' '+((y+yy)/2)+' '+xx+' '+(yy-10);
+ path(d,c,3);arrow(xx,yy-11,xx,yy,c,3);transfer(x,y,xx,yy,c,d)
+}
+const btn=(a,x,y,t,c=B,w=240,f=27)=>button(a,x,y,t,w,c,f);
+const tabs=(x,y,t,c=I,f=30)=>leftText(x,y,t,f,c,650,true);
+function route(d,c=G,w=3){path(d,c,w);transfer(0,0,0,0,c,d)}
+function turn(x,y,yt,wide,c=G){const d='M'+x+' '+y+' h'+wide+' V'+yt+' H'+(x+12);route(d,c);arrow(x+14,yt,x,yt,c,3.5)}
+function reveal(x,y,s,c=0,f=37){put('<g class="reading">');mark(x,y,String(s),c,f);put('</g>')}
+function sequence(lines,at,x=90,y=48,dy=73,f=32,em=[]){
+ lines.forEach((v,i)=>{let col=at===i?R:em.includes(i)?G:I;
+ E(x,y+i*dy,pad(i+1),at===i?R:dim,22);tabs(x+55,y+i*dy,v,col,f)});
+ if(at>=0&&at<lines.length)key('ip6',x-24,y+at*dy,()=>arrow(-40,0,-5,0,R,4))
+}
+function table6(rows,last,xx,top=45,dy=83,sz=30,hot=last){
+ rows.forEach((r,i)=>{if(i>last)return;r.forEach((v,j)=>tx(xx[j],top+dy*i,''+v,!i?25:sz,!i?M:i===hot?paper[j%5]:I,i===hot?700:560,!!i&&/^[ -~]+$/.test(v)))})
+}
+let motion6=false,customNote='';
+const lab={alt:false};
+function restore(){}
+function resetLab(){lab.alt=false}
+function rowtx(x,y,t,c=I,f=29){tx(x,y,t,f,c,600)}
+function point9(x,y,tag='当前',id='pt'){key(id,x,y,()=>{arrow(-45,0,-6,0,R,4);if(tag)E(-88,0,tag,R,23)})}
+const cs=[B,G,O,R,V,I], tn=[2,0,1,3,4,1];
+function row9(items,k,y=96,spacing=0,letters=34,base=750,colors=cs){
+ const dx=spacing||Math.min(1350/items.length,389);
+ items.forEach((v,i)=>{let x=base+(i-(items.length-1)/2)*dx;if(i===k)mark(x,y,v,tn[i%6],letters);else E(x,y,v,colors[i%6],letters)})
+}
+function cap9(str,c=O,y=477,sz=30){rowtx(750,y,str,c,sz)}
+function lines9(lines,k,titles,vals,used={},f=29,x=1090){
+ let first=lines.length>6?39:65,gap=Math.min(81,443/Math.max(lines.length-1,1));
+ sequence(lines,Array.isArray(k)?k[0]:k,100,first,gap,f,Array.isArray(k)?k.slice(1):[]);
+ rowtx(x,65,titles,B,32);
+ vals.forEach((v,i)=>{let y=159+i*78;if(v===null)return;
+ if(used[i]!==undefined)land(432,first+gap*used[i],x,y,v,tn[i%5],29);
+ else rowtx(x,y,v,cs[(i+1)%6],29)})
+}
+function band(rows,k,xy=[210,710,1230],d=84,y0=44,f=29){
+ rows.forEach((r,i)=>{if(i>k)return;let y=y0+d*i;
+ r.forEach((v,j)=>{if(v===null)return;
+ tx(xy[j],y,String(v),i===0?26:f,i===0?M:i===k?cs[j]:I,650,!!i&&/^[ -~]+$/.test(v))});
+ if(i===k&&k)point9(66,y,'','focus9')})
+}
+function stages9(labels,k,notes,eq){
+ let w=1350/labels.length;
+ labels.forEach((v,j)=>{let x=75+w*(j+.5);
+ if(j>k)return;
+ if(j)horiz(x-w+114,173,x-114,cs[j]);rowtx(x,62,'0'+(j+1),M,25);
+ if(j===k)highlight(x,173,v,32,cs[j],650);else rowtx(x,173,v,cs[j],32);
+ rowtx(x,278,notes[j],I,26)
+ });
+ if(k<labels.length)key('phase9',75+w*(k+.5),340,()=>arrow(0,0,0,-28,cs[k],3));
+ cap9(eq[k]||eq.at(-1),O,468,32)
+}
+function lanes9(tags,regs,values,k,opt={}){
+ const n=tags.length,w=1350/n;
+ tags.forEach((v,i)=>{let x=75+(i+.5)*w;
+ rowtx(x,60,v,cs[i],26);
+ E(x,139,values[i],I,31);
+ if(i<=k){
+ if(i===k)land(x,139,x,288,values[i],tn[i],30);else mark(x,288,values[i],tn[i],30);
+ E(x,369,regs[i],cs[i],opt.f||29);
+ if(i===k)down(x,180,243,cs[i])
+ }else E(x,363,'?',dim,30)
+ })
+}
+function simpleCover(items,lower,eq){
+ let g=1150/items.length;
+ items.forEach((v,i)=>{let x=620+(i-(items.length-1)/2)*g;
+ E(x,45,v,cs[i],34);arrow(x,90,x,144,cs[i],4);mark(x,199,lower[i],tn[i],32)});
+ E(620,301,eq,O,32);$('art').innerHTML=out
+}
+function drills9(k){
+ ['点题名作答','题目要求','参考答案'].forEach((v,i)=>rowtx([176,627,1187][i],54,v,M,26));
+ problems.forEach(([t,z,a,h,w,u],i)=>{let y=158+i*128;btn('task'+i,181,y,t,cs[i],290,28);rowtx(626,y,u,I,27);E(1185,y,k?a:'?',k?G:M,26)})
+}
+function exp9(k){
+ btn('copy',266,52,'复制 C++ 源码',G,365,29);btn('cpp',721,52,'查看完整源码',B,356,28);btn('debug',1197,52,'调试步骤与 Ghidra',O,436,27);
+ steps.forEach(([t,v],i)=>{rowtx(153,153+i*87,t,cs[i],29);leftText(279,153+i*87,v,26,I,550)});
+ cap9(foot,O,503,26)
+}
+function answer9(){
+ answers.forEach(([a,b],j)=>{tabs(100,58+j*84,a,cs[j],28);leftText(746,58+j*84,b,27,I,560)});
+ btn('check',750,493,'查看补充核对说明',B,428,27)
+}
+function ctf9(){
+ ['题名　↗','模块','对应知识','建议'].forEach((t,i)=>rowtx([337,810,1111,1367][i],39,t,M,25));
+ rec.forEach(([t,u,v,w],i)=>{let y=120+i*81;btn('go7'+i,346,y,t,i===0?G:B,670,25);rowtx(811,y,mods[u],I,23);rowtx(1114,y,v,I,25);rowtx(1365,y,w,i===0?G:O,24)});
+ btn('refs',750,497,'练习入口与参考资料',O,434,26)
+}
+function toggle9(t,rev,notes,y=477){
+ btn('change',395,y,lab.alt?rev:t,G,636,27);rowtx(1071,y,notes[+lab.alt],O,28)
+}
+
+const data=[59,60,90,0,255], ops=['xor eax, eax','xor r9d, r9d','cmp r9, rdx','jae Finished','cmp byte ptr [rcx+r9], r8b','jb AdvanceOne','inc eax','inc r9','jmp CheckNext','ret'];
+const off=['00','02','05','08','0A','0E','10','12','15','17'],mc=['31 C0','45 31 C9','49 39 D1','73 0D','46 38 04 09','72 02','FF C0','49 FF C1','EB EE','C3'];
+function pathRun(n,limit){
+ let pc=0,i=null,a=null,cf=null,zf=null,h=[],last='停在第一条指令，尚未执行。';
+ while(h.length<90){
+  h.push({pc,i,a,cf,zf,last});if(pc===10)break;
+  let cmd=pc++,t;
+  switch(cmd){
+   case 0:a=0;cf=0;zf=1;last='EAX 清零，准备累计达标次数。';break;
+   case 1:i=0;cf=0;zf=1;last='写 R9D 也清零了 R9 的高 32 位。';break;
+   case 2:t=n;cf=+(i<t);zf=+(i===t);last='比较下标 '+i+' 和长度 '+t+'，还没读数组。';break;
+   case 3:if(!cf)pc=9;last=cf?'下标还在范围内，接下来可以读。':'到达边界，跳到 RET。';break;
+   case 4:if(i>=n)throw Error('range');t=data[i];cf=+(t<limit);zf=+(t===limit);last='第 '+(i+1)+' 个字节是 '+t+'，与 '+limit+' 做无符号比较。';break;
+   case 5:if(cf)pc=7;last=cf?'低于门槛，跳过计数。':'达到门槛，下一条给计数加 1。';break;
+   case 6:a++;zf=0;last='EAX 加 1。INC 保留 CF。';break;
+   case 7:i++;zf=0;last='R9 加 1。下一轮先查边界。';break;
+   case 8:pc=2;last='回到 CheckNext，重新比较下标。';break;
+   case 9:last='已返回调用者，结果为 '+a+'。';break
+  }
+ }return h
+}
+function simulator(){
+ panel('CountGE　·　单步练习','<div id="labrun" style="font-size:27px;line-height:1.45;text-align:center"></div><div class="src6" style="margin:24px 0;gap:32px">'+['上一步','下一条','重置','切换长度','切换门槛','退出'].map((t,i)=>'<button id="sim'+i+'">'+t+'</button>').join('')+'</div><div class="instructions">红色为下一条指令　·　只模拟本例，未确定的值用 ? 表示　·　Esc 退出</div>');
+ let pos=0,n=4,l=60;
+ function render(){
+ let states=pathRun(n,l);pos=Math.min(states.length-1,Math.max(0,pos));let {pc,i,a,cf,zf,last}=states[pos];
+ $('labrun').innerHTML='<div style="display:flex;justify-content:space-around;align-items:center;height:485px"><div style="text-align:left;font-family:var(--mono)">'+ops.map((v,j)=>'<div style="color:'+(pc===j?R:I)+'">'+(pc===j?'▶ ':'　')+off[j]+'　'+v+'</div>').join('')+'</div><div><p style="color:'+O+'">n = '+n+'　　limit = '+l+'</p><p>'+data.map((v,j)=>'<span style="color:'+(j>=n?dim:i===j?G:I)+'">'+(j===i&&i<n?'['+v+']':v)+'</span>').join('　')+'</p><p>R9 = '+(i??'?')+'　　 EAX = '+(a??'?')+'</p><p>CF = '+(cf??'?')+'　　 ZF = '+(zf??'?')+'</p><p style="color:'+B+'">'+(pc===10?'执行完毕':'已执行 '+pos+' 条')+'</p></div></div><div style="color:'+G+'">'+last+'</div>';
+ }
+ for(let j=0;j<6;j++)$('sim'+j).onclick=()=>{if(j===5)return overlay();pos=j<2?pos+2*j-1:0;if(j===3)n=({4:5,5:0,0:4})[n];if(j===4)l=l===60?61:60;render()};render()
+}
+function flow(labels,tags,notes){return k=>stages9(labels.split('|'),k,tags.split('|'),notes.split('|'))}
+function matrix(lines,widths=[231,705,1217],f=28){return k=>band(lines.map(r=>r.split('|')),k+1,widths,91,51,f)}
+function pair(src,focus,ds,footers=null,f=28){
+ return k=>{const y=55,gap=Math.min(83,365/(src.length-1));let j=focus[k];
+ sequence(src,j,96,y,gap,f);
+ const vals=ds[k].split('|');
+ vals.forEach((v,m)=>{let yy=94+m*106;if(m===1&&/^[\x20-\x7e]+$/.test(v)&&v.length<22)land(770,yy,1110,yy,v,tn[k%5],31);else rowtx(1110,yy,v,[B,G,O,I][m],m===1?33:28)});
+ if(footers)cap9(footers[k],M,481,26)}
+}
+function tape(i,n,limit,sum,tag,view='dec'){
+ rowtx(128,74,'下标',M,26);rowtx(128,167,'字节',M,26);
+ for(let j=0;j<5;j++){let x=354+j*215;E(x,74,''+j,j<n?M:dim,26);let a=view==='hex'?hex(data[j]):''+data[j];
+ if(j===i&&j<n)mark(x,167,a,data[j]<limit?3:0,38);else E(x,167,a,j>=n?dim:I,36)}
+ if(i>=0)key('scan12',354+215*i,211,()=>{arrow(0,47,0,0,R,4);E(0,79,'i = '+i,R,26)});
+ if(n<=5){let x=247+215*n;path('M'+x+' 40v160',O,3)}
+ rowtx(750,367,tag,G,32);if(sum!=null)E(750,458,'n = '+n+'      limit = '+limit+'      EAX = '+sum,B,31)
+}
+function prog(k,ids,words,sub,bytes=false){
+ let j=ids[k];
+ ops.forEach((v,i)=>{let y=37+i*49;E(139,y,bytes?'+'+off[i]:pad(i+1),i===j?R:M,23);tabs(206,y,bytes?({3:'jae +17h',5:'jb  +12h',8:'jmp +05h'}[i]||v):v,i===j?R:I,26)});
+ point9(93,37+49*j,'','line1112');
+ rowtx(1123,89,words[k],B,30);
+ if(bytes)mark(1123,225,mc[j],tn[k%5],32);else land(723,37+49*j,1123,225,sub[k],tn[k%5],32);
+ rowtx(1123,370,bytes?sub[k]:p===18?'箭头所指的指令尚未执行':p===23?'把四个动作串起来':'执行这一步后的状态',G,26)
+}
+function expBoth(k){
+ ['cpp','asm',...extra].forEach((t,i)=>btn(t,211+360*i,52,['Driver.cpp','CountGE.asm',...extraText][i],cs[i],334,26));
+ steps.forEach(([t,v],i)=>{rowtx(138,149+i*88,t,cs[i],27);leftText(242,149+i*88,v,26,I,550)});
+ cap9(foot,O,501,26)
+}
+function finalLab(){btn('sim',750,481,'打开单步练习　·　上一条 / 下一条 / 重置',G,820,27)}
+
+const problems=[['算去向','样本 +0Eh 处是 72 02，跳转目标相对函数入口的十六进制偏移是多少？写 0x 开头。','0x12','先越过两字节指令，再加 2。','+10h 加 2 到 +12h，跳过 INC EAX。','72 02 从 +0Eh 跳到哪里？'],['定条件','cmp byte ptr [rcx+r9], r8b 后用 JB 跳过计数。用 x、limit 写计入条件。','x >= limit','小于就不计入。','相等时不跳，仍会加一。','写计入条件，变量 x 和 limit'],['预测结果','五格依次为 59、60、90、0、255。n = 5，limit = 0。EAX 返回几？','5','把 0 自己也拿来比较。','无符号字节都大于等于零。','n = 5，limit = 0 时返回几？']];
+const checks=[/^(0x0*12|0*12h|18)$/, /^(x>=limit|limit<=x|x≥limit|limit≤x)$/, /^(5|0x0*5|0*5h)$/];
+const extra=['static12','debug'],extraText=['Ghidra 步骤','x64dbg 步骤'];
+const steps=[['同一份','使用昨天的 CountDemo.exe。重建时先勾选 masm，添加左上两份文件。'],['静态','在 Ghidra 从 counts: 的引用找四处调用，记录实际函数 RVA 和 RET 位置。'],['动态','x64dbg 打开同一 EXE。按本次基址定位入口和 RET，分别用 F2 下断点。'],['记录','用 F9 在两处断点间继续。每次进门记 n、limit，返回前记 EAX。']];
+const foot='样本里的 1000h 和 +17h 只供算例使用。实际以这份 EXE 的指令为准。';
+const answers=[['3B 3C 5A 00 FF','RCX 指向同一个数组。门槛看 R8 的低字节。'],['n = 4    3Ch    EAX = 2','读前四格，计入 60、90。'],['n = 5    3Ch    EAX = 3','多读一格，计入 60、90、255。'],['n = 5    3Dh    EAX = 2','门槛变成 61，计入 90、255。'],['n = 0    3Ch    EAX = 0','先判长度，不读数组，直接返回。']];
+const urls=['https://pwn.college/computing-101/control-flow/','https://pwn.college/computing-101/debugging-refresher/','https://pwn.college/computing-101/assembly-assortment/','https://learn.microsoft.com/en-us/windows/win32/debug/pe-format','https://ghidra.re/ghidra_docs/GhidraClass/Beginner/Introduction_to_Ghidra_Student_Guide.html','https://help.x64dbg.com/en/latest/introduction/Values.html','https://help.x64dbg.com/en/latest/gui/menus/Debug.html'];
+const mods=['Control Flow','Debugging Refresher','Assembly Assortment','Microsoft · PE 格式','Ghidra · 入门','x64dbg · 地址表达式','x64dbg · 调试菜单'];
+const rec=[['Recognizing Loops',0,'识别循环','静态'],['Inspecting Registers',1,'读取寄存器','动态'],['Examining Memory',1,'核对字节','动态'],['Setting Breakpoints',1,'设置断点','动态'],['Loops on Data',2,'独立实现','综合']];
+const panels={static12:['Ghidra　·　只分析自己生成的 EXE',[['新建','File → New Project → Non-Shared Project。File → Import File，选 CountDemo.exe，检查 PE、x86 与 64 位。双击打开并自动分析。'],['定位','在 Symbol Tree → Functions 找 CountGE。或者 Search → For Strings 找 counts:，沿 XREF 找到打印处，向前核对四个调用。'],['辨认','若先进入跳板，沿无条件跳转找两条 XOR。Listing 里找边界比较、字节比较、回跳、RET。用 Window → Decompiler 查看伪代码。'],['记录','记录当前程序的分析基址、函数入口和 RET 地址。两处地址分别减去分析基址，得到各自的 RVA。不要把磁盘偏移当 RVA。'],['重建','若没有昨天的文件，新建 C++ 空项目 CountDemo，Debug / x64，生成自定义勾选 masm，保存并添加左侧这两份源码，生成解决方案。']]],
+debug:['x64dbg　·　以自己的程序为准',[['打开','File → Open 打开同一份 x64 EXE，停在初始调试事件。确认主模块已加载。'],['定位','在 Memory Map 或 Symbols 查主模块基址。CPU 窗口 Ctrl+G，输入本次基址加函数 RVA 算出的完整十六进制地址。先对照指令，再按 F2 设断点。'],['返回','在同一个函数末尾的 RET 也设 F2。F9 运行，必要时继续越过初始停顿，核对 RIP 确实到达你选的地址。'],['记录','每次入口记录 RCX、RDX、R8 最低字节。右键 RCX → Follow in Dump 看五格。F7 单步或 F9 到 RET 看 EAX。再 F9 到下次调用。'],['提醒','F8 通常跨过 CALL，想进函数用 F7。键位以调试菜单为准。重新生成后重新找 RVA。']]],
+check:['最后核对',[['地址','同一文件、不同装载基址可以有不同 VA。指令的 RVA 保持不变。'],['边界','最后一次 n 为 0，RAX 低 32 位为 0。此时数组仍然存在，循环没有访问它。'],['源码','输出为 counts: 2 3 2 0。EAX 在 CountGE 的 RET 前读，不能拿 main 最后的退出码代替。']]]};
+
+simpleCover(['31 C0','73 0D','72 02','EB EE','C3'],['XOR','JAE','JB','JMP','RET'],'counts:   2    3    2    0');
+function jump12(k,back){
+ const addr=back?['05','08','0A','0E','10','12','15','17']:['0A','0E','10','12','15'];
+ const at=back?6:1,dest=back?0:3,dx=back?174:245,x=i=>750+(i-(addr.length-1)/2)*dx;
+ addr.forEach((v,i)=>{E(x(i),65,'+'+v,M,26);let op=ops[off.indexOf(v)].split(' ')[0].toUpperCase();if(i===at)mark(x(i),152,op,2,29);else E(x(i),152,op,i===dest&&k>=2?G:I,29)});
+ if(k>=1)key('cursor',x(k===1?at+1:dest),205,()=>arrow(0,51,0,0,R,4));
+ if(k>=2){let a=x(at),z=x(dest);route('M'+a+' 195 V315 H'+z+' V265',G);arrow(z,266,z,260,G,4)}
+ formula(405,(back?['EB EE','17h + signed(EEh)','17h - 12h = 05h','JMP  +05h']:['72 02','10h + 02h','10h + 02h = 12h','JB  +12h'])[k],O,34);
+ cap9((back?['第二个字节按有符号数读','EEh = 238，238 − 256 = −18','从下一条地址往回走 18 字节','回到 CMP，不再清零']:['从 +0Eh 开始，两字节长','基准是下一条指令 +10h','跳过两字节的 INC EAX','条件不成立就顺着走到 +10h'])[k],M,492,26)
+}
+function route12(k){
+ const x=655,y=[58,185,317,447],names=['i < n ?','p[i] >= limit ?','count++','i++'];
+ names.forEach((v,j)=>{if(j>k)return;if(j===k)mark(x,y[j],v,tn[j],30);else E(x,y[j],v,I,32);if(j)down(x,y[j-1]+35,y[j]-37,G)});
+ horiz(800,58,1135,O);rowtx(963,25,'否',O,24);E(1250,58,'return',O,31);
+ if(k>=1)rowtx(717,120,'是',G,24);
+ if(k>=2)rowtx(714,247,'是',G,24);
+ if(k===3){route('M850 185 H1090 V447 H770',O);arrow(774,447,766,447,O,4);rowtx(1205,320,'否，跳过加一',O,27);route('M545 447 H300 V58 H510',B);arrow(508,58,518,58,B,4);rowtx(173,252,'下一轮',B,29)}
+}
+const draws=[null,
+k=>{row9(['2','3','2','0'],k,95,316,47);for(let i=0;i<=k;i++){let x=276+316*i;down(x,160,237,cs[i]);rowtx(x,295,['第一次','第二次','第三次','第四次'][i],I,29)}cap9(['只看一个输出，能有很多种解释。','为什么只多了 1？','两个 2，里面算的是哪几项？','带着这四个结果去找同一个函数。'][k])},
+k=>{let arr=[['文件头','MZ','e_lfanew'],['NT 头','PE 00 00','AMD64 / PE32+'],['节表','.text','RVA 1000h'],['节内字节','31 C0 45 31 C9','代码起点']];band([['位置','看到什么','接着查什么'],...arr],k+1,[230,711,1226],82,39,28);cap9('教学样本　·　只取函数代码做文件布局演示',M,475,27)},
+k=>{let live=k===3&&lab.alt,b=live?'0x7FF600000000':'0x140000000',v=live?'0x7FF60000100A':'0x14000100A';rowtx(264,61,'映像基址',M,27);E(264,165,b,B,30);if(k>=1){E(563,165,'+',I,36);rowtx(754,61,'相对虚拟地址',M,27);mark(754,165,'0x100A',1,32)}if(k>=2){E(934,165,'=',I,36);rowtx(1210,61,'虚拟地址',M,27);land(730,286,1210,165,v,0,29)}if(k===3)toggle9('换一个加载基址','恢复分析基址',['分析时的示意值','运行时的示意值']);formula(335,['ImageBase','RVA = 1000h + 0Ah','VA = Base + RVA','RVA = VA - Base'][k],G,32)},
+k=>{let info=[['文件','0400h','040Ah'],['内存 RVA','1000h','100Ah']];info.forEach(([v,a,b],j)=>{let y=104+202*j;rowtx(177,y,v,M,28);E(426,y,a,cs[j],32);if(k>=1){horiz(540,y,980,cs[j]);E(754,y-51,'+ 0Ah',O,26);if(k>=j+2)mark(1110,y,b,tn[j],34);else E(1110,y,'?',M,34)}});cap9(['.text 在磁盘与映像中的起点不同','目标距节起点 0Ah 字节','文件偏移 = 0400h + 0Ah','同一字节　文件 040Ah　映像 RVA 100Ah'][k])},
+flow('新建项目|导入 EXE|自动分析|打开视图','Non-Shared|Import File|Analyze|Listing','选自己可写的目录|选昨天生成的 CountDemo.exe|确认 x86、64 位与 PE 格式|把 Listing 和 Decompiler 并排放'),
+k=>{let titles=['counts: %u %u %u %u','格式串的交叉引用','打印调用点','四次调用的同一目标'];for(let i=0;i<=k;i++){rowtx(750,55+132*i,titles[i],cs[i],32);if(i)down(750,132*i-40,132*i+8,cs[i])}rowtx(1204,55+132*k,['For Strings','XREF','printf','CALL × 4'][k],I,28);point9(449,55+132*k,'','xrefs')},
+matrix(['调用处|入口附近的共同特征|能确认的事实','RCX|同一数组地址|供函数访问','RDX|4 / 5 / 5 / 0|第二个参数','R8B|3Ch / 3Ch / 3Dh / 3Ch|第三个参数','EAX|被保存到四处|四次返回值'],[217,702,1219],27),
+k=>prog(k,[0,1,4,9],['两字节指令','下一条从 +02h 开始','这一条读一字节','最后一条只有一字节'],['清零 EAX','清零 R9D','4 字节指令，1 字节数据','全段长 18h，即 24 字节'],true),
+k=>jump12(k,false),k=>jump12(k,true),route12,
+k=>{const q=['46','38','04','09'];row9(q,k,77,279,42);for(let j=0;j<=k;j++){let x=331.5+279*j;down(x,141,223,cs[j]);rowtx(x,283,['REX','操作码','ModR/M','SIB'][j],I,29);E(x,355,['R=1 X=1','CMP r/m8,r8','00 000 100','00 001 001'][j],cs[j],25)}cap9(['扩展寄存器编号','左边内存字节减右边寄存器','寄存器是 R8B，地址还要读 SIB','基址 RCX，下标 R9，比例 1'][k])},
+k=>prog(k,[0,2,5,7],['谁在累计？','谁在限制读取？','哪条路不会加一？','谁每轮都往前走？'],['EAX = count','RDX = n','p[i] < limit','R9 = i']),
+k=>{sequence(['unsigned count = 0;','for (size_t i=0; i<n; ++i) {','    if (p[i] >= limit)','        ++count;','}','return count;'],[0,1,2,5][k],94,61,72,28,k===3?[3]:[]);rowtx(1153,84,['初始化','无符号边界','跳过条件取反','返回累计值'][k],B,30);E(1148,212,['xor eax,eax','cmp / jae','cmp / jb','EAX'][k],G,33);rowtx(1153,342,['计数从 0 开始','先比较再读取','相等也加 1','交给调用者'][k],O,26);cap9('这是根据证据写出的等价逻辑。变量名和循环写法可以不同。',M,476,27)},
+flow('打开程序|取基址|定位函数|下断点','File → Open|Memory Map|Ctrl + G|F2 / F9','使用昨天的同一份 EXE|先找到主模块的本次加载基址|基址加本机算出的 RVA|在函数入口和 RET 处各设一个断点'),
+k=>prog(k,[2,4,5,6],['下标 1，合法','看 3Ch 那一格','相等，JB 不成立','执行 INC 后'],['1 < 5','3Ch - 3Ch','CF=0, ZF=1','EAX = 1']),
+k=>{let n=k===3&&lab.alt?5:4;let j=k===3?4:[0,1,3][k];tape(j,n,60,null,[ '第一个字节 3Bh，跳过','第二个字节 3Ch，计入','90 也计入，读完 0 后累计 2',n===5?'FFh 被读到，累计 3':'到边界，FFh 未读'][k],'hex');if(k===3)toggle9('切到第二次调用','恢复第一次调用',['n = 4　EAX = 2','n = 5　EAX = 3']);else formula(462,'n = 4　 limit = 3Ch',B,31)},
+k=>{let eq=lab.alt&&k===3;let z=eq?60:255;rowtx(750,44,'只看一格，门槛固定为 60',M,28);mark(750,129,hex(z)+'h',1,37);if(k>0){guide(680,178,397,264,G);E(397,326,z+' >= 60',G,34)}if(k>=2){guide(820,178,1103,264,R);E(1103,326,(eq?'60':'-1')+' >= 60',R,34)}if(k===3)toggle9('换成边界值 60','恢复 FFh',['无符号成立，有符号不成立','两边都成立，再看等号']);else cap9(['同一个字节','左边按无符号读','右边按有符号读'][k])},
+pair(['cmp byte ptr [rcx+r9], r8b','setae r10b','movzx r10d, r10b','add eax, r10d'],[0,1,2,3],['等价片段，输入 60|CF = 0','大于等于就得到 1|R10B = 1','清理原先的高位|R10D = 1','只看计数结果|EAX += 1'],['假设 R10 可用，后续不依赖原标志','不经过条件跳转也能记录判断','只写低 8 位不会清空整个寄存器','与分支版的计数相同，标志位不保证相同'],26),
+drills9,expBoth,answer9,
+k=>{let labels=['01–03　读数据','04–06　看判断','07–09　找参数','10–12　写与验证'],d=['FFh → 255','JB / JAE','RCX + R9','EAX = 3'];for(let i=0;i<=k;i++){rowtx(404,59+100*i,labels[i],cs[i],30);horiz(647,59+100*i,887,cs[i]);E(1120,59+100*i,d[i],I,31)}if(k===3)finalLab()},ctf9];
+
+const command=":: Optional: x64 Native Tools Command Prompt for VS\n:: Save Driver.cpp and CountGE.asm in the same working folder.\n:: Use distinct OBJ names for these two source files.\nml64 /nologo /c /Zi /FoCounter.obj CountGE.asm\ncl /nologo /EHsc /Od /Zi /FoDriver.obj Driver.cpp Counter.obj /FeCountDemo.exe /link /DEBUG /INCREMENTAL:NO\nCountDemo.exe\n:: Expected output: counts: 2 3 2 0\n",cpp="#include <cstdio>\n#include <cstddef>\nextern \"C\" unsigned CountGE(const unsigned char* p, std::size_t n,\n                            unsigned char limit);\nint main() {\n    const unsigned char samples[] = {59, 60, 90, 0, 255};\n    unsigned a = CountGE(samples, 4, 60);\n    unsigned b = CountGE(samples, 5, 60);\n    unsigned c = CountGE(samples, 5, 61);\n    unsigned z = CountGE(samples, 0, 60);\n    std::printf(\"counts: %u %u %u %u\\n\", a, b, c, z);\n    return (a == 2 && b == 3 && c == 2 && z == 0) ? 0 : 1;\n}\n",asm="; Windows x64 MASM, assembled by ml64\n; RCX = p, RDX = n, R8B = limit\n; Reads exactly n bytes. EAX = count (n <= 0FFFFFFFFh).\n.code\nPUBLIC CountGE\nCountGE PROC\n    xor eax, eax\n    xor r9d, r9d\nCheckNext:\n    cmp r9, rdx\n    jae Finished\n    cmp BYTE PTR [rcx+r9], r8b\n    jb AdvanceOne\n    inc eax\nAdvanceOne:\n    inc r9\n    jmp CheckNext\nFinished:\n    ret\nCountGE ENDP\nEND\n";
+page(0,"两个 2，算进去的是同一批数吗？","先记录输出，不给变量起名字。所有分析都用自己编译的程序。",["第一处输出是 2。", "第二处多了 1。", "第三处又回到 2。", "最后是 0。"],draws[1]);
+page(0,"磁盘上的 EXE 从哪儿读起？","PE 文件布局。课堂用同一函数做了独立的静态样本，本机数值会不同。",["文件开头的 MZ 是第一个线索。", "再核对 PE 签名、机器类型和映像格式。", "节表告诉我们哪些范围装了什么。", "样本函数的前五个字节是 31 C0 45 31 C9。"],draws[2]);
+page(0,"同一条指令，怎么有两个地址？","VA 是虚拟地址，RVA 从当前模块的映像基址开始数。数值均为十六进制。",["先认分析工具使用的映像基址。", "函数在 RVA 1000h，目标又往后 0Ah。", "基址加 RVA 得到 VA。", "换基址，观察哪个数保持不变。"],draws[3]);
+page(0,"为什么在文件里搜不到 100Ah？","只算 .text 中确实有原始文件字节的部分。上面是文件偏移，下面是 RVA。",["节在磁盘上和内存里起点不同。", "在同一节内先算出距离。", "磁盘位置从 400h 开始加。", "文件 40Ah 和映像 RVA 100Ah 指向同一份原始字节。"],draws[4]);
+page(1,"在 Ghidra 里打开自己的程序","用昨天的完整 CountDemo.exe。课堂上的文件偏移不参与本机定位。",["建一个本地项目。", "导入昨天运行过的 EXE。", "确认架构，再做自动分析。", "左边查指令，右边读伪代码。"],draws[5]);
+page(1,"函数名没了，先找哪句话？","从屏幕上确定出现过的 counts: 反查使用它的代码。",["从字符串搜索开始。", "沿 XREF 从数据走回代码。", "先确认这里真的是打印点。", "沿四个值的来源，找到共同的调用目标。"],draws[6]);
+page(1,"先给寄存器记一笔账","比较同一函数的四次调用。这里只列到达调用点时仍然有效的值。",["RCX 每次指向同一排数据。", "RDX 依次是 4、5、5、0。", "R8B 依次是 60、60、61、60。", "四次返回后都用到了 EAX。"],draws[7]);
+page(1,"24 个字节，怎么分成 10 条指令？","课堂样本中，左列为相对函数开头的十六进制偏移。跳转标签也按入口标注。",["31 C0 是一条指令。", "45 31 C9 占三个字节。", "46 38 04 09 占四字节，却只读一个字节。", "最后的 C3 位于 +17h。"],draws[8]);
+page(2,"72 02 为什么只跳过了加一？","短跳转从下一条指令开始算。这里假设 JB 的条件成立。",["JB 自己从 +0Eh 开始。", "先走过这条两字节指令。", "从 +10h 再往后走 2 字节。", "目标 +12h 是 INC R9。"],draws[9]);
+page(2,"EB EE 怎么又跳回去了？","短跳转位移按 8 位有符号补码解释。图中所有地址都相对函数入口。",["EB 是无条件短跳转。", "位移 EEh 要按有符号数读。", "17h 减 12h，回到 +05h。", "回到比较，没有回到清零。"],draws[10]);
+page(2,"把跳转画成一圈","箭头指向下一步。两条路径在 i++ 汇合，只有长度检查能离开循环。",["下标不小于长度，就返回。", "还有数据才会比较读数。", "达标的路径给计数加一。", "两路汇合后回到最上面。"],draws[11]);
+page(2,"四个字节，怎么拼出一次寻址？","只拆样本里的 46 38 04 09。REX、ModR/M 和 SIB 共同说明用哪些寄存器。",["46h 是 REX 前缀，扩展了两处编号。", "38h 表示 CMP r/m8, r8。", "04h 拆成 00、000、100。", "09h 给出比例、下标和基址。"],draws[12]);
+page(2,"现在可以给变量起名字了","先找谁写它、谁读它。寄存器的用途按本函数内的数据流判断。",["EAX 先清零，只有达标才加一。", "RDX 和下标比较，决定能否继续。", "R8B 决定要不要跳过加一。", "R9 从零开始，每轮都增加。"],draws[13]);
+page(2,"把指令写回六行伪代码","按观察到的行为整理。示例约定长度不超过 32 位无符号计数的范围。",["先给 count 赋初值。", "循环的三部分分散在不同位置。", "跳过条件是小于，留下的条件是大于等于。", "循环退出后返回 count。"],draws[14]);
+page(3,"从 Ghidra 走到 x64dbg","同一份 CountDemo.exe。两处断点分别设在函数入口和函数末尾的 RET。",["在 x64dbg 打开自己的 x64 程序。", "先找到主模块的加载位置。", "用本机基址加本机算出的 RVA。", "入口看参数，RET 前看结果。"],draws[15]);
+page(3,"跟着第二格检查那个等号","第二次调用，n = 5，limit = 60。红色标出本步观察的指令，右边是核对值。",["第二轮开始时 i = 1。", "当前字节和门槛都是 3Ch。", "CMP 走完才读 CF 和 ZF。", "走过 INC EAX，第一次得到 1。"],draws[16]);
+page(3,"为什么第二次恰好多了 1？","重放头两次调用。两次都能看见五个字节，实际读取次数由 RDX 决定。",["第一次 n = 4，第一格跳过。", "第二格 3Ch 计入。", "第三格 90 计入，第四格 0 跳过。", "第二次只把 n 改成 5。"],draws[17]);
+page(3,"怎样试出有符号和无符号？","在纸上只取一个字节做对照。其余条件保持不变。",["FFh 可以区分两种解释。", "无符号解释得到 255。", "有符号解释得到 −1。", "换成 60，看这个样例还能证明什么。"],draws[18]);
+page(3,"没看到 JB，还能是在计数吗？","另一种手写片段。假设 R10 可用，只比较计数效果，后续不依赖原标志。",["比较仍然用同一对字节。", "SETAE 把条件存成 0 或 1。", "把一个字节扩展到 32 位。", "加 0 或加 1，得到同样的计数。"],draws[19]);
+page(4,"合上源码，独立还原三件事","点击题名可作答。第一题按函数入口算偏移，第二题用 x 表示当前无符号字节。",["算去向、写条件、预测结果。", "把零本身也放进条件里验算。"],draws[20]);
+page(4,"课后实验　关掉源码再看一次","先做静态预测，再跑同一份文件。两个工具的完整步骤在上方。",["记下四组输入和四次返回值，最后再打开源码。"],draws[21]);
+page(4,"最后核对　两个 2 从哪儿来？","读数不变。3Ch 是 60，3Dh 是 61。每次都在 CountGE 的 RET 之前取 EAX。",["第一次和第三次各有两个达标，只有 90 是共同项。"],draws[22]);
+page(4,"十二天，读回这一小段程序","把同一个字节从内存一路追到返回值。右下方的练习可以逐条重放。",["从字节开始，先确定宽度和解释。", "从比较和跳转判断哪条路执行。", "从数组和调用约定找输入与输出。", "回到本机，用一次可重复的观察验证。"],draws[23]);
+page(4,"结课题单　从认出循环到独立实现","pwn.college · Computing 101。点击题名进入模块，再用 Ctrl+F 找英文名。",["把同一套读法带到 Linux。调试命令和传参规则按平台切换。"],draws[24]);
+function panel(t,html){modal='edit';$('inside').innerHTML='<h2>'+t+'</h2>'+html;$('modal').classList.add('open');$('modal').scrollTop=0}
+const ref7=(i,t)=>'<a target="_blank" rel="noopener noreferrer" href="'+urls[i]+'">'+t+' ↗</a>';
+function help(t,ls,rest=''){panel(t,'<div class="help5">'+ls.map(([a,b])=>'<p><b>'+a+'</b>　'+b+'</p>').join('')+rest+'</div><div class="instructions">Esc 返回课件</div>')}
+function view7(k){
+ let v=k==='cpp'?cpp:k==='asm'?asm:command;
+ panel(k==='cpp'?'Visual Studio　·　完整 C++ 源码':k==='asm'?'MASM x64　·　CountGE.asm':'编译命令','<textarea readonly id="copyfield" spellcheck="false" aria-label="源码"></textarea><div class="src6"><button data-act="copytext">复制全部</button><button data-act="download">保存文件</button></div><div class="instructions">可滚动查看全部内容。Ctrl+A、Ctrl+C 复制，Esc 返回。</div>');
+ let el=$('copyfield');el.dataset.kind=k;el.value=v;el.focus();el.select();el.scrollTop=0
+}
+function save7(k){let a=document.createElement('a');a.download=k==='cpp'?'Driver.cpp':k==='asm'?'CountGE.asm':'Build.txt';a.href=URL.createObjectURL(new Blob([(k==='cpp'?cpp:k==='asm'?asm:command).replaceAll('\n','\r\n')],{type:'text/plain'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1100)}
+const draft=['','',''];
+function drill(j){
+ let [t,desc,ans,hint,why]=problems[j];
+ panel(t,'<div class="drill6"><section><h3>填入偏移、条件或结果</h3><p>'+desc+'</p><textarea id="reply" spellcheck="false" aria-label="答案"></textarea><p><button id="try7">检查结果</button><button id="hint7">提示</button><button id="clear7">清空</button></p></section><section><h3>结果核对</h3><p id="judge7"></p><pre id="detail7"></pre></section></div><div class="instructions">仅核对题目指定写法和常见等价格式，不执行输入的指令。Esc 返回。</div>');
+ let input=$('reply');
+ function report(t,v='',pass=false){$('judge7').textContent=t;$('judge7').style.color=pass?G:I;$('detail7').textContent=v}
+ input.value=draft[j];input.oninput=()=>{draft[j]=input.value;report('按题目给定的格式填写。')};input.oninput();input.focus();
+ $('hint7').onclick=()=>report(hint,why);$('clear7').onclick=()=>{input.value='';input.oninput();input.focus()};
+ $('try7').onclick=()=>{let x=input.value.split(';')[0].toLowerCase().trim().replace(/\s+/g,' ').replace(/\s*([<>=≥≤,+\[\]])\s*/g,'$1');
+ const pass=checks[j].test(x);
+ report(pass?'正确。'+why:'再核对一次。'+hint,pass?ans:why,pass)}
+}
+async function clickAction(a){
+ if(a.startsWith('task'))return drill(+a.slice(-1));
+ if(a.startsWith('go7'))return window.open(urls[rec[+a.slice(-1)][1]],'_blank','noopener,noreferrer');
+ if(['cpp','asm','cmd'].includes(a))return view7(a);
+ if(a==='download'||a==='save')return save7(a==='save'?'asm':$('copyfield').dataset.kind);
+ if(['copy','cmd','copytext'].includes(a)){
+ let k=a==='copy'?'cpp':a==='cmd'?'cmd':$('copyfield').dataset.kind;
+ try{await navigator.clipboard.writeText(k==='cpp'?cpp:k==='asm'?asm:command);let e=a==='copy'?stage.querySelector('[data-act=copy] text'):$('inside').querySelector('[data-act='+a+']');e.textContent='已复制 ✓'}catch{view7(k)}return}
+
+ if(a==='sim')return simulator();if(a==='refs')return help('练习与参考资料',urls.map((u,i)=>['0'+(i+1),ref7(i,mods[i])]));
+ if(panels[a])return help(...panels[a]);
+ if(a==='change'){lab.alt=!lab.alt;motion6=true;show(p,s,true)}
+}
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const storage='asm12.xiaokeai233.v1';
+function size(){deck.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'}
+size();window.addEventListener('resize',size);
+sections.forEach((name,j)=>{
+ let a=pages.map((o,i)=>i).filter(i=>i>0&&pages[i].sec===j),c=colors[j];
+ $('top').insertAdjacentHTML('beforeend','<div class="sec" style="flex:'+Math.max(4,a.length)+';--light:'+c[0]+';--mid:'+c[1]+';--deep:'+c[2]+'"><button class="label" data-go="'+a[0]+'">'+name+'</button><div class="track">'+a.map(i=>'<button data-go="'+i+'" aria-label="'+pages[i].t+'" title="'+pages[i].t+'"></button>').join('')+'</div></div>')
+});
+function show(pageNo,step=0,play=false){
+ const oldPage=p,oldStep=s,usingPanel=motion6;
+ p=Math.min(pages.length-1,Math.max(0,pageNo));const o=pages[p];s=Math.min(o.caps.length-1,Math.max(0,step));
+ anim=play&&!reduce.matches&&p===oldPage&&(s===oldStep+1||motion6);
+ motion6=false;deck.classList.toggle('cover',!p);customNote='';out='';transfers=[];flights=[];
+ if(p){
+ $('title').textContent=o.t;$('sub').textContent=o.sub;
+ const fills=new Map([...stage.querySelectorAll('rect,circle')].map(n=>[[n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'),n.getAttribute('fill')]));
+ const old=new Map([...stage.querySelectorAll('[data-k]')].map(n=>[n.dataset.k,n.dataset]));
+ if(!usingPanel)resetLab(p,s);o.draw(s);
+ stage.innerHTML=out;
+ stage.querySelectorAll('[data-act]').forEach(n=>{n.setAttribute('role','button');n.setAttribute('tabindex','0');n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();clickAction(n.dataset.act)}}});stage.setAttribute('aria-label',o.t+'，第 '+(s+1)+' 步');
+ $('caption').innerHTML='<span>'+(customNote||o.caps[s])+'</span>';
+ if(anim){
+ stage.querySelectorAll('.reading').forEach(g=>g.animate([{transform:'translateY(6px)'},{transform:'translateY(0px)'}],{duration:pace.reading,easing:'ease-in-out'}));
+ stage.querySelectorAll('rect,circle').forEach(n=>{let color=fills.get([n.tagName,n.getAttribute('cx')||n.getAttribute('x'),n.getAttribute('cy')||n.getAttribute('y'),n.getAttribute('r')||n.getAttribute('width'),n.getAttribute('height'),n.parentNode.dataset.k].join('/'));if(color&&color!==n.getAttribute('fill'))n.animate([{fill:color},{fill:n.getAttribute('fill')}],{duration:pace.fill,easing:'ease-in-out'})});
+ const settings={duration:pace.pointer,easing:'cubic-bezier(.32,.12,.38,1)',fill:'both'};
+ stage.querySelectorAll('[data-k]').forEach(n=>{let d=old.get(n.dataset.k);if(d)n.animate([{transform:'translate('+d.x+'px,'+d.y+'px)'},{transform:'translate('+n.dataset.x+'px,'+n.dataset.y+'px)'}],settings)});
+ stage.querySelectorAll('[data-borrow]').forEach(el=>{let d=+el.dataset.borrow;if(d)el.animate([{transform:'translateY(-48px)',opacity:0},{transform:'translateY(0)',opacity:1}],{duration:330,delay:d*92,fill:'backwards',easing:'ease-out'})});
+ stage.querySelectorAll('[data-appear]').forEach(el=>el.animate([{opacity:0,transform:'translateY(-12px)'},{opacity:1,transform:'translateY(0)'}],{duration:550,delay:+el.dataset.appear,fill:'backwards'}));runFlights();
+ traceTransfers();
+ }
+ $('top').querySelectorAll('.sec').forEach((el,j)=>el.classList.toggle('active',j===o.sec));
+ $('top').querySelectorAll('.track button').forEach(el=>{let i=+el.dataset.go;el.className=i<p?'done':i===p?'here':''});
+ $('dots').innerHTML=o.caps.map((_,i)=>'<i class="'+(i<=s?'yes':'')+'"></i>').join('');
+ $('pageNo').textContent=pad(p+1)+' / '+pages.length;
+ }else{stage.innerHTML=''}
+ try{localStorage.setItem(storage,JSON.stringify([p,s,lab]))}catch{}
+}
+function next(){if(s<pages[p].caps.length-1)show(p,s+1,true);else if(p<pages.length-1)show(p+1)}
+function prev(){if(s>0)show(p,s-1);else if(p>0)show(p-1,pages[p-1].caps.length-1)}
+function overlay(type=''){
+ modal=type;$('modal').classList.toggle('open',!!type);if(!type){$('inside').replaceChildren();return;}
+ $('inside').innerHTML=type==='o'?'<h2>页面总览</h2><div class="grid" style="grid-template-rows:repeat('+Math.ceil(pages.length/2)+', 30px)">'+pages.map((o,j)=>'<button class="'+(p===j?'sel':'')+'" data-go="'+j+'"><b>'+pad(j+1)+'</b>'+o.t+'</button>').join('')+'</div>':'<h2>演示快捷键</h2>'+[['空格  →  ↓  PageDown','下一步，也可以单击画面'],['←  ↑  PageUp','上一步，或点击画面最左侧'],['R','本页从头演示，隐藏参考答案'],['O  /  Esc','页面总览 / 关闭面板'],['F','进入或退出全屏'],['B  /  .','黑屏或恢复'],['Home  /  End','封面 / 末页'],['H  /  ?','显示或关闭快捷键']].map(a=>'<div class="shortcut"><b>'+a[0]+'</b>'+a[1]+'</div>').join('')
+}
+function handle(key){
+ if($('black').classList.contains('on')){$('black').classList.remove('on');return}
+ if(modal){if(['escape','h','?','o'].includes(key))overlay();return}
+ if([' ','arrowright','arrowdown','pagedown','enter'].includes(key))next();
+ else if(['arrowleft','arrowup','pageup','backspace'].includes(key))prev();
+ else if(key==='r'){resetLab(p);show(p)}
+ else if(key==='o')overlay('o');
+ else if(key==='h'||key==='?')overlay('h');
+ else if(key==='home')show(0);
+ else if(key==='end')show(pages.length-1);
+ else if(key==='b'||key==='.')$('black').classList.add('on');
+ else if(key==='f'){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{})}
+}
+document.addEventListener('keydown',e=>{
+ if(modal==='edit'&&e.key!=='Escape')return;
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ let k=e.key.toLowerCase();
+ if(k==='enter'&&document.activeElement.tagName==='BUTTON')return;
+ if([' ','arrowright','arrowdown','arrowleft','arrowup','pageup','pagedown','home','end','enter','backspace','o','h','r','?','.','b','f','escape'].includes(k)){
+ e.preventDefault();if(!e.repeat)handle(k)}
+});
+document.addEventListener('click',e=>{
+ let el=e.target.closest('[data-go],[data-key],[data-act]');
+ if(el){el.blur?.();let d=el.dataset;
+ if(d.go!==undefined){overlay();show(+d.go)}
+ else if(d.key)handle(d.key);
+ else clickAction(d.act);
+
+ return}
+ if(modal)return;
+ if($('black').classList.contains('on'))return handle('b');
+ const b=deck.getBoundingClientRect();if(e.clientX<b.left+b.width*.08)prev();else next()
+});
+document.addEventListener('mousemove',()=>{clearTimeout(idle);document.body.classList.remove('idle');idle=setTimeout(()=>document.body.classList.add('idle'),2200)});
+document.addEventListener('contextmenu',e=>{e.preventDefault();if(modal)overlay();else prev()});
+let start=[0,0];
+try{const a=JSON.parse(localStorage.getItem(storage));if(Array.isArray(a)&&Number.isInteger(a[0])&&Number.isInteger(a[1])){start=a;restore(a[2])}}catch{}
+show(start[0],start[1]);
+</script></body></html>
